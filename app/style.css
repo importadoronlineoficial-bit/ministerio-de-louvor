@@ -67,7 +67,7 @@ button{font:inherit;cursor:pointer}
 .code{font-family:ui-monospace,Menlo,monospace;font-size:26px;letter-spacing:6px;font-weight:800;color:var(--a)}
 
 label{display:block;font-size:13px;color:var(--mut);margin:14px 0 6px;font-weight:600}
-input[type=text],input[type=tel],input[type=date],input[type=time],select,textarea{width:100%;background:var(--soft);border:1px solid transparent;color:var(--tx);border-radius:12px;padding:12px 14px;font:inherit;outline:none}
+input[type=text],input[type=email],input[type=password],input[type=tel],input[type=date],input[type=time],select,textarea{width:100%;background:var(--soft);border:1px solid transparent;color:var(--tx);border-radius:12px;padding:12px 14px;font:inherit;outline:none}
 input:focus,select:focus,textarea:focus{border-color:var(--a)}
 .check{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--soft);border-radius:12px;margin:6px 0;color:var(--tx);font-size:15px;font-weight:500}
 .check input{accent-color:var(--a);width:18px;height:18px}

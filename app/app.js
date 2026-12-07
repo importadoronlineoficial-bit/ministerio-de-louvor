@@ -256,7 +256,7 @@
     if (cached && cached.uid && cached.uid !== cloud.user.id) { db = null; cloud.snap = {}; }
     if (location.hash.indexOf('access_token') >= 0) history.replaceState(null, '', location.pathname + '#/inicio');
     if (db) { cloud.ready = true; render(); }
-    sb.rpc('claim_by_email').then(function () { return refresh(true); }).then(function () { cloud.ready = true; render(); });
+    refresh(true).then(function () { cloud.ready = true; render(); });
   }
   document.addEventListener('visibilitychange', function () { if (!document.hidden) refresh(); });
   window.addEventListener('online', function () { cloud.offline = false; syncBadge(); refresh(); });
@@ -285,19 +285,7 @@
   }
 
   // ---------- telas ----------
-  var login = { email: '', sent: false };
-  function sendLink() {
-    return sb.auth.signInWithOtp({ email: login.email, options: { emailRedirectTo: location.origin + location.pathname, shouldCreateUser: true } }).then(function (r) {
-      if (r.error) {
-        var m = errMsg(r.error);
-        if (/rate|seconds/i.test(m)) toast('Aguarde um minuto antes de pedir outro e-mail');
-        else if (/not authorized/i.test(m)) toast('Este e-mail ainda não pode receber o acesso. Fale com o administrador.');
-        else toast('Não foi possível enviar: ' + m);
-        return;
-      }
-      login.sent = true; render(); toast('E-mail enviado!');
-    });
-  }
+  var login = { email: '', mode: 'entrar' };
   function viewSetup() {
     $nav.hidden = true;
     var hero = '<div class="hero"><img src="app/icon.svg" alt=""><h1>Ministério de Louvor</h1>' +
@@ -308,20 +296,15 @@
     }
     if (!cloud.ready) { $app.innerHTML = hero + '<div class="card center"><p class="mut">Carregando...</p></div>'; return; }
     if (!cloud.user) {
-      var h = hero + '<form class="card" id="f-login"><div class="t">Entrar</div>';
-      if (!login.sent) {
-        h += '<label for="l-email">Seu e-mail</label><input type="email" id="l-email" required autocomplete="email" inputmode="email" placeholder="voce@email.com" value="' + esc(login.email) + '">' +
-          '<p class="mut">Vamos enviar um link de acesso para o seu e-mail. Não precisa de senha.</p>' +
-          '<button class="btn full" type="submit">Receber link de acesso</button>';
-      } else {
-        h += '<p style="margin-top:0">Enviamos um e-mail para <b>' + esc(login.email) + '</b>.</p>' +
-          '<p class="mut">Abra o e-mail e toque no link de acesso. Se o e-mail trouxer um código de números, você também pode digitá-lo aqui.</p>' +
-          '<label for="l-code">Código</label><input type="text" id="l-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="123456" required>' +
-          '<button class="btn full" type="submit">Entrar</button>' +
-          '<div class="actions"><button type="button" class="btn ghost sm" data-action="login-back">Usar outro e-mail</button><button type="button" class="btn ghost sm" data-action="login-resend">Reenviar</button></div>' +
-          '<p class="mut">Não chegou? Olhe a caixa de spam ou promoções.</p>';
-      }
-      $app.innerHTML = h + '</form>';
+      var novo = login.mode === 'novo';
+      $app.innerHTML = hero + '<form class="card" id="f-login"><div class="t">' + (novo ? 'Criar sua conta' : 'Entrar') + '</div>' +
+        '<label for="l-email">E-mail</label><input type="email" id="l-email" required autocomplete="email" inputmode="email" placeholder="voce@email.com" value="' + esc(login.email) + '">' +
+        '<label for="l-pass">Senha</label><input type="password" id="l-pass" required minlength="6" autocomplete="' + (novo ? 'new-password' : 'current-password') + '" placeholder="Mínimo 6 caracteres">' +
+        (novo ? '<label for="l-pass2">Repita a senha</label><input type="password" id="l-pass2" required minlength="6" autocomplete="new-password">' : '') +
+        '<button class="btn full" type="submit" style="margin-top:14px">' + (novo ? 'Criar conta' : 'Entrar') + '</button>' +
+        '<p class="mut center" style="margin-bottom:0">' + (novo ? 'Já tem conta? <a href="#" data-action="login-mode" data-v="entrar">Entrar</a>' : 'Primeira vez aqui? <a href="#" data-action="login-mode" data-v="novo">Criar conta</a>') + '</p>' +
+        (novo ? '' : '<p class="mut center" style="margin-top:6px">Esqueceu a senha? Fale com o administrador.</p>') +
+        '</form>';
       return;
     }
     // logado, mas ainda sem organização
@@ -380,7 +363,7 @@
       html += '<section class="card"><div class="t">Próximos passos</div><ol class="steps"><li>' + steps.join('</li><li>') + '</li></ol></section>';
     }
     html += '<section class="card"><div class="t">Código de convite</div><div class="code">' + esc(db.org.code) + '</div>' +
-      '<p class="mut">Os membros entram no app com o e-mail deles e usam este código.</p>' +
+      '<p class="mut">Cada membro cria a conta com e-mail e senha e entra com este código.</p>' +
       '<button class="btn sec sm" data-action="invite-share">Convidar pelo WhatsApp</button></section>';
     $app.innerHTML = html;
   }
@@ -912,7 +895,7 @@
       '<label for="m-name">Nome</label><input type="text" id="m-name" required value="' + esc(m.name) + '"' + (canEdit ? '' : ' disabled') + '>' +
       '<label for="m-phone">WhatsApp</label><input type="tel" id="m-phone" placeholder="(00) 00000-0000" value="' + esc(m.phone) + '"' + (canEdit ? '' : ' disabled') + '>' +
       (admin ? '<label for="m-email">E-mail de acesso ao app</label><input type="email" id="m-email" inputmode="email" placeholder="pessoa@email.com" value="' + esc(m.email || '') + '"' + (m.linked ? ' disabled' : '') + '>' +
-        '<p class="mut">' + (m.linked ? '✓ Já entrou no app com este e-mail.' : 'Quando a pessoa entrar no app com este e-mail, ela já cai neste cadastro.') + '</p>' : '');
+        '<p class="mut">' + (m.linked ? '✓ Já entrou no app com este e-mail.' : 'Quando a pessoa criar a conta com este e-mail e usar o código de convite, ela já cai neste cadastro.') + '</p>' : '');
     db.teams.forEach(function (t) {
       html += '<label>' + esc(t.name) + '</label>';
       t.roles.forEach(function (r) {
@@ -956,8 +939,7 @@
     var a = el.getAttribute('data-action'), id = el.getAttribute('data-id');
     switch (a) {
       case 'close': closeSheet(); break;
-      case 'login-back': login.sent = false; render(); break;
-      case 'login-resend': sendLink(); break;
+      case 'login-mode': e.preventDefault(); login.mode = el.getAttribute('data-v'); render(); break;
       case 'logout': e.preventDefault(); if (confirm('Sair da sua conta neste aparelho?')) sb.auth.signOut(); break;
       case 'old-import': {
         var od = oldData();
@@ -967,7 +949,7 @@
       }
       case 'invite-share': {
         var link = location.origin + location.pathname;
-        window.open('https://wa.me/?text=' + encodeURIComponent('Entre no app do ' + db.org.name + ':\n' + link + '\n\n1. Entre com seu e-mail\n2. Use o código de convite: ' + db.org.code), '_blank');
+        window.open('https://wa.me/?text=' + encodeURIComponent('Entre no app do ' + db.org.name + ':\n' + link + '\n\n1. Toque em Criar conta (e-mail e senha)\n2. Use o código de convite: ' + db.org.code), '_blank');
         break;
       }
       case 'eq-tab': ui.equipeTab = el.getAttribute('data-v'); location.hash = '#/equipe/' + ui.equipeTab; break;
@@ -1126,18 +1108,25 @@
       return;
     }
     if (f.id === 'f-login') {
-      var btn = f.querySelector('button[type=submit]'); btn.disabled = true;
-      if (!login.sent) {
-        login.email = f.querySelector('#l-email').value.trim().toLowerCase();
-        sendLink().then(function () { btn.disabled = false; });
-      } else {
-        var tk = f.querySelector('#l-code').value.replace(/\D/g, '');
-        sb.auth.verifyOtp({ email: login.email, token: tk, type: 'email' }).then(function (r) {
-          btn.disabled = false;
-          if (r.error) toast('Código inválido ou vencido. Peça outro.');
-          else { login.sent = false; toast('Bem-vindo!'); }
-        });
-      }
+      var btn = f.querySelector('button[type=submit]');
+      login.email = f.querySelector('#l-email').value.trim().toLowerCase();
+      var pw = f.querySelector('#l-pass').value, pw2 = f.querySelector('#l-pass2');
+      if (pw2 && pw2.value !== pw) { toast('As senhas não são iguais'); return; }
+      btn.disabled = true;
+      var call = login.mode === 'novo'
+        ? sb.auth.signUp({ email: login.email, password: pw })
+        : sb.auth.signInWithPassword({ email: login.email, password: pw });
+      call.then(function (r) {
+        btn.disabled = false;
+        if (r.error) {
+          var m = errMsg(r.error);
+          if (/invalid login/i.test(m)) toast('E-mail ou senha incorretos');
+          else if (/already registered|already exists/i.test(m)) toast('Este e-mail já tem conta. Toque em Entrar.');
+          else if (/password/i.test(m)) toast('Senha fraca: use pelo menos 6 caracteres');
+          else toast('Não deu certo: ' + m);
+        } else if (!r.data.session) toast('Conta criada, mas precisa confirmar pelo e-mail.');
+        else toast('Bem-vindo!');
+      });
       return;
     }
     if (f.id === 'f-join') {

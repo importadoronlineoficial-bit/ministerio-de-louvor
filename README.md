@@ -15,7 +15,7 @@ Paleta **Brasa**: grafite `#18181D`, fundo `#101014`, cartões `#1E1E25`, laranj
 - [x] **Etapa 1** — organização, equipes, funções e membros (admin)
 - [x] **Etapa 2** — escalas: eventos, escala automática, indisponibilidades, confirmação e trocas
 - [x] **Etapa 3** — músicas e cifras, repertório e ordem do culto
-- [x] **Banco online** (Supabase) com login por link no e-mail: toda a equipe vê os mesmos dados; cópia no aparelho para abrir sem internet
+- [x] **Banco online** (Supabase) com login por e-mail e senha: toda a equipe vê os mesmos dados; cópia no aparelho para abrir sem internet
 - [ ] Repertório geral com filtros, MP3 e links de áudio (tabela `songs` e bucket `audios` já prontos)
 - [ ] Depois: check-in, avisos, relatórios
 
@@ -23,7 +23,7 @@ Paleta **Brasa**: grafite `#18181D`, fundo `#101014`, cartões `#1E1E25`, laranj
 
 Projeto `ministerio-de-louvor` (região São Paulo, plano grátis). Tabelas: `orgs`, `members`, `teams`, `events`, `songs`, todas com RLS:
 só membros logados da organização leem; só o administrador altera (membro comum altera só o próprio cadastro e confirma presença pela função `set_my_status`).
-Funções: `import_org` (cria/importa a organização), `join_org` (entrar com código), `claim_by_email` (liga o login ao cadastro feito pelo admin).
+Funções: `import_org` (cria/importa a organização), `join_org` (entrar com código; se o admin já cadastrou o e-mail, liga a esse cadastro).
 Storage: bucket privado `audios` (MP3 até 15 MB, pasta = id da organização).
 
 ## Arquivos
