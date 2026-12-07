@@ -1,6 +1,28 @@
 <!DOCTYPE html>
-<html lang="pt-BR"><head><meta charset="utf-8">
-<meta http-equiv="refresh" content="0; url=cifras/">
-<link rel="icon" href="icones/icone-final.svg">
-<title>Ministério de Louvor</title></head>
-<body><a href="cifras/">Abrir as cifras</a></body></html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#18181D">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Ministério de Louvor</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="app/icon.svg">
+<link rel="apple-touch-icon" href="app/icon-192.png">
+<link rel="stylesheet" href="app/style.css">
+</head>
+<body>
+<div id="app"></div>
+<nav id="nav" class="nav" hidden>
+  <a href="#/inicio" data-tab="inicio"><span class="ico">⌂</span>Início</a>
+  <a href="#/escalas" data-tab="escalas"><span class="ico">▦</span>Escalas</a>
+  <a href="#/musicas" data-tab="musicas"><span class="ico">♪</span>Músicas</a>
+  <a href="#/equipe" data-tab="equipe"><span class="ico">☺</span>Equipe</a>
+  <a href="#/perfil" data-tab="perfil"><span class="ico">⚙</span>Perfil</a>
+</nav>
+<div id="sheet" class="sheet" hidden><div class="sheet-bg" data-action="close"></div><div class="sheet-box" id="sheet-box"></div></div>
+<div id="toast" class="toast" hidden></div>
+<script src="app/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "name": "Ministério de Louvor",
+  "short_name": "Louvor",
+  "description": "Organize equipes, escalas e músicas do ministério de louvor.",
+  "lang": "pt-BR",
+  "start_url": "./#/inicio",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#101014",
+  "theme_color": "#18181D",
+  "icons": [
+    { "src": "app/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "app/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "app/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

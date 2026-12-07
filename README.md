@@ -1,21 +1,26 @@
 # Ministério de Louvor
 
-App web para organizar o ministério de louvor da igreja: cifras, escalas e equipe.
+App web (abre no navegador do celular e pode ser instalado na tela inicial) para organizar o ministério de louvor da igreja: equipes, escalas e músicas.
 
-## O que já existe
+**Abrir o app:** https://importadoronlineoficial-bit.github.io/ministerio-de-louvor/
 
-- **`cifras/index.html`** — protótipo da tela de cifras. Abra o arquivo no navegador.
-  - Link do YouTube com vídeo incorporado, nome da música e cantor
-  - Cifra simplificada e original, alternando com um toque
-  - Transposição de tom e desenho dos acordes no violão
-  - Lista e busca de músicas, salvas no próprio navegador
-  - Envio de MP3 para detectar o tom e o acorde do momento (aproximado)
-- **`icones/`** — ícone do app e paletas de cores
-  - Ícone escolhido: `icone-final.svg` (onda sonora com nota musical no centro)
-  - Paleta escolhida: "Louvor e luz" (azul profundo + dourado, acordes em coral)
+Para instalar no celular: abra o link, toque em **Compartilhar → Adicionar à Tela de Início** (iPhone) ou no menu **⋮ → Instalar app** (Android).
 
-## Próximos passos
+## Visual
 
-- Escalas gerenciadas por um administrador
-- Cadastro da equipe do ministério
-- Escolher a estrutura do app completo
+Paleta **Brasa**: grafite `#18181D`, fundo `#101014`, cartões `#1E1E25`, laranja `#FF6B35`. Ícone: onda sonora laranja com a nota musical branca no centro (`app/icon.svg`).
+
+## Etapas
+
+- [x] **Etapa 1** — organização, equipes, funções e membros (admin)
+- [ ] **Etapa 2** — escalas: eventos, escala automática, indisponibilidades, confirmação e trocas
+- [ ] **Etapa 3** — músicas e cifras, repertório e ordem do culto
+- [ ] Banco de dados online para todos da equipe verem os mesmos dados (hoje fica salvo só no aparelho)
+- [ ] Depois: check-in, avisos, relatórios
+
+## Arquivos
+
+- `index.html`, `app/app.js`, `app/style.css` — o app
+- `manifest.webmanifest`, `sw.js` — instalação no celular e funcionamento sem internet
+- `cifras/` — protótipo antigo da tela de cifras (será refeito na etapa 3)
+- `icones/` — ícones e paletas antigas
