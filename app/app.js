@@ -107,7 +107,7 @@
     if (next) {
       var ms = next.slots.find(function (s) { return s.memberId === db.meId; });
       html += '<div class="big">' + fmtDate(next.date) + ' · ' + esc(next.time) + '</div>' +
-        '<div class="mut">' + esc(next.title) + ' · ' + esc((role(ms.roleId) || { role: { name: '' } }).role.name) + '</div>' +
+        '<div class="mut">' + esc(next.title) + ' · ' + esc(memberRolesIn(next, db.meId).join(' + ')) + '</div>' +
         '<div class="actions" style="margin-top:12px">' +
         (ms.status === 'confirmado'
           ? '<span class="st st-confirmado" style="align-self:center">✓ Presença confirmada</span>'
@@ -157,8 +157,11 @@
       return e.published && e.date >= t && e.slots.some(function (s) { return s.memberId === db.meId; });
     }).sort(sortEv)[0];
   }
+  function memberRolesIn(ev, mid) {
+    return ev.slots.filter(function (x) { return x.memberId === mid; }).map(function (x) { var r = role(x.roleId); return r ? r.role.name : '?'; });
+  }
   function timesServed(mid) {
-    return events().reduce(function (n, e) { return n + e.slots.filter(function (s) { return s.memberId === mid; }).length; }, 0);
+    return events().reduce(function (n, e) { return n + (e.slots.some(function (s) { return s.memberId === mid; }) ? 1 : 0); }, 0);
   }
   function autoFill(ev) {
     // Preenche as vagas vazias: quem tem a função, está livre na data, ainda não está no evento
@@ -168,20 +171,40 @@
     var used = {};
     ev.slots.forEach(function (s) { if (s.memberId) used[s.memberId] = true; });
     var filled = 0;
-    ev.slots.forEach(function (s) {
+    // Começa pelas funções com menos opções (ex.: só uma pessoa toca violão), para que
+    // quem só canta fique com o vocal e o instrumentista fique no instrumento.
+    function nCand(s) { return db.members.filter(function (m) { return (m.roleIds || []).indexOf(s.roleId) >= 0 && !unavailableOn(m, ev.date); }).length; }
+    ev.slots.slice().sort(function (a, b) { return nCand(a) - nCand(b); }).forEach(function (s) {
       if (s.memberId) return;
       var cand = db.members.filter(function (m) {
         return (m.roleIds || []).indexOf(s.roleId) >= 0 && !used[m.id] && !unavailableOn(m, ev.date);
       }).sort(function (a, b) { return count[a.id] - count[b.id] || Math.random() - 0.5; });
       if (cand[0]) { s.memberId = cand[0].id; s.status = 'pendente'; used[cand[0].id] = true; count[cand[0].id]++; filled++; }
     });
+    // Segunda passada: vaga que sobrou (ex.: Vocal) vai para quem já está no culto tocando
+    // e também tem essa função (ex.: violonista que canta).
+    ev.slots.forEach(function (s) {
+      if (s.memberId) return;
+      var cand = db.members.filter(function (m) {
+        return used[m.id] && (m.roleIds || []).indexOf(s.roleId) >= 0 && !unavailableOn(m, ev.date) &&
+          !ev.slots.some(function (x) { return x.memberId === m.id && x.roleId === s.roleId; });
+      }).sort(function (a, b) { return memberRolesIn(ev, a.id).length - memberRolesIn(ev, b.id).length; });
+      if (cand[0]) {
+        var other = ev.slots.find(function (x) { return x.memberId === cand[0].id; });
+        s.memberId = cand[0].id; s.status = other ? other.status : 'pendente'; filled++;
+      }
+    });
     return filled;
   }
   function waText(ev) {
     var lines = ['*' + ev.title + '*', fmtLong(ev.date) + ' às ' + ev.time, ''];
+    var seen = {};
     ev.slots.forEach(function (s) {
       var r = role(s.roleId), m = member(s.memberId);
-      lines.push('• ' + (r ? r.role.name : '?') + ': ' + (m ? m.name : '(a definir)'));
+      if (m) {
+        if (seen[m.id]) return; seen[m.id] = true;
+        lines.push('• ' + memberRolesIn(ev, m.id).join(' + ') + ': ' + m.name);
+      } else lines.push('• ' + (r ? r.role.name : '?') + ': (a definir)');
     });
     var ord = (ev.order || []).filter(function (o) { return o.type === 'musica' && song(o.songId); });
     if (ord.length) {
@@ -241,16 +264,20 @@
     // agrupado por equipe
     var groups = {};
     e.slots.forEach(function (s) { var r = role(s.roleId); var k = r ? r.team.id : '_'; (groups[k] = groups[k] || []).push(s); });
+    var shown = {};
     Object.keys(groups).forEach(function (k) {
       var tm = team(k);
       html += '<section class="card"><div class="t">' + esc(tm ? tm.name : 'Outras') + '</div><ul class="list">';
       groups[k].forEach(function (s) {
         var r = role(s.roleId), m = member(s.memberId), isMe = s.memberId === db.meId;
+        if (m && shown[m.id]) return;
+        if (m) shown[m.id] = true;
         var warn = m && unavailableOn(m, e.date);
+        var rolesTxt = m ? memberRolesIn(e, m.id).join(' + ') : (r ? r.role.name : 'Função removida');
         html += '<li class="item' + (admin ? ' tap' : '') + '"' + (admin ? ' data-action="slot-edit" data-ev="' + e.id + '" data-id="' + s.id + '"' : '') + '>' +
           '<div class="av' + (isMe ? ' me' : '') + '">' + (m ? esc(initials(m.name)) : '?') + '</div>' +
           '<div class="grow"><div class="name">' + (m ? esc(m.name) : '<span class="mut">A definir</span>') + '</div>' +
-          '<div class="sub">' + esc(r ? r.role.name : 'Função removida') + (warn ? ' · <span style="color:var(--bad)">indisponível nesta data</span>' : '') + '</div></div>' +
+          '<div class="sub">' + esc(rolesTxt) + (warn ? ' · <span style="color:var(--bad)">indisponível nesta data</span>' : '') + '</div></div>' +
           (m ? '<span class="st st-' + s.status + '">' + STATUS[s.status] + '</span>' : '') + '</li>';
         if (isMe && e.published) {
           html += '<li class="item" style="border:0;padding-top:0"><div class="actions" style="margin:0;width:100%">' +
@@ -331,16 +358,28 @@
     function opt(m) {
       var busy = ev.slots.some(function (x) { return x !== s && x.memberId === m.id; });
       var un = unavailableOn(m, ev.date);
-      return '<option value="' + m.id + '"' + (s.memberId === m.id ? ' selected' : '') + '>' + esc(m.name) + (un ? ' (indisponível)' : busy ? ' (já escalado)' : '') + '</option>';
+      return '<option value="' + m.id + '"' + (s.memberId === m.id ? ' selected' : '') + '>' + esc(m.name) + (un ? ' (indisponível)' : busy ? ' (já em ' + memberRolesIn(ev, m.id).join(' + ') + ')' : '') + '</option>';
     }
     var html = '<h2>' + esc(r ? r.role.name : 'Função') + '</h2><p class="mut">' + esc(ev.title) + ' · ' + fmtDate(ev.date) + '</p><form id="f-slot" data-ev="' + ev.id + '" data-id="' + s.id + '">' +
       '<label for="sl-m">Quem vai servir</label><select id="sl-m"><option value="">A definir</option>' +
       (cand.length ? '<optgroup label="Com esta função">' + cand.map(opt).join('') + '</optgroup>' : '') +
       (others.length ? '<optgroup label="Outros membros">' + others.map(opt).join('') + '</optgroup>' : '') + '</select>' +
+      '<div id="sl-extra"></div>' +
       '<label for="sl-st">Situação</label><select id="sl-st">' + Object.keys(STATUS).map(function (k) { return '<option value="' + k + '"' + (s.status === k ? ' selected' : '') + '>' + STATUS[k] + '</option>'; }).join('') + '</select>' +
       '<div class="actions"><button type="button" class="btn sec" data-action="close">Cancelar</button><button class="btn" type="submit">Salvar</button></div>' +
       '<div class="actions"><button type="button" class="btn danger" data-action="slot-del" data-ev="' + ev.id + '" data-id="' + s.id + '">Tirar esta função da escala</button></div></form>';
     openSheet(html);
+    // "Também vai fazer": outras funções que a pessoa escolhida tem (ex.: violão + voz)
+    var sel = $box.querySelector('#sl-m'), box = $box.querySelector('#sl-extra');
+    function drawExtra() {
+      var m = member(sel.value);
+      var others = m ? (m.roleIds || []).filter(function (rid) { return rid !== s.roleId && role(rid); }) : [];
+      box.innerHTML = others.length ? '<label>Também vai fazer neste culto</label><div class="chips">' + others.map(function (rid) {
+        var on = ev.slots.some(function (x) { return x.memberId === m.id && x.roleId === rid; });
+        return '<label class="pill"><input type="checkbox" name="extra" value="' + rid + '"' + (on ? ' checked' : '') + '><span>' + esc(role(rid).role.name) + '</span></label>';
+      }).join('') + '</div>' : '';
+    }
+    sel.addEventListener('change', drawExtra); drawExtra();
   }
 
   function sheetSlotAdd(ev) {
@@ -601,7 +640,7 @@
     html += '<section class="card"><div class="t">Dados</div><p class="mut" style="margin-top:0">Por enquanto os dados ficam salvos só neste aparelho.</p>' +
       '<div class="actions" style="margin-top:8px"><button class="btn sec sm" data-action="export">Baixar cópia</button><button class="btn sec sm" data-action="import">Restaurar cópia</button></div>' +
       '<div class="actions" style="margin-top:10px"><button class="btn danger sm" data-action="reset">Apagar tudo e recomeçar</button></div></section>';
-    html += '<p class="mut center">Ministério de Louvor · versão 0.3</p>';
+    html += '<p class="mut center">Ministério de Louvor · versão 0.4</p>';
     $app.innerHTML = html;
   }
 
@@ -721,7 +760,8 @@
       }
       case 'slot-status': {
         var ev3 = event(el.getAttribute('data-ev')), sl = ev3.slots.find(function (s) { return s.id === id; });
-        sl.status = el.getAttribute('data-v'); save(); render();
+        ev3.slots.forEach(function (x) { if (x.memberId === sl.memberId) x.status = el.getAttribute('data-v'); });
+        save(); render();
         toast({ confirmado: 'Presença confirmada!', troca: 'Pedido de troca enviado ao líder', recusado: 'Avisamos o líder' }[sl.status]);
         break;
       }
@@ -901,6 +941,18 @@
       var nm = f.querySelector('#sl-m').value || null;
       s.status = nm === s.memberId ? f.querySelector('#sl-st').value : 'pendente';
       s.memberId = nm;
+      if (nm) {
+        var want = Array.prototype.map.call(f.querySelectorAll('input[name=extra]'), function (x) { return { rid: x.value, on: x.checked }; });
+        want.forEach(function (w) {
+          var has = se.slots.find(function (x) { return x !== s && x.memberId === nm && x.roleId === w.rid; });
+          if (w.on && !has) {
+            var free = se.slots.find(function (x) { return !x.memberId && x.roleId === w.rid; });
+            if (free) { free.memberId = nm; free.status = s.status; }
+            else se.slots.push({ id: uid(), roleId: w.rid, memberId: nm, status: s.status });
+          } else if (!w.on && has) { has.memberId = null; has.status = 'pendente'; }
+        });
+        se.slots.forEach(function (x) { if (x.memberId === nm) x.status = s.status; });
+      }
       save(); closeSheet(); render(); toast('Escala atualizada');
       return;
     }
