@@ -91,6 +91,8 @@
       '<div class="t">Comece por aqui</div>' +
       '<label for="s-org">Nome da igreja ou ministério</label><input type="text" id="s-org" required placeholder="Ex.: Igreja Vida Nova">' +
       '<label for="s-me">Seu nome</label><input type="text" id="s-me" required placeholder="Ex.: Marcelo">' +
+      '<label for="s-dia">Dia principal do culto</label><select id="s-dia">' + ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'].map(function (d, i) { return '<option value="' + i + '"' + (i === 0 ? ' selected' : '') + '>' + d + '</option>'; }).join('') + '</select>' +
+      '<p class="mut">Dá para mudar e adicionar outros dias depois.</p>' +
       '<p class="mut">Você será o administrador: monta as equipes e as escalas.</p>' +
       '<button class="btn full" type="submit">Criar organização</button>' +
       '</form>' +
@@ -273,10 +275,11 @@
 
   function sheetEvent(e) {
     var isNew = !e;
-    e = e || { title: 'Culto de domingo', date: nextWeekday(0), time: '18:00', notes: '' };
+    var wd0 = (db.org.cultoDias || [0])[0];
+    e = e || { title: 'Culto de ' + DIAS[wd0].toLowerCase(), date: nextWeekday(wd0), time: db.org.cultoHora || '19:30', notes: '' };
     var html = '<h2>' + (isNew ? 'Novo evento' : 'Editar evento') + '</h2><form id="f-event" data-id="' + (e.id || '') + '">' +
       '<label for="e-title">Nome</label><input type="text" id="e-title" required value="' + esc(e.title) + '" list="e-sug">' +
-      '<datalist id="e-sug"><option>Culto de domingo</option><option>Culto de quarta</option><option>Ensaio</option><option>Culto de jovens</option><option>Santa ceia</option></datalist>' +
+      '<datalist id="e-sug">' + DIAS.map(function (d) { return '<option>Culto de ' + d.toLowerCase() + '</option>'; }).join('') + '<option>Ensaio</option><option>Culto de jovens</option><option>Santa ceia</option></datalist>' +
       '<div class="actions" style="margin:0"><div style="flex:1"><label for="e-date">Data</label><input type="date" id="e-date" required value="' + esc(e.date) + '"></div>' +
       '<div style="flex:1"><label for="e-time">Horário</label><input type="time" id="e-time" required value="' + esc(e.time) + '"></div></div>' +
       '<label for="e-notes">Observações (opcional)</label><textarea id="e-notes" rows="2" placeholder="Ex.: chegar 1h antes para passagem de som">' + esc(e.notes) + '</textarea>';
@@ -307,8 +310,9 @@
     }
     var html = '<h2>Criar cultos do mês</h2><p class="mut">Cria um evento para cada dia escolhido, com as funções da equipe Louvor. Depois é só gerar a escala de cada um.</p>' +
       '<form id="f-month"><label for="mo-m">Mês</label><select id="mo-m">' + opts + '</select><label>Dias da semana</label><div class="chips">';
-    DIAS.forEach(function (n, i) { html += '<label class="pill"><input type="checkbox" name="mwd" value="' + i + '"' + (i === 0 ? ' checked' : '') + '><span>' + n + '</span></label>'; });
-    html += '</div><label for="mo-t">Horário</label><input type="time" id="mo-t" value="18:00" required>' +
+    var cd = db.org.cultoDias || [0];
+    DIAS.forEach(function (n, i) { html += '<label class="pill"><input type="checkbox" name="mwd" value="' + i + '"' + (cd.indexOf(i) >= 0 ? ' checked' : '') + '><span>' + n + '</span></label>'; });
+    html += '</div><label for="mo-t">Horário</label><input type="time" id="mo-t" value="' + esc(db.org.cultoHora || '19:30') + '" required>' +
       '<label class="check"><input type="checkbox" id="mo-auto" checked>Já gerar a escala automática</label>' +
       '<div class="actions"><button type="button" class="btn sec" data-action="close">Cancelar</button><button class="btn" type="submit">Criar</button></div></form>';
     openSheet(html);
@@ -417,7 +421,7 @@
       '<div class="sub">' + nUn + ' data(s) marcada(s)</div></div>' +
       '<button class="btn ghost sm" data-action="unav-open" data-id="' + m.id + '">Editar</button></div></section>';
     if (isAdmin()) {
-      html += '<section class="card"><div class="t">Organização</div><div class="item"><div class="grow"><div class="name">' + esc(db.org.name) + '</div><div class="sub">Código: ' + esc(db.org.code) + '</div></div>' +
+      html += '<section class="card"><div class="t">Organização</div><div class="item"><div class="grow"><div class="name">' + esc(db.org.name) + '</div><div class="sub">Cultos: ' + esc((db.org.cultoDias || [0]).map(function (i) { return DIAS[i]; }).join(', ')) + ' · ' + esc(db.org.cultoHora || '19:30') + '</div><div class="sub">Código: ' + esc(db.org.code) + '</div></div>' +
         '<button class="btn ghost sm" data-action="org-edit">Editar</button></div></section>';
     }
     html += '<section class="card"><div class="t">Dados</div><p class="mut" style="margin-top:0">Por enquanto os dados ficam salvos só neste aparelho.</p>' +
@@ -553,7 +557,16 @@
         um.unavail = (um.unavail || []).filter(function (u) { return u.id !== id; });
         save(); sheetUnavail(um); render(); break;
       }
-      case 'org-edit': sheetName('Organização', 'Nome da igreja ou ministério', db.org.name, 'org-save'); break;
+      case 'org-edit': {
+        var cdi = db.org.cultoDias || [0], oh = '<h2>Organização</h2><form id="f-org"><label for="o-name">Nome da igreja ou ministério</label><input type="text" id="o-name" required value="' + esc(db.org.name) + '">' +
+          '<label>Dias de culto</label><div class="chips">';
+        DIAS.forEach(function (n, i) { oh += '<label class="pill"><input type="checkbox" name="owd" value="' + i + '"' + (cdi.indexOf(i) >= 0 ? ' checked' : '') + '><span>' + n + '</span></label>'; });
+        oh += '</div><label for="o-time">Horário do culto</label><input type="time" id="o-time" value="' + esc(db.org.cultoHora || '19:30') + '">' +
+          '<p class="mut">Usado como padrão ao criar eventos e os cultos do mês.</p>' +
+          '<div class="actions"><button type="button" class="btn sec" data-action="close">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>';
+        openSheet(oh);
+        break;
+      }
       case 'export': {
         var blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
         var link = document.createElement('a');
@@ -587,6 +600,7 @@
     var f = e.target; e.preventDefault();
     if (f.id === 'f-setup') {
       createOrg(f.querySelector('#s-org').value.trim(), f.querySelector('#s-me').value.trim());
+      db.org.cultoDias = [+f.querySelector('#s-dia').value]; db.org.cultoHora = '19:30'; save();
       location.hash = '#/inicio'; render(); toast('Organização criada!');
       return;
     }
@@ -606,6 +620,14 @@
       t.name = f.querySelector('#t-name').value.trim();
       t.leaderId = f.querySelector('#t-leader').value || null;
       save(); closeSheet(); render(); toast('Equipe salva');
+      return;
+    }
+    if (f.id === 'f-org') {
+      db.org.name = f.querySelector('#o-name').value.trim();
+      var od = Array.prototype.map.call(f.querySelectorAll('input[name=owd]:checked'), function (x) { return +x.value; });
+      if (od.length) db.org.cultoDias = od;
+      db.org.cultoHora = f.querySelector('#o-time').value || db.org.cultoHora;
+      save(); closeSheet(); render(); toast('Salvo');
       return;
     }
     if (f.id === 'f-event') {
@@ -630,6 +652,7 @@
       var ym = f.querySelector('#mo-m').value.split('-'), y = +ym[0], mo = +ym[1];
       var wds = Array.prototype.map.call(f.querySelectorAll('input[name=mwd]:checked'), function (x) { return +x.value; });
       var tm = f.querySelector('#mo-t').value, auto = f.querySelector('#mo-auto').checked, t0 = today(), made = 0;
+      if (wds.length) { db.org.cultoDias = wds; db.org.cultoHora = tm; }
       var louvor = db.teams[0];
       for (var day = 1; day <= 31; day++) {
         var dt = new Date(y, mo, day);
