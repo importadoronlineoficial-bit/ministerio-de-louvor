@@ -356,14 +356,17 @@
     var cand = db.members.filter(function (m) { return (m.roleIds || []).indexOf(s.roleId) >= 0; });
     var others = db.members.filter(function (m) { return cand.indexOf(m) < 0; });
     function opt(m) {
-      var busy = ev.slots.some(function (x) { return x !== s && x.memberId === m.id; });
       var un = unavailableOn(m, ev.date);
-      return '<option value="' + m.id + '"' + (s.memberId === m.id ? ' selected' : '') + '>' + esc(m.name) + (un ? ' (indisponível)' : busy ? ' (já em ' + memberRolesIn(ev, m.id).join(' + ') + ')' : '') + '</option>';
+      return '<option value="' + m.id + '"' + (s.memberId === m.id ? ' selected' : '') + '>' + esc(m.name) + (un ? ' (indisponível)' : '') + '</option>';
     }
-    var html = '<h2>' + esc(r ? r.role.name : 'Função') + '</h2><p class="mut">' + esc(ev.title) + ' · ' + fmtDate(ev.date) + '</p><form id="f-slot" data-ev="' + ev.id + '" data-id="' + s.id + '">' +
+    var cur = member(s.memberId);
+    var html = '<h2>' + esc(cur ? cur.name : 'Escalar ' + (r ? r.role.name : 'função')) + '</h2><p class="mut">' + esc(ev.title) + ' · ' + fmtDate(ev.date) + '</p><form id="f-slot" data-ev="' + ev.id + '" data-id="' + s.id + '">' +
       '<label for="sl-m">Quem vai servir</label><select id="sl-m"><option value="">A definir</option>' +
       (cand.length ? '<optgroup label="Com esta função">' + cand.map(opt).join('') + '</optgroup>' : '') +
       (others.length ? '<optgroup label="Outros membros">' + others.map(opt).join('') + '</optgroup>' : '') + '</select>' +
+      '<label>Função</label><div class="chips">' + (r ? r.team.roles : []).map(function (x) {
+        return '<label class="pill"><input type="radio" name="mainrole" value="' + x.id + '"' + (x.id === s.roleId ? ' checked' : '') + '><span>' + esc(x.name) + '</span></label>';
+      }).join('') + '</div>' +
       '<div id="sl-extra"></div>' +
       '<label for="sl-st">Situação</label><select id="sl-st">' + Object.keys(STATUS).map(function (k) { return '<option value="' + k + '"' + (s.status === k ? ' selected' : '') + '>' + STATUS[k] + '</option>'; }).join('') + '</select>' +
       '<div class="actions"><button type="button" class="btn sec" data-action="close">Cancelar</button><button class="btn" type="submit">Salvar</button></div>' +
@@ -371,15 +374,18 @@
     openSheet(html);
     // "Também vai fazer": outras funções que a pessoa escolhida tem (ex.: violão + voz)
     var sel = $box.querySelector('#sl-m'), box = $box.querySelector('#sl-extra');
+    function mainRole() { var c = $box.querySelector('input[name=mainrole]:checked'); return c ? c.value : s.roleId; }
     function drawExtra() {
-      var m = member(sel.value);
-      var others = m ? (m.roleIds || []).filter(function (rid) { return rid !== s.roleId && role(rid); }) : [];
+      var m = member(sel.value), main = mainRole();
+      var others = m ? (m.roleIds || []).filter(function (rid) { return rid !== main && role(rid); }) : [];
       box.innerHTML = others.length ? '<label>Também vai fazer neste culto</label><div class="chips">' + others.map(function (rid) {
         var on = ev.slots.some(function (x) { return x.memberId === m.id && x.roleId === rid; });
         return '<label class="pill"><input type="checkbox" name="extra" value="' + rid + '"' + (on ? ' checked' : '') + '><span>' + esc(role(rid).role.name) + '</span></label>';
       }).join('') + '</div>' : '';
     }
-    sel.addEventListener('change', drawExtra); drawExtra();
+    sel.addEventListener('change', drawExtra);
+    Array.prototype.forEach.call($box.querySelectorAll('input[name=mainrole]'), function (x) { x.addEventListener('change', drawExtra); });
+    drawExtra();
   }
 
   function sheetSlotAdd(ev) {
@@ -640,7 +646,7 @@
     html += '<section class="card"><div class="t">Dados</div><p class="mut" style="margin-top:0">Por enquanto os dados ficam salvos só neste aparelho.</p>' +
       '<div class="actions" style="margin-top:8px"><button class="btn sec sm" data-action="export">Baixar cópia</button><button class="btn sec sm" data-action="import">Restaurar cópia</button></div>' +
       '<div class="actions" style="margin-top:10px"><button class="btn danger sm" data-action="reset">Apagar tudo e recomeçar</button></div></section>';
-    html += '<p class="mut center">Ministério de Louvor · versão 0.4</p>';
+    html += '<p class="mut center">Ministério de Louvor · versão 0.5</p>';
     $app.innerHTML = html;
   }
 
@@ -939,6 +945,8 @@
     if (f.id === 'f-slot') {
       var se = event(f.getAttribute('data-ev')), s = se.slots.find(function (x) { return x.id === f.getAttribute('data-id'); });
       var nm = f.querySelector('#sl-m').value || null;
+      var mr = f.querySelector('input[name=mainrole]:checked');
+      if (mr) s.roleId = mr.value;
       s.status = nm === s.memberId ? f.querySelector('#sl-st').value : 'pendente';
       s.memberId = nm;
       if (nm) {
@@ -951,7 +959,10 @@
             else se.slots.push({ id: uid(), roleId: w.rid, memberId: nm, status: s.status });
           } else if (!w.on && has) { has.memberId = null; has.status = 'pendente'; }
         });
-        se.slots.forEach(function (x) { if (x.memberId === nm) x.status = s.status; });
+        se.slots.forEach(function (x) {
+          if (x !== s && x.memberId === nm && x.roleId === s.roleId) { x.memberId = null; x.status = 'pendente'; }
+          if (x.memberId === nm) x.status = s.status;
+        });
       }
       save(); closeSheet(); render(); toast('Escala atualizada');
       return;
