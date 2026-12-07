@@ -91,6 +91,8 @@
       '<div class="t">Comece por aqui</div>' +
       '<label for="s-org">Nome da igreja ou ministério</label><input type="text" id="s-org" required placeholder="Ex.: Igreja Vida Nova">' +
       '<label for="s-me">Seu nome</label><input type="text" id="s-me" required placeholder="Ex.: Marcelo">' +
+      '<label for="s-dia">Dia principal do culto</label><select id="s-dia">' + ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'].map(function (d, i) { return '<option value="' + i + '"' + (i === 0 ? ' selected' : '') + '>' + d + '</option>'; }).join('') + '</select>' +
+      '<p class="mut">Dá para mudar e adicionar outros dias depois.</p>' +
       '<p class="mut">Você será o administrador: monta as equipes e as escalas.</p>' +
       '<button class="btn full" type="submit">Criar organização</button>' +
       '</form>' +
@@ -99,11 +101,18 @@
 
   function viewInicio() {
     var m = me();
-    var next = null; // escalas chegam na etapa 2
+    var next = myNext();
     var html = top('Olá, ' + m.name.split(' ')[0], db.org.name);
     html += '<section class="card"><div class="t">Sua próxima escala</div>';
     if (next) {
-      html += '<div class="big">' + esc(next.title) + '</div>';
+      var ms = next.slots.find(function (s) { return s.memberId === db.meId; });
+      html += '<div class="big">' + fmtDate(next.date) + ' · ' + esc(next.time) + '</div>' +
+        '<div class="mut">' + esc(next.title) + ' · ' + esc((role(ms.roleId) || { role: { name: '' } }).role.name) + '</div>' +
+        '<div class="actions" style="margin-top:12px">' +
+        (ms.status === 'confirmado'
+          ? '<span class="st st-confirmado" style="align-self:center">✓ Presença confirmada</span>'
+          : '<button class="btn sm" data-action="slot-status" data-v="confirmado" data-ev="' + next.id + '" data-id="' + ms.id + '">Confirmar presença</button>') +
+        '<a class="btn sec sm" href="#/escalas/' + next.id + '">Ver escala</a></div>';
     } else {
       html += '<div class="big">Nenhuma escala ainda</div><p class="mut">Quando o administrador publicar a escala, ela aparece aqui para você confirmar presença.</p>';
     }
@@ -125,21 +134,415 @@
     $app.innerHTML = html;
   }
 
+  // ---------- escalas (etapa 2) ----------
+  var DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+  var DIAS_C = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+  var MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  var STATUS = { pendente: 'Aguardando', confirmado: 'Confirmado', recusado: 'Não pode', troca: 'Pediu troca' };
+  function pd(s) { var p = s.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
+  function today() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function fmtDate(s) { var d = pd(s); return DIAS_C[d.getDay()] + ', ' + String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0'); }
+  function fmtLong(s) { var d = pd(s); return DIAS[d.getDay()] + ', ' + d.getDate() + ' de ' + MESES[d.getMonth()]; }
+  function events() { db.events = db.events || []; return db.events; }
+  function event(id) { return events().find(function (e) { return e.id === id; }); }
+  function sortEv(a, b) { return (a.date + a.time).localeCompare(b.date + b.time); }
+  function unavailableOn(m, date) {
+    if (!m) return false;
+    if ((m.weekdays || []).indexOf(pd(date).getDay()) >= 0) return true;
+    return (m.unavail || []).some(function (u) { return date >= u.from && date <= (u.to || u.from); });
+  }
+  function myNext() {
+    var t = today();
+    return events().filter(function (e) {
+      return e.published && e.date >= t && e.slots.some(function (s) { return s.memberId === db.meId; });
+    }).sort(sortEv)[0];
+  }
+  function timesServed(mid) {
+    return events().reduce(function (n, e) { return n + e.slots.filter(function (s) { return s.memberId === mid; }).length; }, 0);
+  }
+  function autoFill(ev) {
+    // Preenche as vagas vazias: quem tem a função, está livre na data, ainda não está no evento
+    // e serviu menos vezes até agora (para dividir a escala de forma justa).
+    var count = {};
+    db.members.forEach(function (m) { count[m.id] = timesServed(m.id); });
+    var used = {};
+    ev.slots.forEach(function (s) { if (s.memberId) used[s.memberId] = true; });
+    var filled = 0;
+    ev.slots.forEach(function (s) {
+      if (s.memberId) return;
+      var cand = db.members.filter(function (m) {
+        return (m.roleIds || []).indexOf(s.roleId) >= 0 && !used[m.id] && !unavailableOn(m, ev.date);
+      }).sort(function (a, b) { return count[a.id] - count[b.id] || Math.random() - 0.5; });
+      if (cand[0]) { s.memberId = cand[0].id; s.status = 'pendente'; used[cand[0].id] = true; count[cand[0].id]++; filled++; }
+    });
+    return filled;
+  }
+  function waText(ev) {
+    var lines = ['*' + ev.title + '*', fmtLong(ev.date) + ' às ' + ev.time, ''];
+    ev.slots.forEach(function (s) {
+      var r = role(s.roleId), m = member(s.memberId);
+      lines.push('• ' + (r ? r.role.name : '?') + ': ' + (m ? m.name : '(a definir)'));
+    });
+    var ord = (ev.order || []).filter(function (o) { return o.type === 'musica' && song(o.songId); });
+    if (ord.length) {
+      lines.push('', '*Repertório*');
+      ord.forEach(function (o, i) { var sg = song(o.songId); lines.push((i + 1) + '. ' + sg.title + (o.key || sg.key ? ' (' + (o.key || sg.key) + ')' : '')); });
+    }
+    if (ev.notes) lines.push('', ev.notes);
+    lines.push('', 'Confirme sua presença no app 🙏');
+    return lines.join('\n');
+  }
+
+  function evCard(e) {
+    var filled = e.slots.filter(function (s) { return s.memberId; }).length;
+    var mine = e.slots.find(function (s) { return s.memberId === db.meId; });
+    var d = pd(e.date);
+    return '<li class="item tap" data-action="ev-open" data-id="' + e.id + '">' +
+      '<div class="date"><b>' + d.getDate() + '</b><span>' + DIAS_C[d.getDay()] + '</span></div>' +
+      '<div class="grow"><div class="name ell">' + esc(e.title) + '</div>' +
+      '<div class="sub">' + esc(e.time) + ' · ' + filled + '/' + e.slots.length + ' escalados' + (e.published ? '' : ' · <span style="color:var(--a2)">rascunho</span>') + '</div></div>' +
+      (mine ? '<span class="st st-' + mine.status + '">' + STATUS[mine.status] + '</span>' : '') + '</li>';
+  }
+
   function viewEscalas() {
-    $app.innerHTML = top(db.org.name, 'Escalas') +
-      '<section class="card soon"><div class="t">Em construção · etapa 2</div>' +
-      '<div class="big">Escalas do ministério</div>' +
-      '<ul class="steps"><li>Criar eventos (culto, ensaio) com data e hora</li><li>Montar a escala por função ou gerar automática</li>' +
-      '<li>Membros marcam os dias em que não podem servir</li><li>Publicar e avisar a equipe; confirmar presença e pedir troca</li></ul></section>';
+    var admin = isAdmin(), t = today();
+    var list = events().filter(function (e) { return admin || e.published; });
+    var up = list.filter(function (e) { return e.date >= t; }).sort(sortEv);
+    var past = list.filter(function (e) { return e.date < t; }).sort(sortEv).reverse().slice(0, 10);
+    var html = top(db.org.name, 'Escalas', admin ? '<button class="btn sm" data-action="ev-new">+ Evento</button>' : '');
+    if (!up.length) {
+      html += '<section class="card center"><div class="big">Nenhum evento marcado</div><p class="mut">' +
+        (admin ? 'Crie um culto ou ensaio e monte a escala da equipe.' : 'Quando o administrador publicar uma escala, ela aparece aqui.') + '</p>' +
+        (admin ? '<button class="btn" data-action="ev-new">Criar primeiro evento</button>' : '') + '</section>';
+    } else {
+      var month = '';
+      html += '<section class="card"><ul class="list">';
+      up.forEach(function (e) {
+        var mm = MESES[pd(e.date).getMonth()];
+        if (mm !== month) { if (month) html += '</ul></section><section class="card"><ul class="list">'; month = mm; html += '<div class="t">' + mm + '</div>'; }
+        html += evCard(e);
+      });
+      html += '</ul></section>';
+    }
+    if (admin && up.length) html += '<div class="card center" style="background:transparent;padding:0"><button class="btn sec sm" data-action="ev-month">+ Criar cultos do mês</button></div>';
+    if (past.length) html += '<section class="card"><div class="t">Anteriores</div><ul class="list">' + past.map(evCard).join('') + '</ul></section>';
+    $app.innerHTML = html;
+  }
+
+  function viewEvento(id) {
+    var e = event(id);
+    if (!e) { location.hash = '#/escalas'; return; }
+    var admin = isAdmin();
+    var html = '<header class="top"><a class="back" href="#/escalas">‹ Escalas</a><div class="row"><h1>' + esc(e.title) + '</h1>' +
+      (admin ? '<button class="btn ghost sm" data-action="ev-edit" data-id="' + e.id + '">Editar</button>' : '') + '</div>' +
+      '<small>' + fmtLong(e.date) + ' · ' + esc(e.time) + (e.published ? '' : ' · <b style="color:var(--a)">rascunho</b>') + '</small></header>';
+    if (e.notes) html += '<section class="card"><div class="t">Observações</div><div style="white-space:pre-wrap">' + esc(e.notes) + '</div></section>';
+
+    // agrupado por equipe
+    var groups = {};
+    e.slots.forEach(function (s) { var r = role(s.roleId); var k = r ? r.team.id : '_'; (groups[k] = groups[k] || []).push(s); });
+    Object.keys(groups).forEach(function (k) {
+      var tm = team(k);
+      html += '<section class="card"><div class="t">' + esc(tm ? tm.name : 'Outras') + '</div><ul class="list">';
+      groups[k].forEach(function (s) {
+        var r = role(s.roleId), m = member(s.memberId), isMe = s.memberId === db.meId;
+        var warn = m && unavailableOn(m, e.date);
+        html += '<li class="item' + (admin ? ' tap' : '') + '"' + (admin ? ' data-action="slot-edit" data-ev="' + e.id + '" data-id="' + s.id + '"' : '') + '>' +
+          '<div class="av' + (isMe ? ' me' : '') + '">' + (m ? esc(initials(m.name)) : '?') + '</div>' +
+          '<div class="grow"><div class="name">' + (m ? esc(m.name) : '<span class="mut">A definir</span>') + '</div>' +
+          '<div class="sub">' + esc(r ? r.role.name : 'Função removida') + (warn ? ' · <span style="color:var(--bad)">indisponível nesta data</span>' : '') + '</div></div>' +
+          (m ? '<span class="st st-' + s.status + '">' + STATUS[s.status] + '</span>' : '') + '</li>';
+        if (isMe && e.published) {
+          html += '<li class="item" style="border:0;padding-top:0"><div class="actions" style="margin:0;width:100%">' +
+            '<button class="btn sm" data-action="slot-status" data-v="confirmado" data-ev="' + e.id + '" data-id="' + s.id + '">Confirmar</button>' +
+            '<button class="btn sec sm" data-action="slot-status" data-v="troca" data-ev="' + e.id + '" data-id="' + s.id + '">Pedir troca</button>' +
+            '<button class="btn sec sm" data-action="slot-status" data-v="recusado" data-ev="' + e.id + '" data-id="' + s.id + '">Não posso</button></div></li>';
+        }
+      });
+      html += '</ul></section>';
+    });
+    if (!e.slots.length) html += '<section class="card center"><p class="mut">Nenhuma função nesta escala ainda.</p></section>';
+    html += orderHtml(e);
+
+    if (admin) {
+      var empty = e.slots.filter(function (s) { return !s.memberId; }).length;
+      html += '<section class="card"><div class="t">Montar escala</div>' +
+        '<div class="actions" style="margin-top:4px"><button class="btn sec sm" data-action="slot-add" data-ev="' + e.id + '">+ Função</button>' +
+        '<button class="btn sm" data-action="ev-auto" data-id="' + e.id + '"' + (empty ? '' : ' disabled style="opacity:.5"') + '>Gerar automática</button></div>' +
+        '<p class="mut" style="margin-bottom:0">A escala automática escolhe quem tem a função, está livre na data e serviu menos vezes.</p></section>';
+      html += '<section class="card"><div class="t">Publicar</div>' +
+        (e.published
+          ? '<p class="mut" style="margin-top:0">Escala publicada: a equipe já vê e pode confirmar.</p><div class="actions" style="margin-top:0"><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(waText(e)) + '">Avisar no WhatsApp</a><button class="btn sec" data-action="ev-unpub" data-id="' + e.id + '">Voltar a rascunho</button></div>'
+          : '<p class="mut" style="margin-top:0">Enquanto for rascunho, só administradores veem.</p><button class="btn full" data-action="ev-pub" data-id="' + e.id + '">Publicar escala</button>') +
+        '</section>';
+    }
+    $app.innerHTML = html;
+  }
+
+  function sheetEvent(e) {
+    var isNew = !e;
+    var wd0 = (db.org.cultoDias || [0])[0];
+    e = e || { title: 'Culto de ' + DIAS[wd0].toLowerCase(), date: nextWeekday(wd0), time: db.org.cultoHora || '19:30', notes: '' };
+    var html = '<h2>' + (isNew ? 'Novo evento' : 'Editar evento') + '</h2><form id="f-event" data-id="' + (e.id || '') + '">' +
+      '<label for="e-title">Nome</label><input type="text" id="e-title" required value="' + esc(e.title) + '" list="e-sug">' +
+      '<datalist id="e-sug">' + DIAS.map(function (d) { return '<option>Culto de ' + d.toLowerCase() + '</option>'; }).join('') + '<option>Ensaio</option><option>Culto de jovens</option><option>Santa ceia</option></datalist>' +
+      '<div class="actions" style="margin:0"><div style="flex:1"><label for="e-date">Data</label><input type="date" id="e-date" required value="' + esc(e.date) + '"></div>' +
+      '<div style="flex:1"><label for="e-time">Horário</label><input type="time" id="e-time" required value="' + esc(e.time) + '"></div></div>' +
+      '<label for="e-notes">Observações (opcional)</label><textarea id="e-notes" rows="2" placeholder="Ex.: chegar 1h antes para passagem de som">' + esc(e.notes) + '</textarea>';
+    if (isNew) {
+      html += '<label>Funções desta escala</label>';
+      db.teams.forEach(function (t, i) {
+        html += '<div class="mut" style="margin:8px 0 2px">' + esc(t.name) + '</div><div class="chips">';
+        t.roles.forEach(function (r) {
+          html += '<label class="pill"><input type="checkbox" name="erole" value="' + r.id + '"' + (i === 0 ? ' checked' : '') + '><span>' + esc(r.name) + '</span></label>';
+        });
+        html += '</div>';
+      });
+    }
+    html += '<div class="actions"><button type="button" class="btn sec" data-action="close">Cancelar</button><button class="btn" type="submit">' + (isNew ? 'Criar' : 'Salvar') + '</button></div>';
+    if (!isNew) html += '<div class="actions"><button type="button" class="btn danger" data-action="ev-del" data-id="' + e.id + '">Excluir evento</button></div>';
+    openSheet(html + '</form>');
+  }
+  function nextWeekday(wd) {
+    var d = new Date(); d.setDate(d.getDate() + ((wd - d.getDay() + 7) % 7 || 7));
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  function sheetMonth() {
+    var d = new Date(); var opts = '';
+    for (var i = 0; i < 3; i++) {
+      var x = new Date(d.getFullYear(), d.getMonth() + i, 1);
+      opts += '<option value="' + x.getFullYear() + '-' + x.getMonth() + '">' + MESES[x.getMonth()] + ' de ' + x.getFullYear() + '</option>';
+    }
+    var html = '<h2>Criar cultos do mês</h2><p class="mut">Cria um evento para cada dia escolhido, com as funções da equipe Louvor. Depois é só gerar a escala de cada um.</p>' +
+      '<form id="f-month"><label for="mo-m">Mês</label><select id="mo-m">' + opts + '</select><label>Dias da semana</label><div class="chips">';
+    var cd = db.org.cultoDias || [0];
+    DIAS.forEach(function (n, i) { html += '<label class="pill"><input type="checkbox" name="mwd" value="' + i + '"' + (cd.indexOf(i) >= 0 ? ' checked' : '') + '><span>' + n + '</span></label>'; });
+    html += '</div><label for="mo-t">Horário</label><input type="time" id="mo-t" value="' + esc(db.org.cultoHora || '19:30') + '" required>' +
+      '<label class="check"><input type="checkbox" id="mo-auto" checked>Já gerar a escala automática</label>' +
+      '<div class="actions"><button type="button" class="btn sec" data-action="close">Cancelar</button><button class="btn" type="submit">Criar</button></div></form>';
+    openSheet(html);
+  }
+
+  function sheetSlot(ev, s) {
+    var r = role(s.roleId);
+    var cand = db.members.filter(function (m) { return (m.roleIds || []).indexOf(s.roleId) >= 0; });
+    var others = db.members.filter(function (m) { return cand.indexOf(m) < 0; });
+    function opt(m) {
+      var busy = ev.slots.some(function (x) { return x !== s && x.memberId === m.id; });
+      var un = unavailableOn(m, ev.date);
+      return '<option value="' + m.id + '"' + (s.memberId === m.id ? ' selected' : '') + '>' + esc(m.name) + (un ? ' (indisponível)' : busy ? ' (já escalado)' : '') + '</option>';
+    }
+    var html = '<h2>' + esc(r ? r.role.name : 'Função') + '</h2><p class="mut">' + esc(ev.title) + ' · ' + fmtDate(ev.date) + '</p><form id="f-slot" data-ev="' + ev.id + '" data-id="' + s.id + '">' +
+      '<label for="sl-m">Quem vai servir</label><select id="sl-m"><option value="">A definir</option>' +
+      (cand.length ? '<optgroup label="Com esta função">' + cand.map(opt).join('') + '</optgroup>' : '') +
+      (others.length ? '<optgroup label="Outros membros">' + others.map(opt).join('') + '</optgroup>' : '') + '</select>' +
+      '<label for="sl-st">Situação</label><select id="sl-st">' + Object.keys(STATUS).map(function (k) { return '<option value="' + k + '"' + (s.status === k ? ' selected' : '') + '>' + STATUS[k] + '</option>'; }).join('') + '</select>' +
+      '<div class="actions"><button type="button" class="btn sec" data-action="close">Cancelar</button><button class="btn" type="submit">Salvar</button></div>' +
+      '<div class="actions"><button type="button" class="btn danger" data-action="slot-del" data-ev="' + ev.id + '" data-id="' + s.id + '">Tirar esta função da escala</button></div></form>';
+    openSheet(html);
+  }
+
+  function sheetSlotAdd(ev) {
+    var html = '<h2>Adicionar função</h2><form id="f-slotadd" data-ev="' + ev.id + '"><label for="sa-r">Função</label><select id="sa-r">';
+    db.teams.forEach(function (t) {
+      html += '<optgroup label="' + esc(t.name) + '">' + t.roles.map(function (r) { return '<option value="' + r.id + '">' + esc(r.name) + '</option>'; }).join('') + '</optgroup>';
+    });
+    html += '</select><p class="mut">Pode repetir a mesma função (ex.: 3 vocais).</p><div class="actions"><button type="button" class="btn sec" data-action="close">Cancelar</button><button class="btn" type="submit">Adicionar</button></div></form>';
+    openSheet(html);
+  }
+
+  function sheetUnavail(m) {
+    var html = '<h2>Indisponibilidades</h2><p class="mut">' + esc(m.name) + ' não será escalado(a) nestes dias.</p>' +
+      '<form id="f-unav" data-id="' + m.id + '"><label>Toda semana</label><div class="chips">';
+    DIAS.forEach(function (n, i) { html += '<label class="pill"><input type="checkbox" name="uwd" value="' + i + '"' + ((m.weekdays || []).indexOf(i) >= 0 ? ' checked' : '') + '><span>' + n + '</span></label>'; });
+    html += '</div><label>Datas específicas</label><ul class="list">';
+    (m.unavail || []).slice().sort(function (a, b) { return a.from.localeCompare(b.from); }).forEach(function (u) {
+      html += '<li class="item"><div class="grow"><div class="name">' + fmtDate(u.from) + (u.to && u.to !== u.from ? ' até ' + fmtDate(u.to) : '') + '</div>' +
+        (u.note ? '<div class="sub">' + esc(u.note) + '</div>' : '') + '</div><button type="button" class="btn danger sm" data-action="unav-del" data-m="' + m.id + '" data-id="' + u.id + '">Remover</button></li>';
+    });
+    html += '</ul><div class="actions" style="margin:0"><div style="flex:1"><label for="u-from">De</label><input type="date" id="u-from"></div>' +
+      '<div style="flex:1"><label for="u-to">Até (opcional)</label><input type="date" id="u-to"></div></div>' +
+      '<label for="u-note">Motivo (opcional)</label><input type="text" id="u-note" placeholder="Ex.: viagem">' +
+      '<div class="actions"><button type="button" class="btn sec" data-action="close">Fechar</button><button class="btn" type="submit">Salvar</button></div></form>';
+    openSheet(html);
+  }
+
+  // ---------- músicas e cifras (etapa 3) ----------
+  var CATS = ['Adoração', 'Celebração', 'Ceia', 'Ofertório', 'Abertura', 'Infantil', 'Outra'];
+  var SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  var FLAT = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+  var NOTE_IX = { C: 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3, E: 4, Fb: 4, 'E#': 5, F: 5, 'F#': 6, Gb: 6, G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11, Cb: 11, 'B#': 0 };
+  var CHORD_RE = /^([A-G](?:#|b)?)([^\s\/]*)(?:\/([A-G](?:#|b)?))?$/;
+  var QUAL_RE = /^(m|maj|min|dim|aug|sus|add|M|º|°|\+|-|[0-9]|\(|\)|b|#|\/|,|7M|9|11|13)*$/;
+  var ui2 = { q: '', cat: '', semis: 0, simple: true, scroll: 0, scrollT: null };
+
+  function songs() { db.songs = db.songs || []; return db.songs; }
+  function song(id) { return songs().find(function (s) { return s.id === id; }); }
+  function isChord(tok) {
+    var m = CHORD_RE.exec(tok);
+    return !!(m && QUAL_RE.test(m[2]));
+  }
+  function unwrap(t) { return /^\(.*\)$/.test(t) && t.indexOf('(', 1) < 0 ? t.slice(1, -1) : t; }
+  function isChordLine(line) {
+    var toks = line.trim().split(/\s+/).filter(function (t) { return t && t !== '|' && !/^\(?x\d+\)?$/i.test(t); });
+    return toks.length > 0 && toks.every(function (t) { return isChord(unwrap(t)); });
+  }
+  function useFlats(key) { return /b/.test(key || '') || ['F', 'Dm', 'Gm', 'Cm', 'Fm'].indexOf(key) >= 0; }
+  function tNote(n, semis, flats) {
+    var i = NOTE_IX[n]; if (i == null) return n;
+    return (flats ? FLAT : SHARP)[(i + semis + 1200) % 12];
+  }
+  function tChord(tok, semis, simple, flats) {
+    var m = CHORD_RE.exec(tok); if (!m) return tok;
+    var q = m[2];
+    if (simple) q = /^m(?!aj)/.test(q) ? 'm' : '';
+    return tNote(m[1], semis, flats) + q + (m[3] && !simple ? '/' + tNote(m[3], semis, flats) : '');
+  }
+  function keyPlus(key, semis) {
+    if (!key) return '';
+    var m = /^([A-G](?:#|b)?)(.*)$/.exec(key); if (!m) return key;
+    return tNote(m[1], semis, useFlats(key)) + m[2];
+  }
+  function semisBetween(from, to) {
+    var a = /^([A-G](?:#|b)?)/.exec(from || ''), b = /^([A-G](?:#|b)?)/.exec(to || '');
+    if (!a || !b) return 0;
+    var d = (NOTE_IX[b[1]] - NOTE_IX[a[1]] + 12) % 12;
+    return d > 6 ? d - 12 : d;
+  }
+  function renderChart(text, semis, simple, targetKey) {
+    var flats = useFlats(targetKey);
+    return String(text || '').split('\n').map(function (line) {
+      if (/^\s*\[.+\]\s*$/.test(line)) return '<div class="sec">' + esc(line.trim().slice(1, -1)) + '</div>';
+      if (isChordLine(line)) {
+        return '<div class="cl">' + line.replace(/[^\s]+/g, function (tok) {
+          var bare = unwrap(tok);
+          if (!isChord(bare)) return esc(tok);
+          var out = tChord(bare, semis, simple, flats);
+          return '<b>' + esc(tok.replace(bare, out)) + '</b>';
+        }) + '</div>';
+      }
+      return '<div class="ly">' + (esc(line) || '&nbsp;') + '</div>';
+    }).join('');
+  }
+  function ytId(url) {
+    var m = /(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/.exec(url || '');
+    return m ? m[1] : '';
   }
 
   function viewMusicas() {
-    $app.innerHTML = top(db.org.name, 'Músicas') +
-      '<section class="card soon"><div class="t">Em construção · etapa 3</div>' +
-      '<div class="big">Acervo de músicas e cifras</div>' +
-      '<ul class="steps"><li>Cadastro de músicas com tom, cantor e link do YouTube</li><li>Cifra simplificada e original, mudar o tom</li>' +
-      '<li>Repertório e ordem do culto</li></ul>' +
-      '<p class="mut">Enquanto isso, a tela de cifras antiga continua aqui:</p><a class="btn sec" href="cifras/">Abrir cifras (versão antiga)</a></section>';
+    var admin = isAdmin();
+    var q = ui2.q.toLowerCase();
+    var list = songs().filter(function (s) {
+      return (!ui2.cat || s.category === ui2.cat) && (!q || (s.title + ' ' + (s.artist || '')).toLowerCase().indexOf(q) >= 0);
+    }).sort(function (a, b) { return a.title.localeCompare(b.title); });
+    var html = top(db.org.name, 'Músicas', admin ? '<button class="btn sm" data-action="song-new">+ Música</button>' : '');
+    html += '<div class="card" style="padding:10px 12px"><input type="text" id="song-q" placeholder="Buscar por nome ou cantor" value="' + esc(ui2.q) + '">' +
+      '<div class="chips" style="margin-top:10px"><button class="chip' + (ui2.cat ? '' : ' on') + '" data-action="song-cat" data-v="">Todas</button>' +
+      CATS.map(function (c) { return '<button class="chip' + (ui2.cat === c ? ' on' : '') + '" data-action="song-cat" data-v="' + c + '">' + c + '</button>'; }).join('') + '</div></div>';
+    if (!songs().length) {
+      html += '<section class="card center"><div class="big">Nenhuma música ainda</div><p class="mut">' +
+        (admin ? 'Cadastre as músicas do ministério com tom, link do YouTube e cifra.' : 'O administrador ainda não cadastrou músicas.') + '</p>' +
+        (admin ? '<button class="btn" data-action="song-new">Cadastrar primeira música</button>' : '') + '</section>';
+    } else {
+      html += '<section class="card"><ul class="list">' + (list.length ? list.map(function (s) {
+        var used = events().filter(function (e) { return (e.order || []).some(function (o) { return o.songId === s.id; }); }).length;
+        return '<li class="item tap" data-action="song-open" data-id="' + s.id + '"><div class="key">' + esc(s.key || '–') + '</div>' +
+          '<div class="grow"><div class="name ell">' + esc(s.title) + '</div><div class="sub">' + esc(s.artist || 'Sem cantor') +
+          (s.category ? ' · ' + esc(s.category) : '') + (used ? ' · tocada ' + used + 'x' : '') + '</div></div>' +
+          (ytId(s.youtube) ? '<span class="mut">▶</span>' : '') + '</li>';
+      }).join('') : '<li class="item mut">Nada encontrado.</li>') + '</ul></section>';
+    }
+    $app.innerHTML = html;
+  }
+
+  function viewSong(id, evId, slotKey) {
+    var s = song(id);
+    if (!s) { location.hash = '#/musicas'; return; }
+    var ev = evId ? event(evId) : null;
+    var item = ev && (ev.order || []).find(function (o) { return o.songId === s.id; });
+    var base = semisBetween(s.key, item && item.key);
+    var semis = base + ui2.semis;
+    var curKey = keyPlus(s.key, semis);
+    var vid = ytId(s.youtube);
+    var html = '<header class="top"><a class="back" href="' + (ev ? '#/escalas/' + ev.id : '#/musicas') + '">‹ ' + (ev ? esc(ev.title) : 'Músicas') + '</a>' +
+      '<div class="row"><h1>' + esc(s.title) + '</h1>' + (isAdmin() ? '<button class="btn ghost sm" data-action="song-edit" data-id="' + s.id + '">Editar</button>' : '') + '</div>' +
+      '<small>' + esc(s.artist || '') + (s.bpm ? ' · ' + esc(s.bpm) + ' BPM' : '') + '</small></header>';
+    if (vid) html += '<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/' + vid + '" title="Vídeo" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>';
+    html += '<div class="seg"><button data-action="song-simple" data-v="1" class="' + (ui2.simple ? 'on' : '') + '">Simplificada</button>' +
+      '<button data-action="song-simple" data-v="0" class="' + (ui2.simple ? '' : 'on') + '">Original</button></div>';
+    html += '<section class="card chart">' + (s.chords ? renderChart(s.chords, semis, ui2.simple, curKey) : '<p class="mut">Cifra ainda não cadastrada.' + (isAdmin() ? ' Toque em Editar para colar a cifra.' : '') + '</p>') + '</section>';
+    if (s.notes) html += '<section class="card"><div class="t">Observações</div><div style="white-space:pre-wrap">' + esc(s.notes) + '</div></section>';
+    html += '<div style="height:70px"></div>';
+    html += '<div class="toolbar"><div class="tk"><button data-action="song-t" data-v="-1">−</button><span>Tom <b>' + esc(curKey || '?') + '</b></span><button data-action="song-t" data-v="1">+</button></div>' +
+      '<button class="tb' + (ui2.scroll ? ' on' : '') + '" data-action="song-scroll">' + (ui2.scroll ? '⏸ Rolando ' + ui2.scroll + 'x' : '⇣ Rolar') + '</button>' +
+      (vid ? '<a class="tb" target="_blank" rel="noopener" href="https://www.youtube.com/watch?v=' + vid + '">YouTube</a>' : '') + '</div>';
+    $app.innerHTML = html;
+  }
+  function stopScroll() { clearInterval(ui2.scrollT); ui2.scrollT = null; ui2.scroll = 0; }
+  function startScroll() {
+    clearInterval(ui2.scrollT);
+    ui2.scrollT = setInterval(function () { window.scrollBy(0, ui2.scroll); }, 60);
+  }
+
+  function sheetSong(s) {
+    var isNew = !s;
+    s = s || { title: '', artist: '', key: '', bpm: '', youtube: '', category: '', chords: '', notes: '' };
+    var keys = SHARP.concat(['Db', 'Eb', 'Gb', 'Ab', 'Bb']);
+    var opts = '<option value="">—</option>' + keys.map(function (k) { return '<option' + (s.key === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') +
+      keys.map(function (k) { return '<option' + (s.key === k + 'm' ? ' selected' : '') + '>' + k + 'm</option>'; }).join('');
+    openSheet('<h2>' + (isNew ? 'Nova música' : 'Editar música') + '</h2><form id="f-song" data-id="' + (s.id || '') + '">' +
+      '<label for="so-yt">Link do YouTube</label><input type="text" id="so-yt" inputmode="url" placeholder="https://youtube.com/watch?v=..." value="' + esc(s.youtube) + '">' +
+      '<label for="so-t">Nome da música</label><input type="text" id="so-t" required value="' + esc(s.title) + '">' +
+      '<label for="so-a">Cantor / banda</label><input type="text" id="so-a" value="' + esc(s.artist) + '">' +
+      '<div class="actions" style="margin:0"><div style="flex:1"><label for="so-k">Tom original</label><select id="so-k">' + opts + '</select></div>' +
+      '<div style="flex:1"><label for="so-b">BPM</label><input type="text" id="so-b" inputmode="numeric" value="' + esc(s.bpm) + '"></div></div>' +
+      '<label for="so-c">Classificação</label><select id="so-c"><option value="">—</option>' + CATS.map(function (c) { return '<option' + (s.category === c ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select>' +
+      '<label for="so-ch">Cifra</label><textarea id="so-ch" rows="10" class="mono" placeholder="[Intro]\nG  D  Em  C\n\n[Verso]\nG              D\nLetra da música aqui...">' + esc(s.chords) + '</textarea>' +
+      '<p class="mut">Cole a cifra com os acordes na linha de cima da letra. Use [Refrão], [Verso] etc. para as partes.</p>' +
+      '<label for="so-n">Observações (opcional)</label><input type="text" id="so-n" placeholder="Ex.: começa só voz e violão" value="' + esc(s.notes) + '">' +
+      '<div class="actions"><button type="button" class="btn sec" data-action="close">Cancelar</button><button class="btn" type="submit">Salvar</button></div>' +
+      (isNew ? '' : '<div class="actions"><button type="button" class="btn danger" data-action="song-del" data-id="' + s.id + '">Excluir música</button></div>') + '</form>');
+  }
+
+  // ordem do culto
+  var OTYPES = { musica: '♪ Música', leitura: '✝ Leitura bíblica', oracao: '🙏 Oração', aviso: '📢 Avisos', oferta: '♡ Ofertório', palavra: '📖 Pregação', outro: '• Outro' };
+  function orderHtml(e) {
+    var admin = isAdmin(), ord = e.order || [];
+    var html = '<section class="card"><div class="t">Ordem do culto</div>';
+    if (!ord.length) html += '<p class="mut" style="margin:0">' + (admin ? 'Monte o repertório e a ordem do culto.' : 'A ordem do culto ainda não foi definida.') + '</p>';
+    html += '<ul class="list">';
+    ord.forEach(function (o, i) {
+      var s = o.songId ? song(o.songId) : null;
+      var label = o.type === 'musica' ? (s ? s.title : 'Música removida') : (o.text || OTYPES[o.type]);
+      var sub = o.type === 'musica' ? (s ? (s.artist || '') : '') : OTYPES[o.type];
+      html += '<li class="item"><div class="num">' + (i + 1) + '</div>' +
+        '<div class="grow' + (s ? ' tap' : '') + '"' + (s ? ' data-action="ord-open" data-ev="' + e.id + '" data-id="' + s.id + '"' : '') + '><div class="name ell">' + esc(label) + '</div><div class="sub">' + esc(sub) + '</div></div>' +
+        (o.type === 'musica' && o.key ? '<span class="key sm">' + esc(o.key) + '</span>' : '') +
+        (admin ? '<div class="ordbtn"><button data-action="ord-up" data-ev="' + e.id + '" data-i="' + i + '" aria-label="Subir">▲</button><button data-action="ord-down" data-ev="' + e.id + '" data-i="' + i + '" aria-label="Descer">▼</button><button data-action="ord-edit" data-ev="' + e.id + '" data-i="' + i + '" aria-label="Editar">✎</button></div>' : '') + '</li>';
+    });
+    html += '</ul>';
+    var vids = ord.map(function (o) { var s = o.songId && song(o.songId); return s ? ytId(s.youtube) : ''; }).filter(Boolean);
+    html += '<div class="actions" style="margin-top:10px">' + (admin ? '<button class="btn sec sm" data-action="ord-add" data-ev="' + e.id + '">+ Item</button>' : '') +
+      (vids.length ? '<a class="btn sec sm" target="_blank" rel="noopener" href="https://www.youtube.com/watch_videos?video_ids=' + vids.join(',') + '">▶ Playlist para ensaiar</a>' : '') + '</div></section>';
+    return html;
+  }
+  function sheetOrder(e, i) {
+    var isNew = i == null, o = isNew ? { type: 'musica', songId: '', key: '', text: '' } : e.order[i];
+    var sOpts = '<option value="">Escolha a música</option>' + songs().slice().sort(function (a, b) { return a.title.localeCompare(b.title); }).map(function (s) {
+      return '<option value="' + s.id + '"' + (o.songId === s.id ? ' selected' : '') + '>' + esc(s.title) + (s.key ? ' (' + esc(s.key) + ')' : '') + '</option>';
+    }).join('');
+    var keys = SHARP.concat(SHARP.map(function (k) { return k + 'm'; }));
+    openSheet('<h2>' + (isNew ? 'Adicionar à ordem do culto' : 'Editar item') + '</h2><form id="f-ord" data-ev="' + e.id + '" data-i="' + (isNew ? '' : i) + '">' +
+      '<label for="or-t">Tipo</label><select id="or-t">' + Object.keys(OTYPES).map(function (k) { return '<option value="' + k + '"' + (o.type === k ? ' selected' : '') + '>' + OTYPES[k] + '</option>'; }).join('') + '</select>' +
+      '<div id="or-music"><label for="or-s">Música</label><select id="or-s">' + sOpts + '</select>' +
+      (songs().length ? '' : '<p class="mut">Cadastre músicas na aba Músicas primeiro.</p>') +
+      '<label for="or-k">Tom neste culto</label><select id="or-k"><option value="">Tom original</option>' + keys.map(function (k) { return '<option' + (o.key === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select></div>' +
+      '<div id="or-other"><label for="or-x">Descrição</label><input type="text" id="or-x" placeholder="Ex.: Salmo 23 · Pr. João" value="' + esc(o.text) + '"></div>' +
+      '<div class="actions"><button type="button" class="btn sec" data-action="close">Cancelar</button><button class="btn" type="submit">Salvar</button></div>' +
+      (isNew ? '' : '<div class="actions"><button type="button" class="btn danger" data-action="ord-del" data-ev="' + e.id + '" data-i="' + i + '">Remover item</button></div>') + '</form>');
+    var sync = function () { var m = $box.querySelector('#or-t').value === 'musica'; $box.querySelector('#or-music').hidden = !m; $box.querySelector('#or-other').hidden = m; };
+    $box.querySelector('#or-t').addEventListener('change', sync); sync();
   }
 
   function viewEquipe() {
@@ -185,14 +588,20 @@
       '<div class="big">' + esc(m.name) + (m.admin ? '<span class="badge">ADMIN</span>' : '') + '</div><div class="sub">' + (m.phone ? esc(m.phone) : 'Sem WhatsApp cadastrado') + '</div></div>' +
       '<button class="btn ghost sm" data-action="member-edit" data-id="' + m.id + '">Editar</button></div>' +
       '<div class="chips">' + (rn.length ? rn.map(function (n) { return '<span class="chip">' + esc(n) + '</span>'; }).join('') : '<span class="mut">Nenhuma função escolhida</span>') + '</div></section>';
+    var nUn = (m.unavail || []).filter(function (u) { return (u.to || u.from) >= today(); }).length;
+    var wd = (m.weekdays || []).map(function (i) { return DIAS[i]; });
+    html += '<section class="card"><div class="t">Quando não posso servir</div><div class="item" style="padding:0"><div class="grow">' +
+      '<div class="name">' + (wd.length ? 'Toda ' + esc(wd.join(', ')) : 'Nenhum dia fixo') + '</div>' +
+      '<div class="sub">' + nUn + ' data(s) marcada(s)</div></div>' +
+      '<button class="btn ghost sm" data-action="unav-open" data-id="' + m.id + '">Editar</button></div></section>';
     if (isAdmin()) {
-      html += '<section class="card"><div class="t">Organização</div><div class="item"><div class="grow"><div class="name">' + esc(db.org.name) + '</div><div class="sub">Código: ' + esc(db.org.code) + '</div></div>' +
+      html += '<section class="card"><div class="t">Organização</div><div class="item"><div class="grow"><div class="name">' + esc(db.org.name) + '</div><div class="sub">Cultos: ' + esc((db.org.cultoDias || [0]).map(function (i) { return DIAS[i]; }).join(', ')) + ' · ' + esc(db.org.cultoHora || '19:30') + '</div><div class="sub">Código: ' + esc(db.org.code) + '</div></div>' +
         '<button class="btn ghost sm" data-action="org-edit">Editar</button></div></section>';
     }
     html += '<section class="card"><div class="t">Dados</div><p class="mut" style="margin-top:0">Por enquanto os dados ficam salvos só neste aparelho.</p>' +
       '<div class="actions" style="margin-top:8px"><button class="btn sec sm" data-action="export">Baixar cópia</button><button class="btn sec sm" data-action="import">Restaurar cópia</button></div>' +
       '<div class="actions" style="margin-top:10px"><button class="btn danger sm" data-action="reset">Apagar tudo e recomeçar</button></div></section>';
-    html += '<p class="mut center">Ministério de Louvor · versão 0.1</p>';
+    html += '<p class="mut center">Ministério de Louvor · versão 0.3</p>';
     $app.innerHTML = html;
   }
 
@@ -218,6 +627,7 @@
     }
     if (canEdit) html += '<div class="actions"><button type="button" class="btn sec" data-action="close">Cancelar</button><button class="btn" type="submit">Salvar</button></div>';
     else html += '<div class="actions"><button type="button" class="btn sec" data-action="close">Fechar</button></div>';
+    if (canEdit && !isNew) html += '<div class="actions"><button type="button" class="btn sec" data-action="unav-open" data-id="' + m.id + '">Indisponibilidades</button></div>';
     if (admin && !isNew && m.id !== db.meId) html += '<div class="actions"><button type="button" class="btn danger" data-action="member-del" data-id="' + m.id + '">Remover da equipe</button></div>';
     html += '</form>';
     openSheet(html);
@@ -255,6 +665,7 @@
         if (confirm('Remover este membro da equipe?')) {
           db.members = db.members.filter(function (m) { return m.id !== id; });
           db.teams.forEach(function (t) { if (t.leaderId === id) t.leaderId = null; });
+          events().forEach(function (ev) { ev.slots.forEach(function (s) { if (s.memberId === id) { s.memberId = null; s.status = 'pendente'; } }); });
           save(); closeSheet(); render(); toast('Membro removido');
         }
         break;
@@ -284,7 +695,78 @@
         save(); closeSheet(); render(); toast('Função excluída');
         break;
       }
-      case 'org-edit': sheetName('Organização', 'Nome da igreja ou ministério', db.org.name, 'org-save'); break;
+      case 'ev-new': sheetEvent(null); break;
+      case 'ev-month': sheetMonth(); break;
+      case 'ev-open': location.hash = '#/escalas/' + id; break;
+      case 'ev-edit': sheetEvent(event(id)); break;
+      case 'ev-del':
+        if (confirm('Excluir este evento e a escala dele?')) {
+          db.events = events().filter(function (x) { return x.id !== id; });
+          save(); closeSheet(); location.hash = '#/escalas'; toast('Evento excluído');
+        }
+        break;
+      case 'ev-auto': {
+        var n = autoFill(event(id)); save(); render();
+        toast(n ? n + ' vaga(s) preenchida(s)' : 'Ninguém disponível para as vagas vazias');
+        break;
+      }
+      case 'ev-pub': event(id).published = true; save(); render(); toast('Escala publicada!'); break;
+      case 'ev-unpub': event(id).published = false; save(); render(); toast('Voltou a rascunho'); break;
+      case 'slot-edit': { var ev1 = event(el.getAttribute('data-ev')); sheetSlot(ev1, ev1.slots.find(function (s) { return s.id === id; })); break; }
+      case 'slot-add': sheetSlotAdd(event(el.getAttribute('data-ev'))); break;
+      case 'slot-del': {
+        var ev2 = event(el.getAttribute('data-ev'));
+        ev2.slots = ev2.slots.filter(function (s) { return s.id !== id; });
+        save(); closeSheet(); render(); break;
+      }
+      case 'slot-status': {
+        var ev3 = event(el.getAttribute('data-ev')), sl = ev3.slots.find(function (s) { return s.id === id; });
+        sl.status = el.getAttribute('data-v'); save(); render();
+        toast({ confirmado: 'Presença confirmada!', troca: 'Pedido de troca enviado ao líder', recusado: 'Avisamos o líder' }[sl.status]);
+        break;
+      }
+      case 'unav-open': sheetUnavail(member(id)); break;
+      case 'unav-del': {
+        var um = member(el.getAttribute('data-m'));
+        um.unavail = (um.unavail || []).filter(function (u) { return u.id !== id; });
+        save(); sheetUnavail(um); render(); break;
+      }
+      case 'song-new': sheetSong(null); break;
+      case 'song-open': ui2.semis = 0; stopScroll(); location.hash = '#/musicas/' + id; break;
+      case 'ord-open': ui2.semis = 0; stopScroll(); location.hash = '#/musicas/' + id + '/' + el.getAttribute('data-ev'); break;
+      case 'song-edit': sheetSong(song(id)); break;
+      case 'song-del':
+        if (confirm('Excluir esta música do acervo?')) {
+          db.songs = songs().filter(function (x) { return x.id !== id; });
+          events().forEach(function (ev) { ev.order = (ev.order || []).filter(function (o) { return o.songId !== id; }); });
+          save(); closeSheet(); location.hash = '#/musicas'; toast('Música excluída');
+        }
+        break;
+      case 'song-cat': ui2.cat = el.getAttribute('data-v'); render(); break;
+      case 'song-simple': ui2.simple = el.getAttribute('data-v') === '1'; render(); break;
+      case 'song-t': ui2.semis += +el.getAttribute('data-v'); render(); break;
+      case 'song-scroll':
+        ui2.scroll = ui2.scroll >= 3 ? 0 : ui2.scroll + 1;
+        if (ui2.scroll) startScroll(); else stopScroll();
+        render(); break;
+      case 'ord-add': sheetOrder(event(el.getAttribute('data-ev'))); break;
+      case 'ord-edit': sheetOrder(event(el.getAttribute('data-ev')), +el.getAttribute('data-i')); break;
+      case 'ord-del': { var oe = event(el.getAttribute('data-ev')); oe.order.splice(+el.getAttribute('data-i'), 1); save(); closeSheet(); render(); break; }
+      case 'ord-up': case 'ord-down': {
+        var ue = event(el.getAttribute('data-ev')), oi = +el.getAttribute('data-i'), oj = oi + (a === 'ord-up' ? -1 : 1);
+        if (oj >= 0 && oj < ue.order.length) { var tmp = ue.order[oi]; ue.order[oi] = ue.order[oj]; ue.order[oj] = tmp; save(); render(); }
+        break;
+      }
+      case 'org-edit': {
+        var cdi = db.org.cultoDias || [0], oh = '<h2>Organização</h2><form id="f-org"><label for="o-name">Nome da igreja ou ministério</label><input type="text" id="o-name" required value="' + esc(db.org.name) + '">' +
+          '<label>Dias de culto</label><div class="chips">';
+        DIAS.forEach(function (n, i) { oh += '<label class="pill"><input type="checkbox" name="owd" value="' + i + '"' + (cdi.indexOf(i) >= 0 ? ' checked' : '') + '><span>' + n + '</span></label>'; });
+        oh += '</div><label for="o-time">Horário do culto</label><input type="time" id="o-time" value="' + esc(db.org.cultoHora || '19:30') + '">' +
+          '<p class="mut">Usado como padrão ao criar eventos e os cultos do mês.</p>' +
+          '<div class="actions"><button type="button" class="btn sec" data-action="close">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>';
+        openSheet(oh);
+        break;
+      }
       case 'export': {
         var blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
         var link = document.createElement('a');
@@ -318,6 +800,7 @@
     var f = e.target; e.preventDefault();
     if (f.id === 'f-setup') {
       createOrg(f.querySelector('#s-org').value.trim(), f.querySelector('#s-me').value.trim());
+      db.org.cultoDias = [+f.querySelector('#s-dia').value]; db.org.cultoHora = '19:30'; save();
       location.hash = '#/inicio'; render(); toast('Organização criada!');
       return;
     }
@@ -339,6 +822,105 @@
       save(); closeSheet(); render(); toast('Equipe salva');
       return;
     }
+    if (f.id === 'f-song') {
+      var sid = f.getAttribute('data-id');
+      var sg = sid ? song(sid) : { id: uid() };
+      sg.youtube = f.querySelector('#so-yt').value.trim();
+      sg.title = f.querySelector('#so-t').value.trim();
+      sg.artist = f.querySelector('#so-a').value.trim();
+      sg.key = f.querySelector('#so-k').value;
+      sg.bpm = f.querySelector('#so-b').value.trim();
+      sg.category = f.querySelector('#so-c').value;
+      sg.chords = f.querySelector('#so-ch').value.replace(/\s+$/, '');
+      sg.notes = f.querySelector('#so-n').value.trim();
+      if (!sid) songs().push(sg);
+      save(); closeSheet();
+      if (sid) render(); else { ui2.semis = 0; location.hash = '#/musicas/' + sg.id; }
+      toast(sid ? 'Música salva' : 'Música cadastrada');
+      return;
+    }
+    if (f.id === 'f-ord') {
+      var oev = event(f.getAttribute('data-ev')), idx = f.getAttribute('data-i');
+      var type = f.querySelector('#or-t').value;
+      var it = { id: uid(), type: type, songId: type === 'musica' ? f.querySelector('#or-s').value : '', key: type === 'musica' ? f.querySelector('#or-k').value : '', text: type === 'musica' ? '' : f.querySelector('#or-x').value.trim() };
+      if (type === 'musica' && !it.songId) { toast('Escolha a música'); return; }
+      oev.order = oev.order || [];
+      if (idx === '') oev.order.push(it); else oev.order[+idx] = it;
+      save(); closeSheet(); render(); toast('Ordem do culto atualizada');
+      return;
+    }
+    if (f.id === 'f-org') {
+      db.org.name = f.querySelector('#o-name').value.trim();
+      var od = Array.prototype.map.call(f.querySelectorAll('input[name=owd]:checked'), function (x) { return +x.value; });
+      if (od.length) db.org.cultoDias = od;
+      db.org.cultoHora = f.querySelector('#o-time').value || db.org.cultoHora;
+      save(); closeSheet(); render(); toast('Salvo');
+      return;
+    }
+    if (f.id === 'f-event') {
+      var eid = f.getAttribute('data-id');
+      var ev = eid ? event(eid) : { id: uid(), published: false, slots: [] };
+      ev.title = f.querySelector('#e-title').value.trim();
+      ev.date = f.querySelector('#e-date').value;
+      ev.time = f.querySelector('#e-time').value;
+      ev.notes = f.querySelector('#e-notes').value.trim();
+      if (!eid) {
+        Array.prototype.forEach.call(f.querySelectorAll('input[name=erole]:checked'), function (x) {
+          ev.slots.push({ id: uid(), roleId: x.value, memberId: null, status: 'pendente' });
+        });
+        events().push(ev);
+      }
+      save(); closeSheet();
+      if (eid) render(); else location.hash = '#/escalas/' + ev.id;
+      toast(eid ? 'Evento salvo' : 'Evento criado');
+      return;
+    }
+    if (f.id === 'f-month') {
+      var ym = f.querySelector('#mo-m').value.split('-'), y = +ym[0], mo = +ym[1];
+      var wds = Array.prototype.map.call(f.querySelectorAll('input[name=mwd]:checked'), function (x) { return +x.value; });
+      var tm = f.querySelector('#mo-t').value, auto = f.querySelector('#mo-auto').checked, t0 = today(), made = 0;
+      if (wds.length) { db.org.cultoDias = wds; db.org.cultoHora = tm; }
+      var louvor = db.teams[0];
+      for (var day = 1; day <= 31; day++) {
+        var dt = new Date(y, mo, day);
+        if (dt.getMonth() !== mo) break;
+        if (wds.indexOf(dt.getDay()) < 0) continue;
+        var ds = y + '-' + String(mo + 1).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+        if (ds < t0 || events().some(function (x) { return x.date === ds && x.time === tm; })) continue;
+        var ne = { id: uid(), title: 'Culto de ' + DIAS[dt.getDay()].toLowerCase(), date: ds, time: tm, notes: '', published: false,
+          slots: (louvor ? louvor.roles : []).map(function (r) { return { id: uid(), roleId: r.id, memberId: null, status: 'pendente' }; }) };
+        events().push(ne);
+        if (auto) autoFill(ne);
+        made++;
+      }
+      save(); closeSheet(); render(); toast(made ? made + ' evento(s) criado(s)' : 'Nenhum dia novo nesse mês');
+      return;
+    }
+    if (f.id === 'f-slot') {
+      var se = event(f.getAttribute('data-ev')), s = se.slots.find(function (x) { return x.id === f.getAttribute('data-id'); });
+      var nm = f.querySelector('#sl-m').value || null;
+      s.status = nm === s.memberId ? f.querySelector('#sl-st').value : 'pendente';
+      s.memberId = nm;
+      save(); closeSheet(); render(); toast('Escala atualizada');
+      return;
+    }
+    if (f.id === 'f-slotadd') {
+      event(f.getAttribute('data-ev')).slots.push({ id: uid(), roleId: f.querySelector('#sa-r').value, memberId: null, status: 'pendente' });
+      save(); closeSheet(); render();
+      return;
+    }
+    if (f.id === 'f-unav') {
+      var um = member(f.getAttribute('data-id'));
+      um.weekdays = Array.prototype.map.call(f.querySelectorAll('input[name=uwd]:checked'), function (x) { return +x.value; });
+      var from = f.querySelector('#u-from').value, to = f.querySelector('#u-to').value;
+      if (from) {
+        um.unavail = um.unavail || [];
+        um.unavail.push({ id: uid(), from: from, to: to && to >= from ? to : from, note: f.querySelector('#u-note').value.trim() });
+      }
+      save(); render();
+      if (from) { sheetUnavail(um); toast('Data adicionada'); } else { closeSheet(); toast('Salvo'); }
+      return;
+    }
     if (f.id === 'f-name') {
       var v = f.querySelector('#n-val').value.trim(), a = f.getAttribute('data-action');
       if (a === 'team-new') db.teams.push({ id: uid(), name: v, leaderId: null, roles: [] });
@@ -349,6 +931,14 @@
     }
   });
 
+  document.addEventListener('input', function (e) {
+    if (e.target.id === 'song-q') {
+      ui2.q = e.target.value;
+      var pos = e.target.selectionStart;
+      viewMusicas();
+      var n = document.getElementById('song-q'); n.focus(); n.setSelectionRange(pos, pos);
+    }
+  });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$sheet.hidden) closeSheet(); });
 
   // ---------- rotas ----------
@@ -357,6 +947,24 @@
     if (!db) return viewSetup();
     var parts = (location.hash.replace(/^#\/?/, '') || 'inicio').split('/');
     var tab = views[parts[0]] ? parts[0] : 'inicio';
+    if (tab !== 'musicas' || !parts[1]) stopScroll();
+    if (tab === 'musicas' && parts[1]) {
+      $nav.hidden = false;
+      Array.prototype.forEach.call($nav.querySelectorAll('a'), function (a) { a.classList.toggle('on', a.getAttribute('data-tab') === tab); });
+      var sy = window.scrollY, same2 = render.last === location.hash;
+      viewSong(parts[1], parts[2]); render.last = location.hash;
+      window.scrollTo(0, same2 ? sy : 0);
+      return;
+    }
+    if (tab === 'escalas' && parts[1]) {
+      $nav.hidden = false;
+      Array.prototype.forEach.call($nav.querySelectorAll('a'), function (a) { a.classList.toggle('on', a.getAttribute('data-tab') === tab); });
+      var y = window.scrollY, same = render.last === location.hash;
+      viewEvento(parts[1]); render.last = location.hash;
+      window.scrollTo(0, same ? y : 0);
+      return;
+    }
+    render.last = location.hash;
     if (tab === 'equipe' && (parts[1] === 'membros' || parts[1] === 'equipes')) ui.equipeTab = parts[1];
     $nav.hidden = false;
     Array.prototype.forEach.call($nav.querySelectorAll('a'), function (a) { a.classList.toggle('on', a.getAttribute('data-tab') === tab); });
