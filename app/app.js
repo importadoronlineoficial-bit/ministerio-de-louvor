@@ -303,13 +303,13 @@
         (novo ? '<label for="l-pass2">Repita a senha</label><input type="password" id="l-pass2" required minlength="6" autocomplete="new-password">' : '') +
         '<button class="btn full" type="submit" style="margin-top:14px">' + (novo ? 'Criar conta' : 'Entrar') + '</button>' +
         '<p class="mut center" style="margin-bottom:0">' + (novo ? 'Já tem conta? <a href="#" data-action="login-mode" data-v="entrar">Entrar</a>' : 'Primeira vez aqui? <a href="#" data-action="login-mode" data-v="novo">Criar conta</a>') + '</p>' +
-        (novo ? '' : '<p class="mut center" style="margin-top:6px">Esqueceu a senha? Fale com o administrador.</p>') +
+        (novo ? '' : '<p class="mut center" style="margin-top:6px">Sem senha ou esqueceu? <a href="#" data-action="login-link">Receber link de acesso no e-mail</a></p>') +
         '</form>';
       return;
     }
     // logado, mas ainda sem organização
     var old = oldData();
-    var html = hero + '<p class="mut center" style="margin-top:-6px">Conectado como <b>' + esc(cloud.user.email) + '</b> · <a href="#" data-action="logout">sair</a></p>';
+    var html = hero + '<p class="mut center" style="margin-top:-6px">Conectado como <b>' + esc(cloud.user.email) + '</b> · <a href="#" data-action="pass-set">criar senha</a> · <a href="#" data-action="logout">sair</a></p>';
     if (old) {
       html += '<section class="card"><div class="t">Seus dados deste aparelho</div>' +
         '<p style="margin-top:0">Encontramos <b>' + esc(old.org.name) + '</b> salvo neste aparelho: ' + old.members.length + ' membro(s), ' +
@@ -879,7 +879,7 @@
     }
     html += '<section class="card"><div class="t">Conta</div><p class="mut" style="margin-top:0">Conectado como <b>' + esc(cloud.user ? cloud.user.email : '') + '</b>. Os dados ficam no banco online e toda a equipe vê as mesmas informações.</p>' +
       (isAdmin() ? '<div class="actions" style="margin-top:8px"><button class="btn sec sm" data-action="export">Baixar cópia</button><button class="btn sec sm" data-action="import">Restaurar cópia</button></div>' : '') +
-      '<div class="actions" style="margin-top:10px"><button class="btn sec sm" data-action="logout">Sair da conta</button></div></section>';
+      '<div class="actions" style="margin-top:10px"><button class="btn sec sm" data-action="pass-set">Criar ou trocar senha</button><button class="btn sec sm" data-action="logout">Sair da conta</button></div></section>';
     html += '<p class="mut center">Ministério de Louvor · versão 0.6</p>';
     $app.innerHTML = html;
   }
@@ -939,6 +939,22 @@
     var a = el.getAttribute('data-action'), id = el.getAttribute('data-id');
     switch (a) {
       case 'close': closeSheet(); break;
+      case 'login-link': {
+        e.preventDefault();
+        var le = document.getElementById('l-email'); login.email = le ? le.value.trim().toLowerCase() : login.email;
+        if (!login.email) { toast('Digite seu e-mail primeiro'); break; }
+        sb.auth.signInWithOtp({ email: login.email, options: { emailRedirectTo: location.origin + location.pathname, shouldCreateUser: false } }).then(function (r) {
+          if (r.error) toast(/rate|seconds/i.test(errMsg(r.error)) ? 'Aguarde um minuto e tente de novo' : 'Não foi possível enviar: ' + errMsg(r.error));
+          else toast('Link enviado! Abra o e-mail neste aparelho e toque no link.');
+        });
+        break;
+      }
+      case 'pass-set': {
+        openSheet('<h2>Criar ou trocar senha</h2><form id="f-pass"><label for="p-new">Nova senha</label><input type="password" id="p-new" required minlength="6" autocomplete="new-password" placeholder="Mínimo 6 caracteres">' +
+          '<label for="p-new2">Repita a senha</label><input type="password" id="p-new2" required minlength="6" autocomplete="new-password">' +
+          '<div class="actions"><button type="button" class="btn sec" data-action="close">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>');
+        break;
+      }
       case 'login-mode': e.preventDefault(); login.mode = el.getAttribute('data-v'); render(); break;
       case 'logout': e.preventDefault(); if (confirm('Sair da sua conta neste aparelho?')) sb.auth.signOut(); break;
       case 'old-import': {
@@ -1126,6 +1142,14 @@
           else toast('Não deu certo: ' + m);
         } else if (!r.data.session) toast('Conta criada, mas precisa confirmar pelo e-mail.');
         else toast('Bem-vindo!');
+      });
+      return;
+    }
+    if (f.id === 'f-pass') {
+      var p1 = f.querySelector('#p-new').value;
+      if (p1 !== f.querySelector('#p-new2').value) { toast('As senhas não são iguais'); return; }
+      sb.auth.updateUser({ password: p1 }).then(function (r) {
+        if (r.error) toast('Não deu certo: ' + errMsg(r.error)); else { closeSheet(); toast('Senha salva! Use e-mail e senha para entrar.'); }
       });
       return;
     }
