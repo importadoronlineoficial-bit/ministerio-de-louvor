@@ -119,7 +119,8 @@
       org: { id: org.id, name: org.name, code: org.code, createdAt: org.created_at, cultoDias: st.cultoDias || [0], cultoHora: st.cultoHora || '19:30' },
       meId: me.id,
       teams: teams.map(function (t) { return { id: t.id, name: t.name, leaderId: t.leader_id, roles: t.roles || [] }; }),
-      members: members.map(function (m) {
+      pending: members.filter(function (m) { return !m.approved; }).map(function (m) { return { id: m.id, name: m.name, user: emailToUser(m.email || '') }; }),
+      members: members.filter(function (m) { return m.approved; }).map(function (m) {
         return { id: m.id, name: m.name, phone: m.phone || '', admin: m.admin, email: m.email || '', linked: !!m.user_id,
           roleIds: m.role_ids || [], weekdays: m.weekdays || [], unavail: m.unavail || [] };
       }),
@@ -143,10 +144,14 @@
   // Busca tudo do banco. Retorna false se a pessoa ainda não participa de nenhuma organização.
   function pull() {
     if (!sb || !cloud.user) return Promise.resolve(false);
-    return sb.from('members').select('id, org_id').eq('user_id', cloud.user.id).order('created_at').then(function (r) {
+    return sb.from('members').select('id, org_id, approved').eq('user_id', cloud.user.id).order('created_at').then(function (r) {
       if (r.error) throw r.error;
-      if (!r.data.length) return false;
+      cloud.pending = false;
+      if (!r.data.length) {
+        return sb.rpc('my_status').then(function (st) { cloud.hasOrg = !!(st.data && st.data.has_org); return false; });
+      }
       var mine = r.data[0];
+      if (!mine.approved) { cloud.pending = true; return false; }
       var o = mine.org_id;
       return Promise.all([
         sb.from('orgs').select('*').eq('id', o).single(),
@@ -247,7 +252,7 @@
     sb.auth.onAuthStateChange(function (ev, session) {
       var before = cloud.user && cloud.user.id;
       cloud.session = session; cloud.user = session ? session.user : null;
-      if (ev === 'SIGNED_OUT') { db = null; cloud.snap = {}; writeCache(); render(); return; }
+      if (ev === 'SIGNED_OUT') { login.mode = 'entrar'; cloud.pending = false; db = null; cloud.snap = {}; writeCache(); render(); return; }
       if (cloud.user && cloud.user.id !== before && (ev === 'SIGNED_IN' || ev === 'INITIAL_SESSION')) setTimeout(afterLogin, 0);
       if (!cloud.user && ev === 'INITIAL_SESSION') { cloud.ready = true; if (cached && cached.uid) { db = null; } render(); }
     });
@@ -292,6 +297,7 @@
     return String(u || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '.').replace(/[^a-z0-9._-]/g, '');
   }
   function userToEmail(u) { u = String(u || '').trim().toLowerCase(); return u.indexOf('@') >= 0 ? u : (slugUser(u) ? slugUser(u) + USER_DOMAIN : ''); }
+  function myName() { var u = cloud.user; return u ? ((u.user_metadata && u.user_metadata.name) || emailToUser(u.email)) : ''; }
   function emailToUser(e) { e = String(e || ''); return e.slice(-USER_DOMAIN.length) === USER_DOMAIN ? e.slice(0, -USER_DOMAIN.length) : e; }
   function viewSetup() {
     $nav.hidden = true;
@@ -305,36 +311,49 @@
     if (!cloud.user) {
       var novo = login.mode === 'novo';
       $app.innerHTML = hero + '<form class="card" id="f-login"><div class="t">' + (novo ? 'Criar sua conta' : 'Entrar') + '</div>' +
-        '<label for="l-user">Usuário</label><input type="text" id="l-user" required autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Ex.: marcelo" value="' + esc(login.user) + '">' +
+        '<label for="l-user">Seu nome</label><input type="text" id="l-user" required autocomplete="username" spellcheck="false" placeholder="Ex.: Ana Souza" value="' + esc(login.user) + '">' +
         '<label for="l-pass">Senha</label><input type="password" id="l-pass" required minlength="6" autocomplete="' + (novo ? 'new-password' : 'current-password') + '" placeholder="Mínimo 6 caracteres">' +
         (novo ? '<label for="l-pass2">Repita a senha</label><input type="password" id="l-pass2" required minlength="6" autocomplete="new-password">' : '') +
         '<button class="btn full" type="submit" style="margin-top:14px">' + (novo ? 'Criar conta' : 'Entrar') + '</button>' +
         '<p class="mut center" style="margin-bottom:0">' + (novo ? 'Já tem conta? <a href="#" data-action="login-mode" data-v="entrar">Entrar</a>' : 'Primeira vez aqui? <a href="#" data-action="login-mode" data-v="novo">Criar conta</a>') + '</p>' +
-        (novo ? '<p class="mut center" style="margin-top:6px">Escolha um usuário simples, sem espaços (ex.: ana.souza). Não precisa de e-mail.</p>' : '<p class="mut center" style="margin-top:6px">Esqueceu a senha? Fale com o administrador.</p>') +
+        (novo ? '<p class="mut center" style="margin-top:6px">Use sempre o mesmo nome para entrar. Não precisa de e-mail.</p>' : '<p class="mut center" style="margin-top:6px">Esqueceu a senha? Fale com o administrador.</p>') +
         '</form>';
       return;
     }
     // logado, mas ainda sem organização
     var old = oldData();
-    var html = hero + '<p class="mut center" style="margin-top:-6px">Conectado como <b>' + esc(emailToUser(cloud.user.email)) + '</b> · <a href="#" data-action="logout">sair</a></p>';
+    var html = hero + '<p class="mut center" style="margin-top:-6px">Conectado como <b>' + esc(myName()) + '</b> · <a href="#" data-action="logout">sair</a></p>';
+    if (cloud.pending) {
+      $app.innerHTML = html + '<section class="card center"><div class="big">Aguardando aprovação</div>' +
+        '<p class="mut">Seu pedido para entrar no ministério foi enviado. Assim que o administrador aprovar, o app abre aqui.</p>' +
+        '<button class="btn" data-action="recheck">Verificar de novo</button></section>';
+      return;
+    }
     if (old) {
       html += '<section class="card"><div class="t">Seus dados deste aparelho</div>' +
         '<p style="margin-top:0">Encontramos <b>' + esc(old.org.name) + '</b> salvo neste aparelho: ' + old.members.length + ' membro(s), ' +
         (old.events || []).length + ' evento(s) e ' + (old.songs || []).length + ' música(s).</p>' +
         '<p class="mut">Envie tudo para o banco online. Você continua como administrador.</p>' +
         '<button class="btn full" data-action="old-import">Enviar para o banco online</button></section>';
+    } else if (cloud.hasOrg) {
+      if (!viewSetup.asked) {
+        viewSetup.asked = true;
+        sb.rpc('request_join', { p_name: myName() }).then(function (r) {
+          viewSetup.asked = false;
+          if (r.error) { toast(errMsg(r.error)); return; }
+          refresh(true);
+        });
+      }
+      $app.innerHTML = html + '<div class="card center"><p class="mut">Enviando seu pedido para entrar...</p></div>';
+      return;
     }
-    html += '<form class="card" id="f-join"><div class="t">Tenho um código de convite</div>' +
-      '<label for="j-code">Código</label><input type="text" id="j-code" required maxlength="8" placeholder="Ex.: K7M2QX" style="text-transform:uppercase">' +
-      '<label for="j-name">Seu nome</label><input type="text" id="j-name" required placeholder="Ex.: Ana Souza">' +
-      '<button class="btn full" type="submit">Entrar na organização</button></form>';
-    html += '<form class="card" id="f-setup">' +
-      '<div class="t">' + (old ? 'Ou crie uma organização nova' : 'Criar uma organização') + '</div>' +
+    if (!cloud.hasOrg || old) html += '<form class="card" id="f-setup">' +
+      '<div class="t">' + (old ? 'Ou crie uma organização nova' : 'Criar o ministério') + '</div>' +
       '<label for="s-org">Nome da igreja ou ministério</label><input type="text" id="s-org" required placeholder="Ex.: Igreja Vida Nova">' +
-      '<label for="s-me">Seu nome</label><input type="text" id="s-me" required placeholder="Ex.: Marcelo">' +
-      '<label for="s-dia">Dia principal do culto</label><select id="s-dia">' + ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'].map(function (d, i) { return '<option value="' + i + '"' + (i === 0 ? ' selected' : '') + '>' + d + '</option>'; }).join('') + '</select>' +
+      '<label for="s-me">Seu nome</label><input type="text" id="s-me" required value="' + esc(myName()) + '">' +
+      '<label for="s-dia">Dia principal do culto</label><select id="s-dia">' + ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'].map(function (d, i) { return '<option value="' + i + '"' + (i === 4 ? ' selected' : '') + '>' + d + '</option>'; }).join('') + '</select>' +
       '<p class="mut">Você será o administrador: monta as equipes e as escalas.</p>' +
-      '<button class="btn ' + (old ? 'sec ' : '') + 'full" type="submit">Criar organização</button>' +
+      '<button class="btn ' + (old ? 'sec ' : '') + 'full" type="submit">Criar</button>' +
       '</form>';
     $app.innerHTML = html;
   }
@@ -369,8 +388,9 @@
       steps.push('Revise as <a href="#/equipe">equipes e funções</a>');
       html += '<section class="card"><div class="t">Próximos passos</div><ol class="steps"><li>' + steps.join('</li><li>') + '</li></ol></section>';
     }
-    html += '<section class="card"><div class="t">Código de convite</div><div class="code">' + esc(db.org.code) + '</div>' +
-      '<p class="mut">Cada membro cria a conta com usuário e senha e entra com este código.</p>' +
+    if (isAdmin() && (db.pending || []).length) html += '<section class="card"><div class="t">Pedidos para entrar</div><p style="margin-top:0">' + db.pending.length + ' pessoa(s) aguardando sua aprovação.</p><a class="btn sm" href="#/equipe/membros">Ver pedidos</a></section>';
+    html += '<section class="card"><div class="t">Convidar a equipe</div>' +
+      '<p class="mut" style="margin-top:0">Mande o link do app. A pessoa cria a conta com nome e senha e você aprova aqui.</p>' +
       '<button class="btn sec sm" data-action="invite-share">Convidar pelo WhatsApp</button></section>';
     $app.innerHTML = html;
   }
@@ -849,6 +869,12 @@
       });
       if (admin) html += '<div class="card center" style="background:transparent;padding:0"><button class="btn sec" data-action="team-add">+ Nova equipe</button></div>';
     } else {
+      if (admin && (db.pending || []).length) {
+        html += '<section class="card"><div class="t">Pedidos para entrar</div><ul class="list">' + db.pending.map(function (p) {
+          return '<li class="item"><div class="av">' + esc(initials(p.name)) + '</div><div class="grow"><div class="name">' + esc(p.name) + '</div><div class="sub">Aguardando sua aprovação</div></div>' +
+            '<button class="btn sm" data-action="m-approve" data-id="' + p.id + '">Aprovar</button><button class="btn ghost sm" data-action="m-reject" data-id="' + p.id + '">✕</button></li>';
+        }).join('') + '</ul></section>';
+      }
       html += '<section class="card"><ul class="list">';
       db.members.slice().sort(function (a, b) { return a.name.localeCompare(b.name); }).forEach(function (m) {
         var rn = roleNames(m);
@@ -884,10 +910,10 @@
       html += '<section class="card"><div class="t">Organização</div><div class="item"><div class="grow"><div class="name">' + esc(db.org.name) + '</div><div class="sub">Cultos: ' + esc((db.org.cultoDias || [0]).map(function (i) { return DIAS[i]; }).join(', ')) + ' · ' + esc(db.org.cultoHora || '19:30') + '</div><div class="sub">Código: ' + esc(db.org.code) + '</div></div>' +
         '<button class="btn ghost sm" data-action="org-edit">Editar</button></div></section>';
     }
-    html += '<section class="card"><div class="t">Conta</div><p class="mut" style="margin-top:0">Conectado como <b>' + esc(cloud.user ? emailToUser(cloud.user.email) : '') + '</b>. Os dados ficam no banco online e toda a equipe vê as mesmas informações.</p>' +
+    html += '<section class="card"><div class="t">Conta</div><p class="mut" style="margin-top:0">Conectado como <b>' + esc(myName()) + '</b>. Os dados ficam no banco online e toda a equipe vê as mesmas informações.</p>' +
       (isAdmin() ? '<div class="actions" style="margin-top:8px"><button class="btn sec sm" data-action="export">Baixar cópia</button><button class="btn sec sm" data-action="import">Restaurar cópia</button></div>' : '') +
       '<div class="actions" style="margin-top:10px"><button class="btn sec sm" data-action="pass-set">Criar ou trocar senha</button><button class="btn sec sm" data-action="logout">Sair da conta</button></div></section>';
-    html += '<p class="mut center">Ministério de Louvor · versão 0.6</p>';
+    html += '<p class="mut center">Ministério de Louvor · versão 0.7</p>';
     $app.innerHTML = html;
   }
 
@@ -901,7 +927,7 @@
       '<form id="f-member" data-id="' + (m.id || '') + '">' +
       '<label for="m-name">Nome</label><input type="text" id="m-name" required value="' + esc(m.name) + '"' + (canEdit ? '' : ' disabled') + '>' +
       '<label for="m-phone">WhatsApp</label><input type="tel" id="m-phone" placeholder="(00) 00000-0000" value="' + esc(m.phone) + '"' + (canEdit ? '' : ' disabled') + '>' +
-      (admin ? '<label for="m-email">Usuário no app</label><input type="text" id="m-email" autocapitalize="none" spellcheck="false" placeholder="Ex.: ana.souza" value="' + esc(emailToUser(m.email || '')) + '"' + (m.linked ? ' disabled' : '') + '>' +
+      (admin ? '<label for="m-email">Nome usado para entrar no app</label><input type="text" id="m-email" autocapitalize="none" spellcheck="false" placeholder="Ex.: Ana Souza" value="' + esc(emailToUser(m.email || '')) + '"' + (m.linked ? ' disabled' : '') + '>' +
         '<p class="mut">' + (m.linked ? '✓ Já entrou no app com este usuário.' : 'Quando a pessoa criar a conta com este usuário e usar o código de convite, ela já cai neste cadastro.') + '</p>' : '');
     db.teams.forEach(function (t) {
       html += '<label>' + esc(t.name) + '</label>';
@@ -952,6 +978,16 @@
           '<div class="actions"><button type="button" class="btn sec" data-action="close">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>');
         break;
       }
+      case 'recheck': refresh(true); break;
+      case 'm-approve': case 'm-reject': {
+        var ap = el.getAttribute('data-action') === 'm-approve';
+        if (!ap && !confirm('Recusar este pedido?')) break;
+        (ap ? sb.from('members').update({ approved: true }).eq('id', id) : sb.from('members').delete().eq('id', id)).then(function (r) {
+          if (r.error) toast('Não deu certo: ' + errMsg(r.error));
+          else { toast(ap ? 'Aprovado!' : 'Pedido recusado'); refresh(true); }
+        });
+        break;
+      }
       case 'login-mode': e.preventDefault(); login.mode = el.getAttribute('data-v'); render(); break;
       case 'logout': e.preventDefault(); if (confirm('Sair da sua conta neste aparelho?')) sb.auth.signOut(); break;
       case 'old-import': {
@@ -962,7 +998,7 @@
       }
       case 'invite-share': {
         var link = location.origin + location.pathname;
-        window.open('https://wa.me/?text=' + encodeURIComponent('Entre no app do ' + db.org.name + ':\n' + link + '\n\n1. Toque em Criar conta (usuário e senha)\n2. Use o código de convite: ' + db.org.code), '_blank');
+        window.open('https://wa.me/?text=' + encodeURIComponent('Entre no app do ' + db.org.name + ':\n' + link + '\n\nToque em Criar conta, use seu nome e uma senha. Depois eu aprovo sua entrada.'), '_blank');
         break;
       }
       case 'eq-tab': ui.equipeTab = el.getAttribute('data-v'); location.hash = '#/equipe/' + ui.equipeTab; break;
@@ -1124,19 +1160,19 @@
       var btn = f.querySelector('button[type=submit]');
       login.user = f.querySelector('#l-user').value.trim();
       var em = userToEmail(login.user);
-      if (!em) { toast('Digite um usuário com letras ou números'); return; }
+      if (!em) { toast('Digite seu nome'); return; }
       var pw = f.querySelector('#l-pass').value, pw2 = f.querySelector('#l-pass2');
       if (pw2 && pw2.value !== pw) { toast('As senhas não são iguais'); return; }
       btn.disabled = true;
       var call = login.mode === 'novo'
-        ? sb.auth.signUp({ email: em, password: pw })
+        ? sb.auth.signUp({ email: em, password: pw, options: { data: { name: login.user } } })
         : sb.auth.signInWithPassword({ email: em, password: pw });
       call.then(function (r) {
         btn.disabled = false;
         if (r.error) {
           var m = errMsg(r.error);
-          if (/invalid login/i.test(m)) toast('Usuário ou senha incorretos');
-          else if (/already registered|already exists/i.test(m)) toast('Esse usuário já existe. Escolha outro ou toque em Entrar.');
+          if (/invalid login/i.test(m)) toast('Nome ou senha incorretos');
+          else if (/already registered|already exists/i.test(m)) toast('Já existe uma conta com esse nome. Toque em Entrar ou use outro nome (ex.: com sobrenome).');
           else if (/password/i.test(m)) toast('Senha fraca: use pelo menos 6 caracteres');
           else toast('Não deu certo: ' + m);
         } else if (!r.data.session) toast('Ainda não dá para criar conta: falta desligar a confirmação por e-mail no Supabase.');
