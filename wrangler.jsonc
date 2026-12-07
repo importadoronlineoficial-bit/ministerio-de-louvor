@@ -1,0 +1,9 @@
+{
+  // Publica o site como Worker de arquivos estáticos (endereço *.workers.dev)
+  "name": "ministerio-de-louvor",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./",
+    "not_found_handling": "404-page"
+  }
+}
