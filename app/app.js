@@ -1,10 +1,18 @@
-/* Ministério de Louvor — app web (etapa 1: organização, equipes, funções e membros)
-   Os dados ficam salvos neste aparelho (localStorage). Na próxima fase eles vão
-   para um banco de dados online, para todos da equipe verem as mesmas informações. */
+/* Ministério de Louvor — app web
+   Os dados ficam no banco online (Supabase), para toda a equipe ver as mesmas
+   informações. Uma cópia fica guardada no aparelho para abrir rápido e funcionar
+   sem internet; o que for alterado offline é enviado quando a internet voltar. */
 (function () {
   'use strict';
 
-  var KEY = 'ml.dados.v1';
+  var OLD_KEY = 'ml.dados.v1';        // dados antigos (só neste aparelho)
+  var CACHE_KEY = 'ml.nuvem.v1';      // cópia local dos dados do banco
+  var SB_URL = 'https://dakyvsgnzqlbtvpqwsst.supabase.co';
+  var SB_KEY = 'sb_publishable_dG37xDSaL050Z2Rp4BOcqg_JPC2lBn9';
+  var sb = window.supabase ? window.supabase.createClient(SB_URL, SB_KEY, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' }
+  }) : null;
+
   var $app = document.getElementById('app');
   var $nav = document.getElementById('nav');
   var $sheet = document.getElementById('sheet');
@@ -12,13 +20,23 @@
   var $toast = document.getElementById('toast');
 
   // ---------- dados ----------
-  var db = load();
+  var cloud = { session: null, user: null, ready: false, snap: {}, pushing: false, pending: false, offline: false, sent: '' };
+  var cached = readCache();
+  var db = cached ? cached.db : null;
+  if (cached) cloud.snap = cached.snap || {};
   var ui = { equipeTab: 'equipes' };
 
-  function load() {
-    try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch (e) { return null; }
+  function readCache() {
+    try { return JSON.parse(localStorage.getItem(CACHE_KEY)) || null; } catch (e) { return null; }
   }
-  function save() { localStorage.setItem(KEY, JSON.stringify(db)); }
+  function oldData() {
+    try { var d = JSON.parse(localStorage.getItem(OLD_KEY)); return d && d.org && d.members ? d : null; } catch (e) { return null; }
+  }
+  function writeCache() {
+    if (db) localStorage.setItem(CACHE_KEY, JSON.stringify({ db: db, snap: cloud.snap, uid: cloud.user && cloud.user.id }));
+    else localStorage.removeItem(CACHE_KEY);
+  }
+  function save() { writeCache(); schedulePush(); }
   function uid() { return Math.random().toString(36).slice(2, 10); }
   function code() {
     var c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', s = '';
@@ -58,8 +76,8 @@
     ].map(function (n) { return { id: uid(), name: n }; }) };
     var meM = { id: uid(), name: myName, phone: '', admin: true, roleIds: [] };
     louvor.leaderId = meM.id;
-    db = {
-      version: 1,
+    return {
+      version: 2,
       org: { id: uid(), name: orgName, code: code(), createdAt: new Date().toISOString() },
       meId: meM.id,
       teams: [louvor, midia],
@@ -67,7 +85,192 @@
       events: [],
       songs: []
     };
-    save();
+  }
+
+  // ---------- banco online (Supabase) ----------
+  // Converte os dados do app em linhas das tabelas do banco (e vice-versa).
+  function toRows(d) {
+    var r = { orgs: {}, members: {}, teams: {}, events: {}, songs: {} };
+    if (!d) return r;
+    r.orgs[d.org.id] = { id: d.org.id, name: d.org.name, settings: { cultoDias: d.org.cultoDias || [0], cultoHora: d.org.cultoHora || '19:30' } };
+    d.members.forEach(function (m) {
+      r.members[m.id] = { id: m.id, org_id: d.org.id, name: m.name || '', phone: m.phone || '', admin: !!m.admin,
+        email: m.email ? String(m.email).trim().toLowerCase() : null,
+        role_ids: m.roleIds || [], weekdays: m.weekdays || [], unavail: m.unavail || [] };
+    });
+    d.teams.forEach(function (t, i) {
+      r.teams[t.id] = { id: t.id, org_id: d.org.id, name: t.name, leader_id: t.leaderId || null, roles: t.roles || [], position: i };
+    });
+    (d.events || []).forEach(function (e) {
+      r.events[e.id] = { id: e.id, org_id: d.org.id, title: e.title, date: e.date, time: e.time || '19:30', notes: e.notes || '',
+        published: !!e.published, slots: e.slots || [], service_order: e.order || [] };
+    });
+    (d.songs || []).forEach(function (s) {
+      r.songs[s.id] = { id: s.id, org_id: d.org.id, title: s.title, artist: s.artist || '', key: s.key || '', bpm: s.bpm || '',
+        category: s.category || '', tags: s.tags || [], chords: s.chords || '', notes: s.notes || '', youtube_url: s.youtube || '',
+        audio_url: s.audioUrl || '', audio_path: s.audioPath || '' };
+    });
+    return r;
+  }
+  function fromRows(org, me, members, teams, events, songs) {
+    var st = org.settings || {};
+    return {
+      version: 2,
+      org: { id: org.id, name: org.name, code: org.code, createdAt: org.created_at, cultoDias: st.cultoDias || [0], cultoHora: st.cultoHora || '19:30' },
+      meId: me.id,
+      teams: teams.map(function (t) { return { id: t.id, name: t.name, leaderId: t.leader_id, roles: t.roles || [] }; }),
+      members: members.map(function (m) {
+        return { id: m.id, name: m.name, phone: m.phone || '', admin: m.admin, email: m.email || '', linked: !!m.user_id,
+          roleIds: m.role_ids || [], weekdays: m.weekdays || [], unavail: m.unavail || [] };
+      }),
+      events: events.map(function (e) {
+        return { id: e.id, title: e.title, date: e.date, time: e.time, notes: e.notes || '', published: e.published, slots: e.slots || [], order: e.service_order || [] };
+      }),
+      songs: songs.map(function (s) {
+        return { id: s.id, title: s.title, artist: s.artist, key: s.key, bpm: s.bpm, category: s.category, tags: s.tags || [], chords: s.chords,
+          notes: s.notes, youtube: s.youtube_url, audioUrl: s.audio_url, audioPath: s.audio_path, createdAt: s.created_at };
+      })
+    };
+  }
+  function snapOf(rows) {
+    var s = {};
+    Object.keys(rows).forEach(function (t) { s[t] = {}; Object.keys(rows[t]).forEach(function (id) { s[t][id] = JSON.stringify(rows[t][id]); }); });
+    return s;
+  }
+  function errMsg(e) { return (e && (e.message || e.error_description)) || 'erro desconhecido'; }
+  function isNetErr(e) { var m = errMsg(e); return !navigator.onLine || /fetch|network|Failed to/i.test(m); }
+
+  // Busca tudo do banco. Retorna false se a pessoa ainda não participa de nenhuma organização.
+  function pull() {
+    if (!sb || !cloud.user) return Promise.resolve(false);
+    return sb.from('members').select('id, org_id').eq('user_id', cloud.user.id).order('created_at').then(function (r) {
+      if (r.error) throw r.error;
+      if (!r.data.length) return false;
+      var mine = r.data[0];
+      var o = mine.org_id;
+      return Promise.all([
+        sb.from('orgs').select('*').eq('id', o).single(),
+        sb.from('members').select('*').eq('org_id', o).order('created_at'),
+        sb.from('teams').select('*').eq('org_id', o).order('position'),
+        sb.from('events').select('*').eq('org_id', o).order('date'),
+        sb.from('songs').select('*').eq('org_id', o).order('title')
+      ]).then(function (rs) {
+        for (var i = 0; i < rs.length; i++) if (rs[i].error) throw rs[i].error;
+        var me = rs[1].data.find(function (m) { return m.id === mine.id; });
+        var fresh = fromRows(rs[0].data, me, rs[1].data, rs[2].data, rs[3].data, rs[4].data);
+        cloud.snap = snapOf(toRows(fresh));
+        var changed = JSON.stringify(fresh) !== JSON.stringify(db);
+        db = fresh; cloud.offline = false; writeCache();
+        return changed ? 'changed' : true;
+      });
+    });
+  }
+
+  // Envia ao banco só o que mudou desde a última sincronização.
+  var pushT = null;
+  function schedulePush() { clearTimeout(pushT); pushT = setTimeout(push, 400); }
+  function push() {
+    if (!sb || !cloud.user || !db) return Promise.resolve();
+    if (cloud.pushing) { cloud.pending = true; return Promise.resolve(); }
+    var rows = toRows(db), now = snapOf(rows), admin = isAdmin();
+    var jobs = [], done = [];
+    ['orgs', 'teams', 'members', 'events', 'songs'].forEach(function (t) {
+      var old = cloud.snap[t] || {}, up = [], del = [];
+      Object.keys(now[t]).forEach(function (id) { if (old[id] !== now[t][id]) up.push(id); });
+      Object.keys(old).forEach(function (id) { if (!(id in now[t])) del.push(id); });
+      if (!up.length && !del.length) return;
+      if (!admin) {
+        // membro comum: só altera o próprio cadastro (o resto volta como está no banco)
+        if (t === 'members' && up.indexOf(db.meId) >= 0) {
+          var m = rows.members[db.meId];
+          jobs.push(sb.from('members').update({ name: m.name, phone: m.phone, role_ids: m.role_ids, weekdays: m.weekdays, unavail: m.unavail }).eq('id', db.meId));
+          done.push([t, db.meId, now[t][db.meId]]);
+        }
+        return;
+      }
+      if (up.length) {
+        var list = up.map(function (id) { return rows[t][id]; });
+        if (t === 'orgs') jobs.push(sb.from('orgs').update({ name: list[0].name, settings: list[0].settings }).eq('id', list[0].id));
+        else jobs.push(sb.from(t).upsert(list));
+        up.forEach(function (id) { done.push([t, id, now[t][id]]); });
+      }
+      if (del.length) {
+        jobs.push(sb.from(t).delete().in('id', del));
+        del.forEach(function (id) { done.push([t, id, null]); });
+      }
+    });
+    if (!jobs.length) return Promise.resolve();
+    cloud.pushing = true;
+    return Promise.all(jobs).then(function (rs) {
+      var bad = rs.find(function (r) { return r.error; });
+      if (bad) throw bad.error;
+      done.forEach(function (d) { cloud.snap[d[0]] = cloud.snap[d[0]] || {}; if (d[2] == null) delete cloud.snap[d[0]][d[1]]; else cloud.snap[d[0]][d[1]] = d[2]; });
+      cloud.offline = false; writeCache(); syncBadge();
+    }).catch(function (e) {
+      if (isNetErr(e)) { cloud.offline = true; syncBadge(); toast('Sem internet: salvo no aparelho, envio quando voltar'); }
+      else toast('Não salvou no banco: ' + errMsg(e));
+    }).then(function () {
+      cloud.pushing = false;
+      if (cloud.pending) { cloud.pending = false; push(); }
+    });
+  }
+  function hasPending() {
+    if (!db) return false;
+    var now = snapOf(toRows(db));
+    return Object.keys(now).some(function (t) {
+      var old = cloud.snap[t] || {};
+      return Object.keys(now[t]).some(function (id) { return old[id] !== now[t][id]; }) || Object.keys(old).some(function (id) { return !(id in now[t]); });
+    });
+  }
+  // Atualiza a tela com o que os outros mudaram (sem atrapalhar quem está digitando).
+  function refresh(force) {
+    if (!cloud.user || cloud.pushing) return Promise.resolve();
+    var go = hasPending() && isAdmin() ? push() : Promise.resolve();
+    return go.then(pull).then(function (r) {
+      if (r === false) { db = null; writeCache(); render(); return; }
+      var busy = !$sheet.hidden || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
+      if (force || (r === 'changed' && !busy)) render();
+      syncBadge();
+    }).catch(function (e) {
+      if (isNetErr(e)) { cloud.offline = true; syncBadge(); } else toast('Erro ao buscar dados: ' + errMsg(e));
+    });
+  }
+  function syncBadge() {
+    var b = document.getElementById('sync');
+    if (!b) { b = document.createElement('div'); b.id = 'sync'; b.className = 'sync'; document.body.appendChild(b); }
+    b.hidden = !cloud.offline;
+    b.textContent = 'Sem internet · mostrando a última cópia';
+  }
+
+  function startCloud() {
+    if (!sb) { cloud.ready = true; render(); return; }
+    sb.auth.onAuthStateChange(function (ev, session) {
+      var before = cloud.user && cloud.user.id;
+      cloud.session = session; cloud.user = session ? session.user : null;
+      if (ev === 'SIGNED_OUT') { db = null; cloud.snap = {}; writeCache(); render(); return; }
+      if (cloud.user && cloud.user.id !== before && (ev === 'SIGNED_IN' || ev === 'INITIAL_SESSION')) setTimeout(afterLogin, 0);
+      if (!cloud.user && ev === 'INITIAL_SESSION') { cloud.ready = true; if (cached && cached.uid) { db = null; } render(); }
+    });
+  }
+  function afterLogin() {
+    if (cached && cached.uid && cached.uid !== cloud.user.id) { db = null; cloud.snap = {}; }
+    if (location.hash.indexOf('access_token') >= 0) history.replaceState(null, '', location.pathname + '#/inicio');
+    if (db) { cloud.ready = true; render(); }
+    sb.rpc('claim_by_email').then(function () { return refresh(true); }).then(function () { cloud.ready = true; render(); });
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) refresh(); });
+  window.addEventListener('online', function () { cloud.offline = false; syncBadge(); refresh(); });
+  setInterval(function () { if (!document.hidden) refresh(); }, 60000);
+
+  // Cria uma organização nova (ou importa os dados antigos) no banco, com você como administrador.
+  function uploadOrg(data, okMsg) {
+    toast('Enviando para o banco...');
+    return sb.rpc('import_org', { p: data }).then(function (r) {
+      if (r.error) throw r.error;
+      return refresh(true);
+    }).then(function () {
+      if (db) { location.hash = '#/inicio'; render(); toast(okMsg); }
+    }).catch(function (e) { toast('Não deu certo: ' + errMsg(e)); });
   }
 
   // ---------- utilidades de interface ----------
@@ -82,21 +285,68 @@
   }
 
   // ---------- telas ----------
+  var login = { email: '', sent: false };
+  function sendLink() {
+    return sb.auth.signInWithOtp({ email: login.email, options: { emailRedirectTo: location.origin + location.pathname, shouldCreateUser: true } }).then(function (r) {
+      if (r.error) {
+        var m = errMsg(r.error);
+        if (/rate|seconds/i.test(m)) toast('Aguarde um minuto antes de pedir outro e-mail');
+        else if (/not authorized/i.test(m)) toast('Este e-mail ainda não pode receber o acesso. Fale com o administrador.');
+        else toast('Não foi possível enviar: ' + m);
+        return;
+      }
+      login.sent = true; render(); toast('E-mail enviado!');
+    });
+  }
   function viewSetup() {
     $nav.hidden = true;
-    $app.innerHTML =
-      '<div class="hero"><img src="app/icon.svg" alt=""><h1>Ministério de Louvor</h1>' +
-      '<p class="mut">Organize equipes, escalas e músicas do seu ministério num só lugar.</p></div>' +
-      '<form class="card" id="f-setup">' +
-      '<div class="t">Comece por aqui</div>' +
+    var hero = '<div class="hero"><img src="app/icon.svg" alt=""><h1>Ministério de Louvor</h1>' +
+      '<p class="mut">Organize equipes, escalas e músicas do seu ministério num só lugar.</p></div>';
+    if (!sb) {
+      $app.innerHTML = hero + '<div class="card center"><p>Não foi possível carregar o app. Verifique a internet e abra de novo.</p></div>';
+      return;
+    }
+    if (!cloud.ready) { $app.innerHTML = hero + '<div class="card center"><p class="mut">Carregando...</p></div>'; return; }
+    if (!cloud.user) {
+      var h = hero + '<form class="card" id="f-login"><div class="t">Entrar</div>';
+      if (!login.sent) {
+        h += '<label for="l-email">Seu e-mail</label><input type="email" id="l-email" required autocomplete="email" inputmode="email" placeholder="voce@email.com" value="' + esc(login.email) + '">' +
+          '<p class="mut">Vamos enviar um link de acesso para o seu e-mail. Não precisa de senha.</p>' +
+          '<button class="btn full" type="submit">Receber link de acesso</button>';
+      } else {
+        h += '<p style="margin-top:0">Enviamos um e-mail para <b>' + esc(login.email) + '</b>.</p>' +
+          '<p class="mut">Abra o e-mail e toque no link de acesso. Se o e-mail trouxer um código de números, você também pode digitá-lo aqui.</p>' +
+          '<label for="l-code">Código</label><input type="text" id="l-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="123456" required>' +
+          '<button class="btn full" type="submit">Entrar</button>' +
+          '<div class="actions"><button type="button" class="btn ghost sm" data-action="login-back">Usar outro e-mail</button><button type="button" class="btn ghost sm" data-action="login-resend">Reenviar</button></div>' +
+          '<p class="mut">Não chegou? Olhe a caixa de spam ou promoções.</p>';
+      }
+      $app.innerHTML = h + '</form>';
+      return;
+    }
+    // logado, mas ainda sem organização
+    var old = oldData();
+    var html = hero + '<p class="mut center" style="margin-top:-6px">Conectado como <b>' + esc(cloud.user.email) + '</b> · <a href="#" data-action="logout">sair</a></p>';
+    if (old) {
+      html += '<section class="card"><div class="t">Seus dados deste aparelho</div>' +
+        '<p style="margin-top:0">Encontramos <b>' + esc(old.org.name) + '</b> salvo neste aparelho: ' + old.members.length + ' membro(s), ' +
+        (old.events || []).length + ' evento(s) e ' + (old.songs || []).length + ' música(s).</p>' +
+        '<p class="mut">Envie tudo para o banco online. Você continua como administrador.</p>' +
+        '<button class="btn full" data-action="old-import">Enviar para o banco online</button></section>';
+    }
+    html += '<form class="card" id="f-join"><div class="t">Tenho um código de convite</div>' +
+      '<label for="j-code">Código</label><input type="text" id="j-code" required maxlength="8" placeholder="Ex.: K7M2QX" style="text-transform:uppercase">' +
+      '<label for="j-name">Seu nome</label><input type="text" id="j-name" required placeholder="Ex.: Ana Souza">' +
+      '<button class="btn full" type="submit">Entrar na organização</button></form>';
+    html += '<form class="card" id="f-setup">' +
+      '<div class="t">' + (old ? 'Ou crie uma organização nova' : 'Criar uma organização') + '</div>' +
       '<label for="s-org">Nome da igreja ou ministério</label><input type="text" id="s-org" required placeholder="Ex.: Igreja Vida Nova">' +
       '<label for="s-me">Seu nome</label><input type="text" id="s-me" required placeholder="Ex.: Marcelo">' +
       '<label for="s-dia">Dia principal do culto</label><select id="s-dia">' + ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'].map(function (d, i) { return '<option value="' + i + '"' + (i === 0 ? ' selected' : '') + '>' + d + '</option>'; }).join('') + '</select>' +
-      '<p class="mut">Dá para mudar e adicionar outros dias depois.</p>' +
       '<p class="mut">Você será o administrador: monta as equipes e as escalas.</p>' +
-      '<button class="btn full" type="submit">Criar organização</button>' +
-      '</form>' +
-      '<div class="card soon"><div class="t">Já tem um código?</div><p class="mut" style="margin:0">Entrar numa organização com código de convite chega quando o app estiver ligado ao banco de dados online.</p></div>';
+      '<button class="btn ' + (old ? 'sec ' : '') + 'full" type="submit">Criar organização</button>' +
+      '</form>';
+    $app.innerHTML = html;
   }
 
   function viewInicio() {
@@ -130,7 +380,8 @@
       html += '<section class="card"><div class="t">Próximos passos</div><ol class="steps"><li>' + steps.join('</li><li>') + '</li></ol></section>';
     }
     html += '<section class="card"><div class="t">Código de convite</div><div class="code">' + esc(db.org.code) + '</div>' +
-      '<p class="mut">Os membros vão usar este código para entrar na organização.</p></section>';
+      '<p class="mut">Os membros entram no app com o e-mail deles e usam este código.</p>' +
+      '<button class="btn sec sm" data-action="invite-share">Convidar pelo WhatsApp</button></section>';
     $app.innerHTML = html;
   }
 
@@ -643,10 +894,10 @@
       html += '<section class="card"><div class="t">Organização</div><div class="item"><div class="grow"><div class="name">' + esc(db.org.name) + '</div><div class="sub">Cultos: ' + esc((db.org.cultoDias || [0]).map(function (i) { return DIAS[i]; }).join(', ')) + ' · ' + esc(db.org.cultoHora || '19:30') + '</div><div class="sub">Código: ' + esc(db.org.code) + '</div></div>' +
         '<button class="btn ghost sm" data-action="org-edit">Editar</button></div></section>';
     }
-    html += '<section class="card"><div class="t">Dados</div><p class="mut" style="margin-top:0">Por enquanto os dados ficam salvos só neste aparelho.</p>' +
-      '<div class="actions" style="margin-top:8px"><button class="btn sec sm" data-action="export">Baixar cópia</button><button class="btn sec sm" data-action="import">Restaurar cópia</button></div>' +
-      '<div class="actions" style="margin-top:10px"><button class="btn danger sm" data-action="reset">Apagar tudo e recomeçar</button></div></section>';
-    html += '<p class="mut center">Ministério de Louvor · versão 0.5</p>';
+    html += '<section class="card"><div class="t">Conta</div><p class="mut" style="margin-top:0">Conectado como <b>' + esc(cloud.user ? cloud.user.email : '') + '</b>. Os dados ficam no banco online e toda a equipe vê as mesmas informações.</p>' +
+      (isAdmin() ? '<div class="actions" style="margin-top:8px"><button class="btn sec sm" data-action="export">Baixar cópia</button><button class="btn sec sm" data-action="import">Restaurar cópia</button></div>' : '') +
+      '<div class="actions" style="margin-top:10px"><button class="btn sec sm" data-action="logout">Sair da conta</button></div></section>';
+    html += '<p class="mut center">Ministério de Louvor · versão 0.6</p>';
     $app.innerHTML = html;
   }
 
@@ -659,7 +910,9 @@
     var html = '<h2>' + (isNew ? 'Novo membro' : esc(m.name)) + '</h2>' +
       '<form id="f-member" data-id="' + (m.id || '') + '">' +
       '<label for="m-name">Nome</label><input type="text" id="m-name" required value="' + esc(m.name) + '"' + (canEdit ? '' : ' disabled') + '>' +
-      '<label for="m-phone">WhatsApp</label><input type="tel" id="m-phone" placeholder="(00) 00000-0000" value="' + esc(m.phone) + '"' + (canEdit ? '' : ' disabled') + '>';
+      '<label for="m-phone">WhatsApp</label><input type="tel" id="m-phone" placeholder="(00) 00000-0000" value="' + esc(m.phone) + '"' + (canEdit ? '' : ' disabled') + '>' +
+      (admin ? '<label for="m-email">E-mail de acesso ao app</label><input type="email" id="m-email" inputmode="email" placeholder="pessoa@email.com" value="' + esc(m.email || '') + '"' + (m.linked ? ' disabled' : '') + '>' +
+        '<p class="mut">' + (m.linked ? '✓ Já entrou no app com este e-mail.' : 'Quando a pessoa entrar no app com este e-mail, ela já cai neste cadastro.') + '</p>' : '');
     db.teams.forEach(function (t) {
       html += '<label>' + esc(t.name) + '</label>';
       t.roles.forEach(function (r) {
@@ -703,6 +956,20 @@
     var a = el.getAttribute('data-action'), id = el.getAttribute('data-id');
     switch (a) {
       case 'close': closeSheet(); break;
+      case 'login-back': login.sent = false; render(); break;
+      case 'login-resend': sendLink(); break;
+      case 'logout': e.preventDefault(); if (confirm('Sair da sua conta neste aparelho?')) sb.auth.signOut(); break;
+      case 'old-import': {
+        var od = oldData();
+        el.disabled = true;
+        uploadOrg(od, 'Pronto! Seus dados estão no banco online.').then(function () { el.disabled = false; });
+        break;
+      }
+      case 'invite-share': {
+        var link = location.origin + location.pathname;
+        window.open('https://wa.me/?text=' + encodeURIComponent('Entre no app do ' + db.org.name + ':\n' + link + '\n\n1. Entre com seu e-mail\n2. Use o código de convite: ' + db.org.code), '_blank');
+        break;
+      }
       case 'eq-tab': ui.equipeTab = el.getAttribute('data-v'); location.hash = '#/equipe/' + ui.equipeTab; break;
       case 'member-add': sheetMember(null); break;
       case 'member-edit': sheetMember(member(id)); break;
@@ -766,8 +1033,13 @@
       }
       case 'slot-status': {
         var ev3 = event(el.getAttribute('data-ev')), sl = ev3.slots.find(function (s) { return s.id === id; });
-        ev3.slots.forEach(function (x) { if (x.memberId === sl.memberId) x.status = el.getAttribute('data-v'); });
-        save(); render();
+        var nv = el.getAttribute('data-v');
+        ev3.slots.forEach(function (x) { if (x.memberId === sl.memberId) x.status = nv; });
+        writeCache(); render();
+        sb.rpc('set_my_status', { p_event: ev3.id, p_status: nv }).then(function (r) {
+          if (r.error) toast(isNetErr(r.error) ? 'Sem internet: tente de novo quando voltar' : 'Não salvou: ' + errMsg(r.error));
+          else refresh();
+        });
         toast({ confirmado: 'Presença confirmada!', troca: 'Pedido de troca enviado ao líder', recusado: 'Avisamos o líder' }[sl.status]);
         break;
       }
@@ -828,26 +1100,51 @@
           f.text().then(function (txt) {
             var d = JSON.parse(txt);
             if (!d || !d.org || !Array.isArray(d.members) || !Array.isArray(d.teams)) throw new Error();
+            if (!isAdmin()) { toast('Só o administrador pode restaurar'); return; }
+            if (!confirm('Substituir os dados da organização no banco por esta cópia?')) return;
+            d.org.id = db.org.id; d.org.code = db.org.code;
+            var meNow = me();
+            if (!d.members.some(function (x) { return x.id === db.meId; })) d.members.push(meNow);
+            d.meId = db.meId;
+            d.members.forEach(function (x) { if (x.id === db.meId) { x.admin = true; x.email = meNow.email; } });
             db = d; save(); render(); toast('Cópia restaurada');
           }).catch(function () { toast('Arquivo inválido'); });
         };
         inp.click();
         break;
       }
-      case 'reset':
-        if (confirm('Apagar todos os dados deste aparelho? Isso não pode ser desfeito.')) {
-          localStorage.removeItem(KEY); db = null; location.hash = '#/inicio'; render();
-        }
-        break;
+
     }
   });
 
   document.addEventListener('submit', function (e) {
     var f = e.target; e.preventDefault();
     if (f.id === 'f-setup') {
-      createOrg(f.querySelector('#s-org').value.trim(), f.querySelector('#s-me').value.trim());
-      db.org.cultoDias = [+f.querySelector('#s-dia').value]; db.org.cultoHora = '19:30'; save();
-      location.hash = '#/inicio'; render(); toast('Organização criada!');
+      var nd = createOrg(f.querySelector('#s-org').value.trim(), f.querySelector('#s-me').value.trim());
+      nd.org.cultoDias = [+f.querySelector('#s-dia').value]; nd.org.cultoHora = '19:30';
+      uploadOrg(nd, 'Organização criada!');
+      return;
+    }
+    if (f.id === 'f-login') {
+      var btn = f.querySelector('button[type=submit]'); btn.disabled = true;
+      if (!login.sent) {
+        login.email = f.querySelector('#l-email').value.trim().toLowerCase();
+        sendLink().then(function () { btn.disabled = false; });
+      } else {
+        var tk = f.querySelector('#l-code').value.replace(/\D/g, '');
+        sb.auth.verifyOtp({ email: login.email, token: tk, type: 'email' }).then(function (r) {
+          btn.disabled = false;
+          if (r.error) toast('Código inválido ou vencido. Peça outro.');
+          else { login.sent = false; toast('Bem-vindo!'); }
+        });
+      }
+      return;
+    }
+    if (f.id === 'f-join') {
+      sb.rpc('join_org', { p_code: f.querySelector('#j-code').value.trim(), p_name: f.querySelector('#j-name').value.trim() }).then(function (r) {
+        if (r.error) { toast(errMsg(r.error)); return; }
+        refresh(true).then(function () { location.hash = '#/inicio'; render(); toast('Você entrou na organização!'); });
+      });
       return;
     }
     if (f.id === 'f-member') {
@@ -857,6 +1154,7 @@
       m.phone = f.querySelector('#m-phone').value.trim();
       m.roleIds = Array.prototype.map.call(f.querySelectorAll('input[name=role]:checked'), function (x) { return x.value; });
       var adm = f.querySelector('#m-admin'); if (adm && !adm.disabled) m.admin = adm.checked;
+      var mem = f.querySelector('#m-email'); if (mem && !mem.disabled) m.email = mem.value.trim().toLowerCase();
       if (!id) db.members.push(m);
       save(); closeSheet(); render(); toast(id ? 'Salvo' : 'Membro adicionado');
       return;
@@ -1007,7 +1305,7 @@
   // ---------- rotas ----------
   var views = { inicio: viewInicio, escalas: viewEscalas, musicas: viewMusicas, equipe: viewEquipe, perfil: viewPerfil };
   function render() {
-    if (!db) return viewSetup();
+    if (!db || !cloud.user) return viewSetup();
     var parts = (location.hash.replace(/^#\/?/, '') || 'inicio').split('/');
     var tab = views[parts[0]] ? parts[0] : 'inicio';
     if (tab !== 'musicas' || !parts[1]) stopScroll();
@@ -1034,8 +1332,9 @@
     views[tab]();
     window.scrollTo(0, 0);
   }
-  window.addEventListener('hashchange', function () { closeSheet(); render(); });
+  window.addEventListener('hashchange', function () { if (location.hash.indexOf('access_token') >= 0) return; closeSheet(); render(); });
   render();
+  startCloud();
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('sw.js').catch(function () {});
