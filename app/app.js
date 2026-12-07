@@ -183,6 +183,11 @@
       var r = role(s.roleId), m = member(s.memberId);
       lines.push('• ' + (r ? r.role.name : '?') + ': ' + (m ? m.name : '(a definir)'));
     });
+    var ord = (ev.order || []).filter(function (o) { return o.type === 'musica' && song(o.songId); });
+    if (ord.length) {
+      lines.push('', '*Repertório*');
+      ord.forEach(function (o, i) { var sg = song(o.songId); lines.push((i + 1) + '. ' + sg.title + (o.key || sg.key ? ' (' + (o.key || sg.key) + ')' : '')); });
+    }
     if (ev.notes) lines.push('', ev.notes);
     lines.push('', 'Confirme sua presença no app 🙏');
     return lines.join('\n');
@@ -257,6 +262,7 @@
       html += '</ul></section>';
     });
     if (!e.slots.length) html += '<section class="card center"><p class="mut">Nenhuma função nesta escala ainda.</p></section>';
+    html += orderHtml(e);
 
     if (admin) {
       var empty = e.slots.filter(function (s) { return !s.memberId; }).length;
@@ -362,13 +368,181 @@
     openSheet(html);
   }
 
+  // ---------- músicas e cifras (etapa 3) ----------
+  var CATS = ['Adoração', 'Celebração', 'Ceia', 'Ofertório', 'Abertura', 'Infantil', 'Outra'];
+  var SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  var FLAT = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+  var NOTE_IX = { C: 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3, E: 4, Fb: 4, 'E#': 5, F: 5, 'F#': 6, Gb: 6, G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11, Cb: 11, 'B#': 0 };
+  var CHORD_RE = /^([A-G](?:#|b)?)([^\s\/]*)(?:\/([A-G](?:#|b)?))?$/;
+  var QUAL_RE = /^(m|maj|min|dim|aug|sus|add|M|º|°|\+|-|[0-9]|\(|\)|b|#|\/|,|7M|9|11|13)*$/;
+  var ui2 = { q: '', cat: '', semis: 0, simple: true, scroll: 0, scrollT: null };
+
+  function songs() { db.songs = db.songs || []; return db.songs; }
+  function song(id) { return songs().find(function (s) { return s.id === id; }); }
+  function isChord(tok) {
+    var m = CHORD_RE.exec(tok);
+    return !!(m && QUAL_RE.test(m[2]));
+  }
+  function unwrap(t) { return /^\(.*\)$/.test(t) && t.indexOf('(', 1) < 0 ? t.slice(1, -1) : t; }
+  function isChordLine(line) {
+    var toks = line.trim().split(/\s+/).filter(function (t) { return t && t !== '|' && !/^\(?x\d+\)?$/i.test(t); });
+    return toks.length > 0 && toks.every(function (t) { return isChord(unwrap(t)); });
+  }
+  function useFlats(key) { return /b/.test(key || '') || ['F', 'Dm', 'Gm', 'Cm', 'Fm'].indexOf(key) >= 0; }
+  function tNote(n, semis, flats) {
+    var i = NOTE_IX[n]; if (i == null) return n;
+    return (flats ? FLAT : SHARP)[(i + semis + 1200) % 12];
+  }
+  function tChord(tok, semis, simple, flats) {
+    var m = CHORD_RE.exec(tok); if (!m) return tok;
+    var q = m[2];
+    if (simple) q = /^m(?!aj)/.test(q) ? 'm' : '';
+    return tNote(m[1], semis, flats) + q + (m[3] && !simple ? '/' + tNote(m[3], semis, flats) : '');
+  }
+  function keyPlus(key, semis) {
+    if (!key) return '';
+    var m = /^([A-G](?:#|b)?)(.*)$/.exec(key); if (!m) return key;
+    return tNote(m[1], semis, useFlats(key)) + m[2];
+  }
+  function semisBetween(from, to) {
+    var a = /^([A-G](?:#|b)?)/.exec(from || ''), b = /^([A-G](?:#|b)?)/.exec(to || '');
+    if (!a || !b) return 0;
+    var d = (NOTE_IX[b[1]] - NOTE_IX[a[1]] + 12) % 12;
+    return d > 6 ? d - 12 : d;
+  }
+  function renderChart(text, semis, simple, targetKey) {
+    var flats = useFlats(targetKey);
+    return String(text || '').split('\n').map(function (line) {
+      if (/^\s*\[.+\]\s*$/.test(line)) return '<div class="sec">' + esc(line.trim().slice(1, -1)) + '</div>';
+      if (isChordLine(line)) {
+        return '<div class="cl">' + line.replace(/[^\s]+/g, function (tok) {
+          var bare = unwrap(tok);
+          if (!isChord(bare)) return esc(tok);
+          var out = tChord(bare, semis, simple, flats);
+          return '<b>' + esc(tok.replace(bare, out)) + '</b>';
+        }) + '</div>';
+      }
+      return '<div class="ly">' + (esc(line) || '&nbsp;') + '</div>';
+    }).join('');
+  }
+  function ytId(url) {
+    var m = /(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/.exec(url || '');
+    return m ? m[1] : '';
+  }
+
   function viewMusicas() {
-    $app.innerHTML = top(db.org.name, 'Músicas') +
-      '<section class="card soon"><div class="t">Em construção · etapa 3</div>' +
-      '<div class="big">Acervo de músicas e cifras</div>' +
-      '<ul class="steps"><li>Cadastro de músicas com tom, cantor e link do YouTube</li><li>Cifra simplificada e original, mudar o tom</li>' +
-      '<li>Repertório e ordem do culto</li></ul>' +
-      '<p class="mut">Enquanto isso, a tela de cifras antiga continua aqui:</p><a class="btn sec" href="cifras/">Abrir cifras (versão antiga)</a></section>';
+    var admin = isAdmin();
+    var q = ui2.q.toLowerCase();
+    var list = songs().filter(function (s) {
+      return (!ui2.cat || s.category === ui2.cat) && (!q || (s.title + ' ' + (s.artist || '')).toLowerCase().indexOf(q) >= 0);
+    }).sort(function (a, b) { return a.title.localeCompare(b.title); });
+    var html = top(db.org.name, 'Músicas', admin ? '<button class="btn sm" data-action="song-new">+ Música</button>' : '');
+    html += '<div class="card" style="padding:10px 12px"><input type="text" id="song-q" placeholder="Buscar por nome ou cantor" value="' + esc(ui2.q) + '">' +
+      '<div class="chips" style="margin-top:10px"><button class="chip' + (ui2.cat ? '' : ' on') + '" data-action="song-cat" data-v="">Todas</button>' +
+      CATS.map(function (c) { return '<button class="chip' + (ui2.cat === c ? ' on' : '') + '" data-action="song-cat" data-v="' + c + '">' + c + '</button>'; }).join('') + '</div></div>';
+    if (!songs().length) {
+      html += '<section class="card center"><div class="big">Nenhuma música ainda</div><p class="mut">' +
+        (admin ? 'Cadastre as músicas do ministério com tom, link do YouTube e cifra.' : 'O administrador ainda não cadastrou músicas.') + '</p>' +
+        (admin ? '<button class="btn" data-action="song-new">Cadastrar primeira música</button>' : '') + '</section>';
+    } else {
+      html += '<section class="card"><ul class="list">' + (list.length ? list.map(function (s) {
+        var used = events().filter(function (e) { return (e.order || []).some(function (o) { return o.songId === s.id; }); }).length;
+        return '<li class="item tap" data-action="song-open" data-id="' + s.id + '"><div class="key">' + esc(s.key || '–') + '</div>' +
+          '<div class="grow"><div class="name ell">' + esc(s.title) + '</div><div class="sub">' + esc(s.artist || 'Sem cantor') +
+          (s.category ? ' · ' + esc(s.category) : '') + (used ? ' · tocada ' + used + 'x' : '') + '</div></div>' +
+          (ytId(s.youtube) ? '<span class="mut">▶</span>' : '') + '</li>';
+      }).join('') : '<li class="item mut">Nada encontrado.</li>') + '</ul></section>';
+    }
+    $app.innerHTML = html;
+  }
+
+  function viewSong(id, evId, slotKey) {
+    var s = song(id);
+    if (!s) { location.hash = '#/musicas'; return; }
+    var ev = evId ? event(evId) : null;
+    var item = ev && (ev.order || []).find(function (o) { return o.songId === s.id; });
+    var base = semisBetween(s.key, item && item.key);
+    var semis = base + ui2.semis;
+    var curKey = keyPlus(s.key, semis);
+    var vid = ytId(s.youtube);
+    var html = '<header class="top"><a class="back" href="' + (ev ? '#/escalas/' + ev.id : '#/musicas') + '">‹ ' + (ev ? esc(ev.title) : 'Músicas') + '</a>' +
+      '<div class="row"><h1>' + esc(s.title) + '</h1>' + (isAdmin() ? '<button class="btn ghost sm" data-action="song-edit" data-id="' + s.id + '">Editar</button>' : '') + '</div>' +
+      '<small>' + esc(s.artist || '') + (s.bpm ? ' · ' + esc(s.bpm) + ' BPM' : '') + '</small></header>';
+    if (vid) html += '<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/' + vid + '" title="Vídeo" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>';
+    html += '<div class="seg"><button data-action="song-simple" data-v="1" class="' + (ui2.simple ? 'on' : '') + '">Simplificada</button>' +
+      '<button data-action="song-simple" data-v="0" class="' + (ui2.simple ? '' : 'on') + '">Original</button></div>';
+    html += '<section class="card chart">' + (s.chords ? renderChart(s.chords, semis, ui2.simple, curKey) : '<p class="mut">Cifra ainda não cadastrada.' + (isAdmin() ? ' Toque em Editar para colar a cifra.' : '') + '</p>') + '</section>';
+    if (s.notes) html += '<section class="card"><div class="t">Observações</div><div style="white-space:pre-wrap">' + esc(s.notes) + '</div></section>';
+    html += '<div style="height:70px"></div>';
+    html += '<div class="toolbar"><div class="tk"><button data-action="song-t" data-v="-1">−</button><span>Tom <b>' + esc(curKey || '?') + '</b></span><button data-action="song-t" data-v="1">+</button></div>' +
+      '<button class="tb' + (ui2.scroll ? ' on' : '') + '" data-action="song-scroll">' + (ui2.scroll ? '⏸ Rolando ' + ui2.scroll + 'x' : '⇣ Rolar') + '</button>' +
+      (vid ? '<a class="tb" target="_blank" rel="noopener" href="https://www.youtube.com/watch?v=' + vid + '">YouTube</a>' : '') + '</div>';
+    $app.innerHTML = html;
+  }
+  function stopScroll() { clearInterval(ui2.scrollT); ui2.scrollT = null; ui2.scroll = 0; }
+  function startScroll() {
+    clearInterval(ui2.scrollT);
+    ui2.scrollT = setInterval(function () { window.scrollBy(0, ui2.scroll); }, 60);
+  }
+
+  function sheetSong(s) {
+    var isNew = !s;
+    s = s || { title: '', artist: '', key: '', bpm: '', youtube: '', category: '', chords: '', notes: '' };
+    var keys = SHARP.concat(['Db', 'Eb', 'Gb', 'Ab', 'Bb']);
+    var opts = '<option value="">—</option>' + keys.map(function (k) { return '<option' + (s.key === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') +
+      keys.map(function (k) { return '<option' + (s.key === k + 'm' ? ' selected' : '') + '>' + k + 'm</option>'; }).join('');
+    openSheet('<h2>' + (isNew ? 'Nova música' : 'Editar música') + '</h2><form id="f-song" data-id="' + (s.id || '') + '">' +
+      '<label for="so-yt">Link do YouTube</label><input type="text" id="so-yt" inputmode="url" placeholder="https://youtube.com/watch?v=..." value="' + esc(s.youtube) + '">' +
+      '<label for="so-t">Nome da música</label><input type="text" id="so-t" required value="' + esc(s.title) + '">' +
+      '<label for="so-a">Cantor / banda</label><input type="text" id="so-a" value="' + esc(s.artist) + '">' +
+      '<div class="actions" style="margin:0"><div style="flex:1"><label for="so-k">Tom original</label><select id="so-k">' + opts + '</select></div>' +
+      '<div style="flex:1"><label for="so-b">BPM</label><input type="text" id="so-b" inputmode="numeric" value="' + esc(s.bpm) + '"></div></div>' +
+      '<label for="so-c">Classificação</label><select id="so-c"><option value="">—</option>' + CATS.map(function (c) { return '<option' + (s.category === c ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select>' +
+      '<label for="so-ch">Cifra</label><textarea id="so-ch" rows="10" class="mono" placeholder="[Intro]\nG  D  Em  C\n\n[Verso]\nG              D\nLetra da música aqui...">' + esc(s.chords) + '</textarea>' +
+      '<p class="mut">Cole a cifra com os acordes na linha de cima da letra. Use [Refrão], [Verso] etc. para as partes.</p>' +
+      '<label for="so-n">Observações (opcional)</label><input type="text" id="so-n" placeholder="Ex.: começa só voz e violão" value="' + esc(s.notes) + '">' +
+      '<div class="actions"><button type="button" class="btn sec" data-action="close">Cancelar</button><button class="btn" type="submit">Salvar</button></div>' +
+      (isNew ? '' : '<div class="actions"><button type="button" class="btn danger" data-action="song-del" data-id="' + s.id + '">Excluir música</button></div>') + '</form>');
+  }
+
+  // ordem do culto
+  var OTYPES = { musica: '♪ Música', leitura: '✝ Leitura bíblica', oracao: '🙏 Oração', aviso: '📢 Avisos', oferta: '♡ Ofertório', palavra: '📖 Pregação', outro: '• Outro' };
+  function orderHtml(e) {
+    var admin = isAdmin(), ord = e.order || [];
+    var html = '<section class="card"><div class="t">Ordem do culto</div>';
+    if (!ord.length) html += '<p class="mut" style="margin:0">' + (admin ? 'Monte o repertório e a ordem do culto.' : 'A ordem do culto ainda não foi definida.') + '</p>';
+    html += '<ul class="list">';
+    ord.forEach(function (o, i) {
+      var s = o.songId ? song(o.songId) : null;
+      var label = o.type === 'musica' ? (s ? s.title : 'Música removida') : (o.text || OTYPES[o.type]);
+      var sub = o.type === 'musica' ? (s ? (s.artist || '') : '') : OTYPES[o.type];
+      html += '<li class="item"><div class="num">' + (i + 1) + '</div>' +
+        '<div class="grow' + (s ? ' tap' : '') + '"' + (s ? ' data-action="ord-open" data-ev="' + e.id + '" data-id="' + s.id + '"' : '') + '><div class="name ell">' + esc(label) + '</div><div class="sub">' + esc(sub) + '</div></div>' +
+        (o.type === 'musica' && o.key ? '<span class="key sm">' + esc(o.key) + '</span>' : '') +
+        (admin ? '<div class="ordbtn"><button data-action="ord-up" data-ev="' + e.id + '" data-i="' + i + '" aria-label="Subir">▲</button><button data-action="ord-down" data-ev="' + e.id + '" data-i="' + i + '" aria-label="Descer">▼</button><button data-action="ord-edit" data-ev="' + e.id + '" data-i="' + i + '" aria-label="Editar">✎</button></div>' : '') + '</li>';
+    });
+    html += '</ul>';
+    var vids = ord.map(function (o) { var s = o.songId && song(o.songId); return s ? ytId(s.youtube) : ''; }).filter(Boolean);
+    html += '<div class="actions" style="margin-top:10px">' + (admin ? '<button class="btn sec sm" data-action="ord-add" data-ev="' + e.id + '">+ Item</button>' : '') +
+      (vids.length ? '<a class="btn sec sm" target="_blank" rel="noopener" href="https://www.youtube.com/watch_videos?video_ids=' + vids.join(',') + '">▶ Playlist para ensaiar</a>' : '') + '</div></section>';
+    return html;
+  }
+  function sheetOrder(e, i) {
+    var isNew = i == null, o = isNew ? { type: 'musica', songId: '', key: '', text: '' } : e.order[i];
+    var sOpts = '<option value="">Escolha a música</option>' + songs().slice().sort(function (a, b) { return a.title.localeCompare(b.title); }).map(function (s) {
+      return '<option value="' + s.id + '"' + (o.songId === s.id ? ' selected' : '') + '>' + esc(s.title) + (s.key ? ' (' + esc(s.key) + ')' : '') + '</option>';
+    }).join('');
+    var keys = SHARP.concat(SHARP.map(function (k) { return k + 'm'; }));
+    openSheet('<h2>' + (isNew ? 'Adicionar à ordem do culto' : 'Editar item') + '</h2><form id="f-ord" data-ev="' + e.id + '" data-i="' + (isNew ? '' : i) + '">' +
+      '<label for="or-t">Tipo</label><select id="or-t">' + Object.keys(OTYPES).map(function (k) { return '<option value="' + k + '"' + (o.type === k ? ' selected' : '') + '>' + OTYPES[k] + '</option>'; }).join('') + '</select>' +
+      '<div id="or-music"><label for="or-s">Música</label><select id="or-s">' + sOpts + '</select>' +
+      (songs().length ? '' : '<p class="mut">Cadastre músicas na aba Músicas primeiro.</p>') +
+      '<label for="or-k">Tom neste culto</label><select id="or-k"><option value="">Tom original</option>' + keys.map(function (k) { return '<option' + (o.key === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select></div>' +
+      '<div id="or-other"><label for="or-x">Descrição</label><input type="text" id="or-x" placeholder="Ex.: Salmo 23 · Pr. João" value="' + esc(o.text) + '"></div>' +
+      '<div class="actions"><button type="button" class="btn sec" data-action="close">Cancelar</button><button class="btn" type="submit">Salvar</button></div>' +
+      (isNew ? '' : '<div class="actions"><button type="button" class="btn danger" data-action="ord-del" data-ev="' + e.id + '" data-i="' + i + '">Remover item</button></div>') + '</form>');
+    var sync = function () { var m = $box.querySelector('#or-t').value === 'musica'; $box.querySelector('#or-music').hidden = !m; $box.querySelector('#or-other').hidden = m; };
+    $box.querySelector('#or-t').addEventListener('change', sync); sync();
   }
 
   function viewEquipe() {
@@ -427,7 +601,7 @@
     html += '<section class="card"><div class="t">Dados</div><p class="mut" style="margin-top:0">Por enquanto os dados ficam salvos só neste aparelho.</p>' +
       '<div class="actions" style="margin-top:8px"><button class="btn sec sm" data-action="export">Baixar cópia</button><button class="btn sec sm" data-action="import">Restaurar cópia</button></div>' +
       '<div class="actions" style="margin-top:10px"><button class="btn danger sm" data-action="reset">Apagar tudo e recomeçar</button></div></section>';
-    html += '<p class="mut center">Ministério de Louvor · versão 0.2</p>';
+    html += '<p class="mut center">Ministério de Louvor · versão 0.3</p>';
     $app.innerHTML = html;
   }
 
@@ -557,6 +731,32 @@
         um.unavail = (um.unavail || []).filter(function (u) { return u.id !== id; });
         save(); sheetUnavail(um); render(); break;
       }
+      case 'song-new': sheetSong(null); break;
+      case 'song-open': ui2.semis = 0; stopScroll(); location.hash = '#/musicas/' + id; break;
+      case 'ord-open': ui2.semis = 0; stopScroll(); location.hash = '#/musicas/' + id + '/' + el.getAttribute('data-ev'); break;
+      case 'song-edit': sheetSong(song(id)); break;
+      case 'song-del':
+        if (confirm('Excluir esta música do acervo?')) {
+          db.songs = songs().filter(function (x) { return x.id !== id; });
+          events().forEach(function (ev) { ev.order = (ev.order || []).filter(function (o) { return o.songId !== id; }); });
+          save(); closeSheet(); location.hash = '#/musicas'; toast('Música excluída');
+        }
+        break;
+      case 'song-cat': ui2.cat = el.getAttribute('data-v'); render(); break;
+      case 'song-simple': ui2.simple = el.getAttribute('data-v') === '1'; render(); break;
+      case 'song-t': ui2.semis += +el.getAttribute('data-v'); render(); break;
+      case 'song-scroll':
+        ui2.scroll = ui2.scroll >= 3 ? 0 : ui2.scroll + 1;
+        if (ui2.scroll) startScroll(); else stopScroll();
+        render(); break;
+      case 'ord-add': sheetOrder(event(el.getAttribute('data-ev'))); break;
+      case 'ord-edit': sheetOrder(event(el.getAttribute('data-ev')), +el.getAttribute('data-i')); break;
+      case 'ord-del': { var oe = event(el.getAttribute('data-ev')); oe.order.splice(+el.getAttribute('data-i'), 1); save(); closeSheet(); render(); break; }
+      case 'ord-up': case 'ord-down': {
+        var ue = event(el.getAttribute('data-ev')), oi = +el.getAttribute('data-i'), oj = oi + (a === 'ord-up' ? -1 : 1);
+        if (oj >= 0 && oj < ue.order.length) { var tmp = ue.order[oi]; ue.order[oi] = ue.order[oj]; ue.order[oj] = tmp; save(); render(); }
+        break;
+      }
       case 'org-edit': {
         var cdi = db.org.cultoDias || [0], oh = '<h2>Organização</h2><form id="f-org"><label for="o-name">Nome da igreja ou ministério</label><input type="text" id="o-name" required value="' + esc(db.org.name) + '">' +
           '<label>Dias de culto</label><div class="chips">';
@@ -620,6 +820,33 @@
       t.name = f.querySelector('#t-name').value.trim();
       t.leaderId = f.querySelector('#t-leader').value || null;
       save(); closeSheet(); render(); toast('Equipe salva');
+      return;
+    }
+    if (f.id === 'f-song') {
+      var sid = f.getAttribute('data-id');
+      var sg = sid ? song(sid) : { id: uid() };
+      sg.youtube = f.querySelector('#so-yt').value.trim();
+      sg.title = f.querySelector('#so-t').value.trim();
+      sg.artist = f.querySelector('#so-a').value.trim();
+      sg.key = f.querySelector('#so-k').value;
+      sg.bpm = f.querySelector('#so-b').value.trim();
+      sg.category = f.querySelector('#so-c').value;
+      sg.chords = f.querySelector('#so-ch').value.replace(/\s+$/, '');
+      sg.notes = f.querySelector('#so-n').value.trim();
+      if (!sid) songs().push(sg);
+      save(); closeSheet();
+      if (sid) render(); else { ui2.semis = 0; location.hash = '#/musicas/' + sg.id; }
+      toast(sid ? 'Música salva' : 'Música cadastrada');
+      return;
+    }
+    if (f.id === 'f-ord') {
+      var oev = event(f.getAttribute('data-ev')), idx = f.getAttribute('data-i');
+      var type = f.querySelector('#or-t').value;
+      var it = { id: uid(), type: type, songId: type === 'musica' ? f.querySelector('#or-s').value : '', key: type === 'musica' ? f.querySelector('#or-k').value : '', text: type === 'musica' ? '' : f.querySelector('#or-x').value.trim() };
+      if (type === 'musica' && !it.songId) { toast('Escolha a música'); return; }
+      oev.order = oev.order || [];
+      if (idx === '') oev.order.push(it); else oev.order[+idx] = it;
+      save(); closeSheet(); render(); toast('Ordem do culto atualizada');
       return;
     }
     if (f.id === 'f-org') {
@@ -704,6 +931,14 @@
     }
   });
 
+  document.addEventListener('input', function (e) {
+    if (e.target.id === 'song-q') {
+      ui2.q = e.target.value;
+      var pos = e.target.selectionStart;
+      viewMusicas();
+      var n = document.getElementById('song-q'); n.focus(); n.setSelectionRange(pos, pos);
+    }
+  });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$sheet.hidden) closeSheet(); });
 
   // ---------- rotas ----------
@@ -712,6 +947,15 @@
     if (!db) return viewSetup();
     var parts = (location.hash.replace(/^#\/?/, '') || 'inicio').split('/');
     var tab = views[parts[0]] ? parts[0] : 'inicio';
+    if (tab !== 'musicas' || !parts[1]) stopScroll();
+    if (tab === 'musicas' && parts[1]) {
+      $nav.hidden = false;
+      Array.prototype.forEach.call($nav.querySelectorAll('a'), function (a) { a.classList.toggle('on', a.getAttribute('data-tab') === tab); });
+      var sy = window.scrollY, same2 = render.last === location.hash;
+      viewSong(parts[1], parts[2]); render.last = location.hash;
+      window.scrollTo(0, same2 ? sy : 0);
+      return;
+    }
     if (tab === 'escalas' && parts[1]) {
       $nav.hidden = false;
       Array.prototype.forEach.call($nav.querySelectorAll('a'), function (a) { a.classList.toggle('on', a.getAttribute('data-tab') === tab); });
