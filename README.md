@@ -13,7 +13,7 @@ Paleta **Brasa**: grafite `#18181D`, fundo `#101014`, cartões `#1E1E25`, laranj
 ## Etapas
 
 - [x] **Etapa 1** — organização, equipes, funções e membros (admin)
-- [ ] **Etapa 2** — escalas: eventos, escala automática, indisponibilidades, confirmação e trocas
+- [x] **Etapa 2** — escalas: eventos, escala automática, indisponibilidades, confirmação e trocas
 - [ ] **Etapa 3** — músicas e cifras, repertório e ordem do culto
 - [ ] Banco de dados online para todos da equipe verem os mesmos dados (hoje fica salvo só no aparelho)
 - [ ] Depois: check-in, avisos, relatórios

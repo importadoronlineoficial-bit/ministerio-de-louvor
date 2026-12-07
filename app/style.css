@@ -33,7 +33,7 @@ button{font:inherit;cursor:pointer}
 .mut{color:var(--mut);font-size:14px}
 .center{text-align:center}
 
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;background:var(--a);color:#fff;border-radius:999px;padding:11px 18px;font-weight:700;font-size:15px}
+.btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;background:var(--a);color:#fff;border-radius:999px;padding:11px 18px;font-weight:700;font-size:15px}
 .btn:active{transform:scale(.97)}
 .btn.sec{background:var(--soft);color:var(--tx)}
 .btn.ghost{background:transparent;color:var(--a);padding:8px 10px}
@@ -94,3 +94,21 @@ input:focus,select:focus,textarea:focus{border-color:var(--a)}
 .hero h1{margin:14px 0 6px;font-size:26px}
 .soon{border:1px dashed var(--s);background:transparent}
 .steps{margin:8px 0 0;padding-left:18px;color:var(--mut);font-size:14px;line-height:1.7}
+
+/* escalas */
+.date{width:44px;flex:none;text-align:center;background:var(--soft);border-radius:12px;padding:6px 0}
+.date b{display:block;font-size:18px;line-height:20px}
+.date span{font-size:11px;color:var(--mut);text-transform:uppercase}
+.st{font-size:11px;font-weight:800;padding:4px 9px;border-radius:999px;white-space:nowrap;background:var(--soft);color:var(--mut)}
+.st-confirmado{background:#3DD68C22;color:var(--ok)}
+.st-recusado{background:#FF5A5F22;color:var(--bad)}
+.st-troca{background:#FF6B3522;color:var(--a2)}
+.badge.draft{background:var(--soft);color:var(--mut)}
+.back{color:var(--mut);text-decoration:none;font-size:14px;font-weight:600;display:inline-block;margin-bottom:6px}
+.pill{display:inline-flex;margin:0;cursor:pointer}
+.pill input{position:absolute;opacity:0;pointer-events:none}
+.pill span{font-size:13px;padding:7px 12px;border-radius:999px;background:var(--soft);color:var(--mut);font-weight:700;border:1px solid transparent}
+.pill input:checked+span{background:#FF6B3522;color:var(--tag);border-color:var(--a)}
+.pill input:focus-visible+span{outline:2px solid var(--a)}
+textarea{resize:vertical}
+.ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
