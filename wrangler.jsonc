@@ -5,5 +5,7 @@
   "assets": {
     "directory": "./",
     "not_found_handling": "404-page"
-  }
+  },
+  // Prévia automática de cada branch/PR (Worker Previews)
+  "previews": {}
 }

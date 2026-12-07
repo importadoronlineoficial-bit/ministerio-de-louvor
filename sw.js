@@ -1,6 +1,6 @@
 // Guarda os arquivos do app para abrir mais rápido e funcionar sem internet.
-var CACHE = 'ml-v0.5';
-var FILES = ['./', 'index.html', 'app/style.css', 'app/app.js', 'app/icon.svg', 'app/icon-192.png', 'app/icon-512.png', 'manifest.webmanifest'];
+var CACHE = 'ml-v0.7';
+var FILES = ['./', 'index.html', 'app/style.css', 'app/app.js', 'app/supabase.js', 'app/icon.svg', 'app/icon-192.png', 'app/icon-512.png', 'manifest.webmanifest'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));
 });
