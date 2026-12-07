@@ -15,7 +15,7 @@ Paleta **Brasa**: grafite `#18181D`, fundo `#101014`, cartões `#1E1E25`, laranj
 - [x] **Etapa 1** — organização, equipes, funções e membros (admin)
 - [x] **Etapa 2** — escalas: eventos, escala automática, indisponibilidades, confirmação e trocas
 - [x] **Etapa 3** — músicas e cifras, repertório e ordem do culto
-- [x] **Banco online** (Supabase) com login por e-mail e senha: toda a equipe vê os mesmos dados; cópia no aparelho para abrir sem internet
+- [x] **Banco online** (Supabase) com login por usuário e senha (sem e-mail): toda a equipe vê os mesmos dados; cópia no aparelho para abrir sem internet
 - [ ] Repertório geral com filtros, MP3 e links de áudio (tabela `songs` e bucket `audios` já prontos)
 - [ ] Depois: check-in, avisos, relatórios
 
