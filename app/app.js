@@ -6,7 +6,8 @@
   'use strict';
 
   var OLD_KEY = 'ml.dados.v1';        // dados antigos (só neste aparelho)
-  var CACHE_KEY = 'ml.nuvem.v1';      // cópia local dos dados do banco
+  var CACHE_KEY = 'ml.nuvem.v2';      // cópia local dos dados do banco
+  var CACHE_V1 = 'ml.nuvem.v1';       // cópia da versão anterior (confirmação dentro da escala)
   var SB_URL = 'https://dakyvsgnzqlbtvpqwsst.supabase.co';
   var SB_KEY = 'sb_publishable_dG37xDSaL050Z2Rp4BOcqg_JPC2lBn9';
   var sb = window.supabase ? window.supabase.createClient(SB_URL, SB_KEY, {
@@ -24,6 +25,11 @@
   var cached = readCache();
   var db = cached ? cached.db : null;
   if (cached) cloud.snap = cached.snap || {};
+  else {
+    // Veio da versão anterior: aproveita a cópia para abrir rápido e considera tudo já enviado.
+    try { var v1 = JSON.parse(localStorage.getItem(CACHE_V1)); if (v1 && v1.db) { cached = v1; db = v1.db; cloud.snap = snapOf(toRows(db)); } } catch (e) {}
+    localStorage.removeItem(CACHE_V1);
+  }
   var ui = { equipeTab: 'equipes' };
 
   function readCache() {
@@ -90,7 +96,7 @@
   // ---------- banco online (Supabase) ----------
   // Converte os dados do app em linhas das tabelas do banco (e vice-versa).
   function toRows(d) {
-    var r = { orgs: {}, members: {}, teams: {}, events: {}, songs: {} };
+    var r = { orgs: {}, members: {}, teams: {}, events: {}, songs: {}, event_status: {} };
     if (!d) return r;
     r.orgs[d.org.id] = { id: d.org.id, name: d.org.name, settings: { cultoDias: d.org.cultoDias || [0], cultoHora: d.org.cultoHora || '19:30', logo: d.org.logo || '' } };
     d.members.forEach(function (m) {
@@ -102,8 +108,16 @@
       r.teams[t.id] = { id: t.id, org_id: d.org.id, name: t.name, leader_id: t.leaderId || null, roles: t.roles || [], position: i };
     });
     (d.events || []).forEach(function (e) {
+      // A confirmação de cada pessoa fica numa tabela separada (event_status), e não dentro da escala.
+      // Assim, quando o admin edita a escala, ele não apaga a confirmação que alguém acabou de dar.
       r.events[e.id] = { id: e.id, org_id: d.org.id, title: e.title, date: e.date, time: e.time || '19:30', notes: e.notes || '',
-        published: !!e.published, slots: e.slots || [], service_order: e.order || [] };
+        published: !!e.published, slots: (e.slots || []).map(function (s) { return { id: s.id, roleId: s.roleId, memberId: s.memberId || null }; }),
+        service_order: e.order || [] };
+      (e.slots || []).forEach(function (s) {
+        if (!s.memberId || !s.status || s.status === 'pendente') return;
+        var k = e.id + '|' + s.memberId;
+        if (!r.event_status[k]) r.event_status[k] = { event_id: e.id, member_id: s.memberId, org_id: d.org.id, status: s.status };
+      });
     });
     (d.songs || []).forEach(function (s) {
       r.songs[s.id] = { id: s.id, org_id: d.org.id, title: s.title, artist: s.artist || '', key: s.key || '', bpm: s.bpm || '',
@@ -112,8 +126,10 @@
     });
     return r;
   }
-  function fromRows(org, me, members, teams, events, songs) {
+  function fromRows(org, me, members, teams, events, songs, statuses) {
     var st = org.settings || {};
+    var stOf = {};
+    (statuses || []).forEach(function (x) { stOf[x.event_id + '|' + x.member_id] = x.status; });
     return {
       version: 2,
       org: { id: org.id, name: org.name, code: org.code, createdAt: org.created_at, cultoDias: st.cultoDias || [0], cultoHora: st.cultoHora || '19:30', logo: st.logo || '' },
@@ -125,7 +141,9 @@
           roleIds: m.role_ids || [], weekdays: m.weekdays || [], unavail: m.unavail || [] };
       }),
       events: events.map(function (e) {
-        return { id: e.id, title: e.title, date: e.date, time: e.time, notes: e.notes || '', published: e.published, slots: e.slots || [], order: e.service_order || [] };
+        return { id: e.id, title: e.title, date: e.date, time: e.time, notes: e.notes || '', published: e.published, v: e.updated_at,
+          slots: (e.slots || []).map(function (s) { return { id: s.id, roleId: s.roleId, memberId: s.memberId || null, status: (s.memberId && stOf[e.id + '|' + s.memberId]) || 'pendente' }; }),
+          order: e.service_order || [] };
       }),
       songs: songs.map(function (s) {
         return { id: s.id, title: s.title, artist: s.artist, key: s.key, bpm: s.bpm, category: s.category, tags: s.tags || [], chords: s.chords, chordsSimple: s.chords_simple || '',
@@ -158,11 +176,12 @@
         sb.from('members').select('*').eq('org_id', o).order('created_at'),
         sb.from('teams').select('*').eq('org_id', o).order('position'),
         sb.from('events').select('*').eq('org_id', o).order('date'),
-        sb.from('songs').select('*').eq('org_id', o).order('title')
+        sb.from('songs').select('*').eq('org_id', o).order('title'),
+        sb.from('event_status').select('event_id, member_id, status').eq('org_id', o)
       ]).then(function (rs) {
         for (var i = 0; i < rs.length; i++) if (rs[i].error) throw rs[i].error;
         var me = rs[1].data.find(function (m) { return m.id === mine.id; });
-        var fresh = fromRows(rs[0].data, me, rs[1].data, rs[2].data, rs[3].data, rs[4].data);
+        var fresh = fromRows(rs[0].data, me, rs[1].data, rs[2].data, rs[3].data, rs[4].data, rs[5].data);
         cloud.snap = snapOf(toRows(fresh));
         var changed = JSON.stringify(fresh) !== JSON.stringify(db);
         db = fresh; cloud.offline = false; writeCache();
@@ -178,8 +197,8 @@
     if (!sb || !cloud.user || !db) return Promise.resolve();
     if (cloud.pushing) { cloud.pending = true; return Promise.resolve(); }
     var rows = toRows(db), now = snapOf(rows), admin = isAdmin();
-    var jobs = [], done = [];
-    ['orgs', 'teams', 'members', 'events', 'songs'].forEach(function (t) {
+    var jobs = [], done = [], later = [], conflicts = [];
+    ['orgs', 'teams', 'members', 'events', 'songs', 'event_status'].forEach(function (t) {
       var old = cloud.snap[t] || {}, up = [], del = [];
       Object.keys(now[t]).forEach(function (id) { if (old[id] !== now[t][id]) up.push(id); });
       Object.keys(old).forEach(function (id) { if (!(id in now[t])) del.push(id); });
@@ -196,21 +215,59 @@
       if (up.length) {
         var list = up.map(function (id) { return rows[t][id]; });
         if (t === 'orgs') jobs.push(sb.from('orgs').update({ name: list[0].name, settings: list[0].settings }).eq('id', list[0].id));
-        else jobs.push(sb.from(t).upsert(list));
-        up.forEach(function (id) { done.push([t, id, now[t][id]]); });
+        else if (t === 'events') {
+          // Escala que já existe: só grava se ninguém mexeu nela desde a última vez que o app buscou.
+          var fresh = [];
+          up.forEach(function (id) {
+            var row = rows.events[id], ev = event(id), v = ev && ev.v;
+            if (!old[id] || !v) { fresh.push(row); done.push([t, id, now[t][id]]); return; }
+            var ch = Object.assign({}, row); delete ch.id; delete ch.org_id;
+            jobs.push(sb.from('events').update(ch).eq('id', id).eq('updated_at', v).select('id, updated_at').then(function (r) {
+              if (r.error) return r;
+              if (!r.data || !r.data.length) { conflicts.push(row.title || 'escala'); return r; }
+              ev.v = r.data[0].updated_at;
+              done.push([t, id, now[t][id]]);
+              return r;
+            }));
+          });
+          if (fresh.length) jobs.push(sb.from('events').upsert(fresh).select('id, updated_at').then(function (r) {
+            (r.data || []).forEach(function (x) { var ev = event(x.id); if (ev) ev.v = x.updated_at; });
+            return r;
+          }));
+        }
+        else if (t === 'event_status') {
+          later.push(function () { return sb.from('event_status').upsert(list); });
+          up.forEach(function (id) { done.push([t, id, now[t][id]]); });
+        }
+        else { jobs.push(sb.from(t).upsert(list)); up.forEach(function (id) { done.push([t, id, now[t][id]]); }); }
       }
       if (del.length) {
-        jobs.push(sb.from(t).delete().in('id', del));
+        if (t === 'event_status') {
+          del.forEach(function (k) {
+            var p = k.split('|');
+            later.push(function () { return sb.from('event_status').delete().eq('event_id', p[0]).eq('member_id', p[1]); });
+          });
+        } else jobs.push(sb.from(t).delete().in('id', del));
         del.forEach(function (id) { done.push([t, id, null]); });
       }
     });
-    if (!jobs.length) return Promise.resolve();
+    if (!jobs.length && !later.length) return Promise.resolve();
     cloud.pushing = true;
     return Promise.all(jobs).then(function (rs) {
-      var bad = rs.find(function (r) { return r.error; });
+      var bad = rs.find(function (r) { return r && r.error; });
+      if (bad) throw bad.error;
+      // As confirmações vão depois, porque dependem da escala já existir no banco.
+      return Promise.all(later.map(function (f) { return f(); }));
+    }).then(function (rs) {
+      var bad = rs.find(function (r) { return r && r.error; });
       if (bad) throw bad.error;
       done.forEach(function (d) { cloud.snap[d[0]] = cloud.snap[d[0]] || {}; if (d[2] == null) delete cloud.snap[d[0]][d[1]]; else cloud.snap[d[0]][d[1]] = d[2]; });
       cloud.offline = false; writeCache(); syncBadge();
+      if (conflicts.length) {
+        // Outra pessoa (ou outro aparelho) alterou a escala: busca a versão nova em vez de gravar por cima.
+        alert('A escala "' + conflicts[0] + '" foi alterada por outra pessoa enquanto você editava.\n\nO app carregou a versão mais nova. Confira e, se precisar, faça sua alteração de novo.');
+        return pull().then(function () { render(); });
+      }
     }).catch(function (e) {
       if (isNetErr(e)) { cloud.offline = true; syncBadge(); toast('Sem internet: salvo no aparelho, envio quando voltar'); }
       else toast('Não salvou no banco: ' + errMsg(e));
@@ -1176,7 +1233,7 @@
     html += '<section class="card"><div class="t">Conta</div><p class="mut" style="margin-top:0">Conectado como <b>' + esc(myName()) + '</b>. Os dados ficam no banco online e toda a equipe vê as mesmas informações.</p>' +
       (isAdmin() ? '<div class="actions" style="margin-top:8px"><button class="btn sec sm" data-action="export">Baixar cópia</button><button class="btn sec sm" data-action="import">Restaurar cópia</button></div>' : '') +
       '<div class="actions" style="margin-top:10px"><button class="btn sec sm" data-action="pass-set">Criar ou trocar senha</button><button class="btn sec sm" data-action="logout">Sair da conta</button></div></section>';
-    html += '<p class="mut center">louvorHup · versão 0.9.1</p>';
+    html += '<p class="mut center">louvorHup · versão 0.9.2</p>';
     $app.innerHTML = html;
   }
 
