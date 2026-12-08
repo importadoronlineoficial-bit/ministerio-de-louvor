@@ -1,16 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
   <rect width="1024" height="1024" rx="224" fill="#18181D"/>
+  <g transform="translate(30 -8)">
+  <!-- letra "a": anel + haste quadrada embaixo à direita -->
+  <path fill="#FF6B35" fill-rule="evenodd" d="
+    M 480 210 A 310 310 0 1 0 480 830 L 790 830 L 790 520 A 310 310 0 0 0 480 210 Z
+    M 480 345 A 175 175 0 1 1 479.9 345 Z"/>
+  <!-- corte em folha atravessando o anel (como no desenho original) -->
+  <path fill="#18181D" d="M 560 690 C 650 650 720 560 760 440 C 770 540 730 640 640 700 C 610 718 585 708 560 690 Z"/>
+  <!-- nota musical -->
   <g fill="#FF6B35">
-    <rect x="180" y="452" width="64" height="120" rx="32"/>
-    <rect x="280" y="392" width="64" height="240" rx="32"/>
-    <rect x="380" y="362" width="64" height="300" rx="32"/>
-    <rect x="580" y="362" width="64" height="300" rx="32"/>
-    <rect x="680" y="392" width="64" height="240" rx="32"/>
-    <rect x="780" y="452" width="64" height="120" rx="32"/>
+    <ellipse cx="452" cy="628" rx="62" ry="46" transform="rotate(-28 452 628)"/>
+    <rect x="482" y="390" width="34" height="240" rx="14"/>
+    <path d="M 499 392 C 580 400 640 440 640 510 C 640 560 610 590 575 600 C 600 570 605 535 590 505 C 570 470 535 455 510 455 Z"/>
   </g>
-  <g fill="#FFFFFF">
-    <rect x="480" y="200" width="64" height="590" rx="32"/>
-    <ellipse cx="478" cy="790" rx="86" ry="62" transform="rotate(-22 478 790)"/>
-    <path d="M512 200 h8 c70 18 118 62 116 132 c-24-40-58-58-104-62 z"/>
-  </g>
+</g>
 </svg>
