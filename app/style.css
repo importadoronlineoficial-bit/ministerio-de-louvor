@@ -138,3 +138,14 @@ textarea{resize:vertical}
 .tb.on{background:var(--a);color:#fff}
 .sync{position:fixed;top:calc(env(safe-area-inset-top) + 6px);left:50%;transform:translateX(-50%);background:#3a2a12;color:#FFB089;border:1px solid #5a3d16;font-size:12px;padding:5px 12px;border-radius:999px;z-index:60}
 .sync[hidden]{display:none}
+.chart .cl b[data-c]{cursor:pointer;border-radius:4px}
+.chart .cl b[data-c]:hover{background:rgba(255,107,53,.18)}
+.chordtip{position:fixed;z-index:60;background:#fff;border-radius:12px;padding:6px;box-shadow:0 8px 24px rgba(0,0,0,.45);pointer-events:none;width:132px;box-sizing:border-box}
+.chordtip svg{display:block}
+.chordtip .cn{font:800 13px system-ui,sans-serif;fill:#18181D}
+.chordtip .st,.chordtip .fr{stroke:#555;stroke-width:1}
+.chordtip .nut{stroke:#18181D;stroke-width:4}
+.chordtip .fn{font:700 10px system-ui,sans-serif;fill:#555}
+.chordtip .xo{font:700 11px system-ui,sans-serif;fill:#888}
+.chordtip .op{fill:none;stroke:#555;stroke-width:1.4}
+.chordtip .dot{fill:#FF6B35}
