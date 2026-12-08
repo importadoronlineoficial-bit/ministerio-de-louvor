@@ -92,7 +92,7 @@
   function toRows(d) {
     var r = { orgs: {}, members: {}, teams: {}, events: {}, songs: {} };
     if (!d) return r;
-    r.orgs[d.org.id] = { id: d.org.id, name: d.org.name, settings: { cultoDias: d.org.cultoDias || [0], cultoHora: d.org.cultoHora || '19:30' } };
+    r.orgs[d.org.id] = { id: d.org.id, name: d.org.name, settings: { cultoDias: d.org.cultoDias || [0], cultoHora: d.org.cultoHora || '19:30', logo: d.org.logo || '' } };
     d.members.forEach(function (m) {
       r.members[m.id] = { id: m.id, org_id: d.org.id, name: m.name || '', phone: m.phone || '', admin: !!m.admin,
         email: m.email ? String(m.email).trim().toLowerCase() : null,
@@ -116,7 +116,7 @@
     var st = org.settings || {};
     return {
       version: 2,
-      org: { id: org.id, name: org.name, code: org.code, createdAt: org.created_at, cultoDias: st.cultoDias || [0], cultoHora: st.cultoHora || '19:30' },
+      org: { id: org.id, name: org.name, code: org.code, createdAt: org.created_at, cultoDias: st.cultoDias || [0], cultoHora: st.cultoHora || '19:30', logo: st.logo || '' },
       meId: me.id,
       teams: teams.map(function (t) { return { id: t.id, name: t.name, leaderId: t.leader_id, roles: t.roles || [] }; }),
       pending: members.filter(function (m) { return !m.approved; }).map(function (m) { return { id: m.id, name: m.name, user: emailToUser(m.email || '') }; }),
@@ -285,6 +285,54 @@
   }
   function openSheet(html) { $box.innerHTML = html; $sheet.hidden = false; var f = $box.querySelector('input,select'); if (f) setTimeout(function () { f.focus(); }, 60); }
   function closeSheet() { $sheet.hidden = true; $box.innerHTML = ''; }
+  // ---------- foto (logo) do aplicativo, trocada pelo admin ----------
+  var LOGO_KEY = 'ml.logo';
+  function logoSrc() {
+    var l = (db && db.org && db.org.logo) || '';
+    if (!l && !(db && db.org)) { try { l = localStorage.getItem(LOGO_KEY) || ''; } catch (e) {} }
+    return l || 'app/icon.svg';
+  }
+  function applyLogo() {
+    var src = logoSrc();
+    try { if (db && db.org) { if (db.org.logo) localStorage.setItem(LOGO_KEY, db.org.logo); else localStorage.removeItem(LOGO_KEY); } } catch (e) {}
+    ['icon', 'apple-touch-icon'].forEach(function (rel) {
+      var l = document.querySelector('link[rel="' + rel + '"]'); if (!l) return;
+      var want = src === 'app/icon.svg' ? (rel === 'icon' ? 'app/icon.svg' : 'app/icon-192.png') : src;
+      if (l.getAttribute('href') !== want) l.setAttribute('href', want);
+    });
+  }
+  var logoAsked = false;
+  function fetchPublicLogo() {
+    if (logoAsked || !sb || (db && db.org)) return; logoAsked = true;
+    sb.rpc('app_logo').then(function (r) {
+      if (r.error) return;
+      try { if (r.data) localStorage.setItem(LOGO_KEY, r.data); else localStorage.removeItem(LOGO_KEY); } catch (e) {}
+      var img = document.querySelector('.hero img'); if (img) img.src = r.data || 'app/icon.svg';
+      applyLogo();
+    });
+  }
+  function pickLogo() {
+    var inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+    inp.onchange = function () {
+      var file = inp.files && inp.files[0]; if (!file) return;
+      var rd = new FileReader();
+      rd.onload = function () {
+        var im = new Image();
+        im.onload = function () {
+          var S = 256, c = document.createElement('canvas'); c.width = c.height = S;
+          var k = Math.max(S / im.width, S / im.height), w = im.width * k, h = im.height * k;
+          c.getContext('2d').drawImage(im, (S - w) / 2, (S - h) / 2, w, h);
+          db.org.logo = c.toDataURL('image/png');
+          save(); applyLogo(); render(); toast('Foto do aplicativo trocada');
+        };
+        im.onerror = function () { toast('Não consegui abrir essa imagem'); };
+        im.src = rd.result;
+      };
+      rd.readAsDataURL(file);
+    };
+    inp.click();
+  }
+
   function top(sub, title, right) {
     return '<header class="top"><small>' + esc(sub) + '</small><div class="row"><h1>' + esc(title) + '</h1>' + (right || '') + '</div></header>';
   }
@@ -301,7 +349,8 @@
   function emailToUser(e) { e = String(e || ''); return e.slice(-USER_DOMAIN.length) === USER_DOMAIN ? e.slice(0, -USER_DOMAIN.length) : e; }
   function viewSetup() {
     $nav.hidden = true;
-    var hero = '<div class="hero"><img src="app/icon.svg" alt=""><h1>Ministério de Louvor</h1>' +
+    fetchPublicLogo();
+    var hero = '<div class="hero"><img src="' + esc(logoSrc()) + '" alt=""><h1>Ministério de Louvor</h1>' +
       '<p class="mut">Organize equipes, escalas e músicas do seu ministério num só lugar.</p></div>';
     if (!sb) {
       $app.innerHTML = hero + '<div class="card center"><p>Não foi possível carregar o app. Verifique a internet e abra de novo.</p></div>';
@@ -1119,11 +1168,15 @@
     if (isAdmin()) {
       html += '<section class="card"><div class="t">Organização</div><div class="item"><div class="grow"><div class="name">' + esc(db.org.name) + '</div><div class="sub">Cultos: ' + esc((db.org.cultoDias || [0]).map(function (i) { return DIAS[i]; }).join(', ')) + ' · ' + esc(db.org.cultoHora || '19:30') + '</div><div class="sub">Código: ' + esc(db.org.code) + '</div></div>' +
         '<button class="btn ghost sm" data-action="org-edit">Editar</button></div></section>';
+      html += '<section class="card"><div class="t">Foto do aplicativo</div><div class="item" style="padding:0"><img class="logoprev" src="' + esc(logoSrc()) + '" alt="Foto atual do aplicativo">' +
+        '<div class="grow"><div class="sub" style="white-space:normal">Aparece na tela de entrada e na aba do navegador para toda a equipe. Use uma imagem quadrada.</div></div></div>' +
+        '<div class="actions" style="margin-top:10px"><button class="btn sec sm" data-action="logo-pick">Trocar foto</button>' +
+        (db.org.logo ? '<button class="btn sec sm" data-action="logo-reset">Voltar ao padrão</button>' : '') + '</div></section>';
     }
     html += '<section class="card"><div class="t">Conta</div><p class="mut" style="margin-top:0">Conectado como <b>' + esc(myName()) + '</b>. Os dados ficam no banco online e toda a equipe vê as mesmas informações.</p>' +
       (isAdmin() ? '<div class="actions" style="margin-top:8px"><button class="btn sec sm" data-action="export">Baixar cópia</button><button class="btn sec sm" data-action="import">Restaurar cópia</button></div>' : '') +
       '<div class="actions" style="margin-top:10px"><button class="btn sec sm" data-action="pass-set">Criar ou trocar senha</button><button class="btn sec sm" data-action="logout">Sair da conta</button></div></section>';
-    html += '<p class="mut center">Ministério de Louvor · versão 0.7</p>';
+    html += '<p class="mut center">Ministério de Louvor · versão 0.9</p>';
     $app.innerHTML = html;
   }
 
@@ -1322,6 +1375,10 @@
         if (oj >= 0 && oj < ue.order.length) { var tmp = ue.order[oi]; ue.order[oi] = ue.order[oj]; ue.order[oj] = tmp; save(); render(); }
         break;
       }
+      case 'logo-pick': pickLogo(); break;
+      case 'logo-reset':
+        if (confirm('Voltar para a foto padrão do aplicativo?')) { db.org.logo = ''; save(); applyLogo(); render(); toast('Foto padrão restaurada'); }
+        break;
       case 'org-edit': {
         var cdi = db.org.cultoDias || [0], oh = '<h2>Organização</h2><form id="f-org"><label for="o-name">Nome da igreja ou ministério</label><input type="text" id="o-name" required value="' + esc(db.org.name) + '">' +
           '<label>Dias de culto</label><div class="chips">';
@@ -1575,6 +1632,7 @@
   // ---------- rotas ----------
   var views = { inicio: viewInicio, escalas: viewEscalas, musicas: viewMusicas, equipe: viewEquipe, perfil: viewPerfil };
   function render() {
+    applyLogo();
     if (!db || !cloud.user) return viewSetup();
     var parts = (location.hash.replace(/^#\/?/, '') || 'inicio').split('/');
     var tab = views[parts[0]] ? parts[0] : 'inicio';

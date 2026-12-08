@@ -171,3 +171,5 @@ textarea{resize:vertical}
 .hlwrap .hlta::selection{background:rgba(255,107,53,.35);color:transparent}
 .chart .ly b[data-c]{color:var(--a);font-weight:800;cursor:pointer;border-radius:4px}
 .chart .ly b[data-c]:hover{background:rgba(255,107,53,.18)}
+.logoprev{width:64px;height:64px;border-radius:14px;object-fit:cover;background:var(--soft);flex:0 0 auto}
+.hero img{object-fit:cover;border-radius:22px}
