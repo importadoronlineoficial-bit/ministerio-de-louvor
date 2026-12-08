@@ -768,74 +768,133 @@
     if (/4|sus/.test(q)) return 'sus4';
     return minor ? 'm' : '';
   }
-  function chordShape(name) {
-    var m = CHORD_RE.exec(name || ''); if (!m) return null;
-    var root = m[1], q = chordQual(m[2]), ri = NOTE_IX[root]; if (ri == null) return null;
-    var std = SHARP[ri], alt = FLAT[ri];
-    var open = OPEN_SHAPES[std + q] || OPEN_SHAPES[alt + q];
-    if (open) return open;
-    var fe = (ri - 4 + 12) % 12, fa = (ri - 9 + 12) % 12;
-    var cands = [];
-    if (SHAPE_A[q]) cands.push({ f: fa, t: SHAPE_A[q] });
-    if (SHAPE_E[q]) cands.push({ f: fe, t: SHAPE_E[q] });
-    if (!cands.length) return chordShape(root + (/^m/.test(q) ? 'm' : ''));
-    cands.sort(function (a, b) { return a.f - b.f; });
-    if (cands[0].f + Math.min.apply(null, cands[0].t.filter(function (v) { return v != null; })) < 0) cands.shift();
-    var c = cands[0];
-    return c.t.map(function (v) { return v == null ? -1 : v + c.f; });
+  function chordShapes(name) {
+    var m = CHORD_RE.exec(name || ''); if (!m) return [];
+    var root = m[1], q = chordQual(m[2]), ri = NOTE_IX[root]; if (ri == null) return [];
+    var out = [], seen = {};
+    function add(sh) { if (!sh) return; var k = sh.join(','); if (!seen[k]) { seen[k] = 1; out.push(sh); } }
+    add(OPEN_SHAPES[SHARP[ri] + q] || OPEN_SHAPES[FLAT[ri] + q]);
+    [{ f: (ri - 9 + 12) % 12, t: SHAPE_A[q] }, { f: (ri - 4 + 12) % 12, t: SHAPE_E[q] }].forEach(function (c) {
+      if (!c.t) return;
+      var lo = Math.min.apply(null, c.t.filter(function (v) { return v != null; }));
+      var f = c.f + lo < 0 ? c.f + 12 : c.f;
+      add(c.t.map(function (v) { return v == null ? -1 : v + f; }));
+      if (f === 0) add(c.t.map(function (v) { return v == null ? -1 : v + 12; }));
+    });
+    out.sort(function (a, b) { return Math.max.apply(null, a) - Math.max.apply(null, b); });
+    if (!out.length && q) return chordShapes(root + (/^m/.test(q) ? 'm' : ''));
+    return out;
   }
-  function chordSvg(name) {
-    var sh = chordShape(name);
+  function chordShape(name) { return chordShapes(name)[0] || null; }
+  function barreOf(sh) {
+    var fr = sh.filter(function (v) { return v > 0; }); if (!fr.length) return null;
+    var min = Math.min.apply(null, fr);
+    if (sh[5] !== min || sh.filter(function (v) { return v === min; }).length < 2) return null;
+    var first = sh.indexOf(min);
+    return sh.slice(first).every(function (v) { return v < 0 || v >= min; }) ? { fret: min, from: first } : null;
+  }
+  function fingersOf(sh) {
+    var bar = barreOf(sh), f = sh.map(function () { return 0; }), next = 1, notes = [];
+    if (bar) { sh.forEach(function (v, k) { if (v === bar.fret && k >= bar.from) f[k] = 1; }); next = 2; }
+    sh.forEach(function (v, k) { if (v > 0 && !f[k]) notes.push(k); });
+    notes.sort(function (a, b) { return sh[a] - sh[b] || a - b; });
+    notes.forEach(function (k) { f[k] = Math.min(4, next++); });
+    return f;
+  }
+  function chordSvg(name, sh, small, capo) {
+    sh = sh || chordShape(name);
     if (!sh) return '';
-    var fretted = sh.filter(function (v) { return v > 0; });
-    var max = Math.max.apply(null, fretted.concat([0])), min = Math.min.apply(null, fretted.length ? fretted : [1]);
-    var start = max <= 4 ? 1 : min;  // primeira casa mostrada
-    var W = 120, H = 146, x0 = 22, y0 = 36, sx = 16, sy = 20, N = 5;
-    var o = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" aria-label="Acorde ' + esc(name) + '">';
-    o += '<text x="' + (W / 2) + '" y="14" text-anchor="middle" class="cn">' + esc(name) + '</text>';
+    var fr = sh.filter(function (v) { return v > 0; });
+    var max = Math.max.apply(null, fr.concat([0])), min = Math.min.apply(null, fr.length ? fr : [1]);
+    var start = max <= 4 ? 1 : min, N = 5, fing = fingersOf(sh), bar = barreOf(sh);
+    var sx = 16, sy = 20, x0 = 26, y0 = 14, W = x0 + 5 * sx + 20, H = y0 + N * sy + 22;
+    var o = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + (small ? W * 0.72 : W) + '" height="' + (small ? H * 0.72 : H) + '" role="img" aria-label="Acorde ' + esc(name) + '">';
     for (var i = 0; i < 6; i++) o += '<line x1="' + (x0 + i * sx) + '" y1="' + y0 + '" x2="' + (x0 + i * sx) + '" y2="' + (y0 + N * sy) + '" class="st"/>';
-    for (var j = 0; j <= N; j++) o += '<line x1="' + x0 + '" y1="' + (y0 + j * sy) + '" x2="' + (x0 + 5 * sx) + '" y2="' + (y0 + j * sy) + '" class="' + (j === 0 && start === 1 ? 'nut' : 'fr') + '"/>';
-    if (start > 1) o += '<text x="' + (x0 - 6) + '" y="' + (y0 + sy * 0.65) + '" text-anchor="end" class="fn">' + start + 'ª</text>';
-    // pestana: casa mais baixa repetida em várias cordas até a 1ª
-    if (min > 0 && sh[5] === min) {
-      var first = sh.indexOf(min);
-      var cnt = sh.filter(function (v) { return v === min; }).length;
-      if (cnt >= 3 && sh.slice(first).every(function (v) { return v < 0 || v >= min; })) {
-        var by = y0 + (min - start + 0.5) * sy;
-        o += '<rect x="' + (x0 + first * sx - 6) + '" y="' + (by - 6) + '" width="' + ((5 - first) * sx + 12) + '" height="12" rx="6" class="dot"/>';
-      }
+    for (var j = 0; j <= N; j++) o += '<line x1="' + x0 + '" y1="' + (y0 + j * sy) + '" x2="' + (x0 + 5 * sx) + '" y2="' + (y0 + j * sy) + '" class="fr"/>';
+    if (capo && start === 1) {
+      o += '<rect x="' + (x0 - 4) + '" y="' + (y0 - 7) + '" width="' + (5 * sx + 8) + '" height="10" rx="3" class="capo"/>' +
+        '<text x="' + (x0 + 2.5 * sx) + '" y="' + (y0 + 1) + '" text-anchor="middle" class="capot">CAPO</text>' +
+        '<text x="' + (x0 - 9) + '" y="' + (y0 + 2) + '" text-anchor="end" class="fn">' + capo + '</text>';
+    } else if (start === 1) o += '<line x1="' + x0 + '" y1="' + y0 + '" x2="' + (x0 + 5 * sx) + '" y2="' + y0 + '" class="nut"/>';
+    if (start > 1) o += '<text x="' + (x0 - 8) + '" y="' + (y0 + sy * 0.68) + '" text-anchor="end" class="fn">' + start + 'ª</text>';
+    if (bar) {
+      var by = y0 + (bar.fret - start + 0.5) * sy;
+      o += '<rect x="' + (x0 + bar.from * sx - 7) + '" y="' + (by - 7) + '" width="' + ((5 - bar.from) * sx + 14) + '" height="14" rx="7" class="dot"/>' +
+        '<text x="' + (x0 + bar.from * sx) + '" y="' + (by + 4) + '" text-anchor="middle" class="fg">1</text>';
     }
     sh.forEach(function (v, k) {
-      var x = x0 + k * sx;
-      if (v < 0) o += '<text x="' + x + '" y="' + (y0 - 6) + '" text-anchor="middle" class="xo">×</text>';
-      else if (v === 0) o += '<circle cx="' + x + '" cy="' + (y0 - 10) + '" r="4" class="op"/>';
-      else o += '<circle cx="' + x + '" cy="' + (y0 + (v - start + 0.5) * sy) + '" r="6" class="dot"/>';
+      var x = x0 + k * sx, yb = y0 + N * sy + 13;
+      if (v < 0) o += '<text x="' + x + '" y="' + (yb + 4) + '" text-anchor="middle" class="xo">×</text>';
+      else if (v === 0) o += '<circle cx="' + x + '" cy="' + yb + '" r="3.5" class="op"/>';
+      else {
+        var y = y0 + (v - start + 0.5) * sy;
+        if (!(bar && v === bar.fret && k >= bar.from)) o += '<circle cx="' + x + '" cy="' + y + '" r="7" class="dot"/><text x="' + x + '" y="' + (y + 4) + '" text-anchor="middle" class="fg">' + fing[k] + '</text>';
+      }
     });
     return o + '</svg>';
   }
-  var $tip = null, tipFor = null;
-  function showChordTip(el) {
-    var name = el.getAttribute('data-c');
-    var svg = chordSvg(name);
-    if (!svg) return hideChordTip();
+  function capoOf(text) {
+    var m = /capo(?:traste)?\s*[:\-]?\s*(?:na\s*)?(\d{1,2})/i.exec(text || '');
+    return m ? +m[1] : 0;
+  }
+  ui2.vars = {}; ui2.capo = 0;
+  function chordVar(name) { var all = chordShapes(name); var i = (ui2.vars[name] || 0) % (all.length || 1); return { sh: all[i], i: i, n: all.length }; }
+  function soundsAs(name, capo) {
+    var m = CHORD_RE.exec(name || ''); if (!m || !capo) return '';
+    return tNote(m[1], capo, false) + m[2];
+  }
+  function chordStrip() {
+    var box = document.getElementById('chord-strip'); if (!box) return;
+    var names = [];
+    Array.prototype.forEach.call($app.querySelectorAll('.chart b[data-c]'), function (b) { var c = b.getAttribute('data-c'); if (names.indexOf(c) < 0) names.push(c); });
+    names = names.filter(function (c) { return chordShape(c); });
+    box.hidden = !names.length;
+    box.innerHTML = names.map(function (c) {
+      return '<button type="button" class="cs-item" data-chord="' + esc(c) + '"><span>' + esc(c) + '</span>' + chordSvg(c, chordVar(c).sh, true, ui2.capo) + '</button>';
+    }).join('');
+  }
+  var $tip = null, tipFor = null, tipName = '', tipPinned = false;
+  function tipHtml(name) {
+    var v = chordVar(name); if (!v.sh) return '';
+    var snd = soundsAs(name, ui2.capo);
+    return '<div class="ct-name">' + esc(name) + '</div>' + chordSvg(name, v.sh, false, ui2.capo) +
+      (snd ? '<div class="ct-sub"><b>' + esc(snd) + '</b> com forma de <b>' + esc(name) + '</b></div>' : '') +
+      (v.n > 1 ? '<button type="button" class="ct-var" data-chord-var="' + esc(name) + '">Variar <small>' + (v.i + 1) + '/' + v.n + '</small></button>' : '');
+  }
+  function showChordTip(el, name) {
+    name = name || el.getAttribute('data-c') || el.getAttribute('data-chord');
+    var html = tipHtml(name);
+    if (!html) return hideChordTip(true);
     if (!$tip) { $tip = document.createElement('div'); $tip.className = 'chordtip'; document.body.appendChild($tip); }
-    $tip.innerHTML = svg; $tip.hidden = false; tipFor = el;
-    var r = el.getBoundingClientRect(), tw = 132, th = 158;
+    $tip.innerHTML = html; $tip.hidden = false; tipFor = el; tipName = name;
+    var r = el.getBoundingClientRect(), tw = $tip.offsetWidth, th = $tip.offsetHeight;
     var left = Math.min(Math.max(8, r.left + r.width / 2 - tw / 2), window.innerWidth - tw - 8);
-    var topY = r.top - th - 6; if (topY < 8) topY = r.bottom + 6;
+    var topY = r.top - th - 8; if (topY < 8) topY = r.bottom + 8;
+    if (topY + th > window.innerHeight - 8) topY = Math.max(8, window.innerHeight - th - 8);
     $tip.style.left = left + 'px'; $tip.style.top = topY + 'px';
   }
-  function hideChordTip() { if ($tip) $tip.hidden = true; tipFor = null; }
+  function hideChordTip(force) { if (tipPinned && !force) return; if ($tip) $tip.hidden = true; tipFor = null; tipPinned = false; }
+  function chordTarget(t) { return t.closest && t.closest('.chart b[data-c], .cs-item[data-chord]'); }
   document.addEventListener('mouseover', function (e) {
-    var el = e.target.closest && e.target.closest('.chart b[data-c]');
-    if (el) showChordTip(el); else if (tipFor) hideChordTip();
-  });
-  document.addEventListener('click', function (e) {
-    var el = e.target.closest && e.target.closest('.chart b[data-c]');
-    if (el) showChordTip(el);
+    if (e.target.closest && e.target.closest('.chordtip')) return;
+    var el = chordTarget(e.target);
+    if (el) { if (!tipPinned || tipFor !== el) { tipPinned = false; showChordTip(el); } }
     else if (tipFor) hideChordTip();
   });
-  window.addEventListener('scroll', function () { if (tipFor) hideChordTip(); }, { passive: true });
+  document.addEventListener('click', function (e) {
+    var vb = e.target.closest && e.target.closest('[data-chord-var]');
+    if (vb) {
+      var n = vb.getAttribute('data-chord-var');
+      ui2.vars[n] = (chordVar(n).i + 1) % chordVar(n).n;
+      if (tipFor) showChordTip(tipFor, n);
+      tipPinned = true; chordStrip(); return;
+    }
+    if (e.target.closest && e.target.closest('.chordtip')) return;
+    var el = chordTarget(e.target);
+    if (el) { showChordTip(el); tipPinned = true; }
+    else if (tipFor) hideChordTip(true);
+  });
+  window.addEventListener('scroll', function () { if (tipFor) hideChordTip(true); }, { passive: true });
 
   function ytId(url) {
     var m = /(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/.exec(url || '');
@@ -887,6 +946,8 @@
     var autoSimple = ui2.simple && !hasS;
     if (ui2.simple && !hasS && s.chords) html += '<p class="mut" style="margin:-6px 16px 8px;font-size:12px">Simplificada gerada automaticamente da original.' + (isAdmin() ? ' Em Editar você pode colar a sua.' : '') + '</p>';
     if (!ui2.simple && !s.chords && hasS) html += '<p class="mut" style="margin:-6px 16px 8px;font-size:12px">Versão original ainda não cadastrada; mostrando a simplificada.</p>';
+    ui2.capo = capoOf(txt);
+    if (txt) html += '<div id="chord-strip" class="chord-strip" hidden></div>';
     html += '<section class="card chart">' + (txt ? renderChart(txt, semis, autoSimple, curKey) : '<p class="mut">Cifra ainda não cadastrada.' + (isAdmin() ? ' Toque em Editar para colar a cifra.' : '') + '</p>') + '</section>';
     if (s.notes) html += '<section class="card"><div class="t">Observações</div><div style="white-space:pre-wrap">' + esc(s.notes) + '</div></section>';
     html += '<div style="height:70px"></div>';
@@ -894,6 +955,7 @@
       '<button class="tb' + (ui2.scroll ? ' on' : '') + '" data-action="song-scroll">' + (ui2.scroll ? '⏸ Rolando ' + ui2.scroll + 'x' : '⇣ Rolar') + '</button>' +
       (vid ? '<a class="tb" target="_blank" rel="noopener" href="https://www.youtube.com/watch?v=' + vid + '">YouTube</a>' : '') + '</div>';
     $app.innerHTML = html;
+    chordStrip();
   }
   function stopScroll() { clearInterval(ui2.scrollT); ui2.scrollT = null; ui2.scroll = 0; }
   function startScroll() {

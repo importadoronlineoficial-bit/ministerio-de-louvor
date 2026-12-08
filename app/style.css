@@ -140,12 +140,24 @@ textarea{resize:vertical}
 .sync[hidden]{display:none}
 .chart .cl b[data-c]{cursor:pointer;border-radius:4px}
 .chart .cl b[data-c]:hover{background:rgba(255,107,53,.18)}
-.chordtip{position:fixed;z-index:60;background:#fff;border-radius:12px;padding:6px;box-shadow:0 8px 24px rgba(0,0,0,.45);pointer-events:none;width:132px;box-sizing:border-box}
-.chordtip svg{display:block}
-.chordtip .cn{font:800 13px system-ui,sans-serif;fill:#18181D}
-.chordtip .st,.chordtip .fr{stroke:#555;stroke-width:1}
-.chordtip .nut{stroke:#18181D;stroke-width:4}
-.chordtip .fn{font:700 10px system-ui,sans-serif;fill:#555}
-.chordtip .xo{font:700 11px system-ui,sans-serif;fill:#888}
-.chordtip .op{fill:none;stroke:#555;stroke-width:1.4}
-.chordtip .dot{fill:#FF6B35}
+.chordtip{position:fixed;z-index:60;background:#1E1E25;border:1px solid #33333d;border-radius:18px;padding:12px 14px;box-shadow:0 12px 32px rgba(0,0,0,.55);text-align:center;min-width:150px}
+.chordtip[hidden]{display:none}
+.chordtip .ct-name{font:800 18px system-ui,sans-serif;color:var(--a);margin-bottom:4px}
+.chordtip .ct-sub{color:#b9b9c4;font-size:14px;margin:4px 0 2px;max-width:150px;margin-inline:auto}
+.chordtip .ct-sub b{color:#fff}
+.chordtip .ct-var{margin-top:10px;width:100%;background:#26262e;border:1px solid #3a3a44;color:#fff;font-weight:700;border-radius:12px;padding:9px;cursor:pointer}
+.chordtip .ct-var small{color:#8a8a96;font-weight:600;margin-left:4px}
+.chordtip svg,.chord-strip svg{display:block;margin:0 auto}
+.chordtip .st,.chordtip .fr,.chord-strip .st,.chord-strip .fr{stroke:#8a8a96;stroke-width:1}
+.chordtip .nut,.chord-strip .nut{stroke:#fff;stroke-width:4}
+.chordtip .fn,.chord-strip .fn{font:700 11px system-ui,sans-serif;fill:#fff}
+.chordtip .xo,.chord-strip .xo{font:700 12px system-ui,sans-serif;fill:#fff}
+.chordtip .op,.chord-strip .op{fill:none;stroke:#fff;stroke-width:1.4}
+.chordtip .dot,.chord-strip .dot{fill:#fff}
+.chordtip .fg,.chord-strip .fg{font:800 10px system-ui,sans-serif;fill:#101014}
+.chordtip .capo,.chord-strip .capo{fill:#fff}
+.chordtip .capot,.chord-strip .capot{font:800 7px system-ui,sans-serif;fill:#101014;letter-spacing:2px}
+.chord-strip{display:flex;gap:6px;overflow-x:auto;margin:0 14px 10px;padding:4px 0 6px}
+.chord-strip[hidden]{display:none}
+.cs-item{flex:0 0 auto;background:var(--card);border:0;border-radius:12px;padding:8px 6px 4px;color:var(--a);font-weight:800;cursor:pointer}
+.cs-item span{display:block;font-size:14px;margin-bottom:2px}
