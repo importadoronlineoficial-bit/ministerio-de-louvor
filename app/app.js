@@ -716,9 +716,10 @@
     var d = (NOTE_IX[b[1]] - NOTE_IX[a[1]] + 12) % 12;
     return d > 6 ? d - 12 : d;
   }
+  function cleanChart(t) { return String(t || '').replace(/[\u200b-\u200d\u2060\ufeff]/g, '').replace(/\r/g, '').replace(/\u00a0/g, ' '); }
   function renderChart(text, semis, simple, targetKey) {
     var flats = useFlats(targetKey);
-    return String(text || '').split('\n').map(function (line) {
+    return cleanChart(text).split('\n').map(function (line) {
       if (/^\s*\[.+\]\s*$/.test(line)) return '<div class="sec">' + esc(line.trim().slice(1, -1)) + '</div>';
       var sm = /^\s*\[([^\]]+)\]\s+(.+)$/.exec(line) || /^\s*((?:Intro|Introdução|Solo|Final|Ponte|Interlúdio|Riff|Passagem)[^:]{0,12}):\s*(.+)$/i.exec(line);
       if (sm && isChordLine(sm[2])) return '<div class="sec">' + esc(sm[1]) + '</div>' + chordLine(sm[2]);
@@ -911,7 +912,7 @@
     });
   }
   function hlText(text) {
-    return String(text || '').split('\n').map(function (line) {
+    return cleanChart(text).split('\n').map(function (line) {
       if (/^\s*\[.+\]\s*$/.test(line)) return '<i>' + esc(line) + '</i>';
       var sm = /^(\s*\[[^\]]+\]\s+)(.+)$/.exec(line) || /^(\s*(?:Intro|Introdução|Solo|Final|Ponte|Interlúdio|Riff|Passagem)[^:]{0,12}:\s*)(.+)$/i.exec(line);
       if (sm && isChordLine(sm[2])) return '<i>' + esc(sm[1]) + '</i>' + hlChordTok(sm[2]);
@@ -1438,8 +1439,8 @@
       sg.key = f.querySelector('#so-k').value;
       sg.bpm = f.querySelector('#so-b').value.trim();
       sg.category = f.querySelector('#so-c').value;
-      sg.chords = f.querySelector('#so-ch').value.replace(/\s+$/, '');
-      sg.chordsSimple = f.querySelector('#so-cs').value.replace(/\s+$/, '');
+      sg.chords = cleanChart(f.querySelector('#so-ch').value).replace(/\s+$/, '');
+      sg.chordsSimple = cleanChart(f.querySelector('#so-cs').value).replace(/\s+$/, '');
       sg.notes = f.querySelector('#so-n').value.trim();
       if (!sid) songs().push(sg);
       save(); closeSheet();
@@ -1557,7 +1558,11 @@
   });
 
   document.addEventListener('input', function (e) {
-    if (e.target.classList && e.target.classList.contains('hlta')) hlSync(e.target);
+    if (e.target.classList && e.target.classList.contains('hlta')) {
+      var ta = e.target, v = ta.value, c = cleanChart(v);
+      if (c !== v) { var pos = ta.selectionStart - (v.slice(0, ta.selectionStart).length - cleanChart(v.slice(0, ta.selectionStart)).length); ta.value = c; ta.setSelectionRange(pos, pos); }
+      hlSync(ta);
+    }
     if (e.target.id === 'song-q') {
       ui2.q = e.target.value;
       var pos = e.target.selectionStart;
