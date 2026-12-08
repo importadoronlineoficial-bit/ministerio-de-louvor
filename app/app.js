@@ -350,7 +350,7 @@
   function viewSetup() {
     $nav.hidden = true;
     fetchPublicLogo();
-    var hero = '<div class="hero"><img src="' + esc(logoSrc()) + '" alt=""><h1>Ministério de Louvor</h1>' +
+    var hero = '<div class="hero"><img src="' + esc(logoSrc()) + '" alt=""><h1>louvorHup</h1>' +
       '<p class="mut">Organize equipes, escalas e músicas do seu ministério num só lugar.</p></div>';
     if (!sb) {
       $app.innerHTML = hero + '<div class="card center"><p>Não foi possível carregar o app. Verifique a internet e abra de novo.</p></div>';
@@ -1176,7 +1176,7 @@
     html += '<section class="card"><div class="t">Conta</div><p class="mut" style="margin-top:0">Conectado como <b>' + esc(myName()) + '</b>. Os dados ficam no banco online e toda a equipe vê as mesmas informações.</p>' +
       (isAdmin() ? '<div class="actions" style="margin-top:8px"><button class="btn sec sm" data-action="export">Baixar cópia</button><button class="btn sec sm" data-action="import">Restaurar cópia</button></div>' : '') +
       '<div class="actions" style="margin-top:10px"><button class="btn sec sm" data-action="pass-set">Criar ou trocar senha</button><button class="btn sec sm" data-action="logout">Sair da conta</button></div></section>';
-    html += '<p class="mut center">Ministério de Louvor · versão 0.9</p>';
+    html += '<p class="mut center">louvorHup · versão 0.9.1</p>';
     $app.innerHTML = html;
   }
 
