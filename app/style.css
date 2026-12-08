@@ -153,8 +153,8 @@ textarea{resize:vertical}
 .chordtip .fn,.chord-strip .fn{font:700 11px system-ui,sans-serif;fill:#fff}
 .chordtip .xo,.chord-strip .xo{font:700 12px system-ui,sans-serif;fill:#fff}
 .chordtip .op,.chord-strip .op{fill:none;stroke:#fff;stroke-width:1.4}
-.chordtip .dot,.chord-strip .dot{fill:#fff}
-.chordtip .fg,.chord-strip .fg{font:800 10px system-ui,sans-serif;fill:#101014}
+.chordtip .dot,.chord-strip .dot{fill:var(--a)}
+.chordtip .fg,.chord-strip .fg{font:800 10px system-ui,sans-serif;fill:#fff}
 .chordtip .capo,.chord-strip .capo{fill:#fff}
 .chordtip .capot,.chord-strip .capot{font:800 7px system-ui,sans-serif;fill:#101014;letter-spacing:2px}
 .chord-strip{display:flex;gap:6px;overflow-x:auto;margin:0 14px 10px;padding:4px 0 6px}

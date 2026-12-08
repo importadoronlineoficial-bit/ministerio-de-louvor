@@ -689,7 +689,7 @@
     var m = CHORD_RE.exec(tok);
     return !!(m && QUAL_RE.test(m[2]));
   }
-  function unwrap(t) { return /^\(.*\)$/.test(t) && t.indexOf('(', 1) < 0 ? t.slice(1, -1) : t; }
+  function unwrap(t) { t = /^\(.*\)$/.test(t) && t.indexOf('(', 1) < 0 ? t.slice(1, -1) : t; return t.replace(/\*+$/, ''); }
   function isChordLine(line) {
     var toks = line.trim().split(/\s+/).filter(function (t) { return t && t !== '|' && !/^\(?x\d+\)?$/i.test(t); });
     return toks.length > 0 && toks.every(function (t) { return isChord(unwrap(t)); });
@@ -720,7 +720,7 @@
     var flats = useFlats(targetKey);
     return String(text || '').split('\n').map(function (line) {
       if (/^\s*\[.+\]\s*$/.test(line)) return '<div class="sec">' + esc(line.trim().slice(1, -1)) + '</div>';
-      var sm = /^\s*\[([^\]]+)\]\s+(.+)$/.exec(line);
+      var sm = /^\s*\[([^\]]+)\]\s+(.+)$/.exec(line) || /^\s*((?:Intro|Introdução|Solo|Final|Ponte|Interlúdio|Riff|Passagem)[^:]{0,12}):\s*(.+)$/i.exec(line);
       if (sm && isChordLine(sm[2])) return '<div class="sec">' + esc(sm[1]) + '</div>' + chordLine(sm[2]);
       if (isChordLine(line)) return chordLine(line);
       return '<div class="ly">' + (esc(line) || '&nbsp;') + '</div>';
@@ -759,7 +759,7 @@
     var map = { '': '', m: 'm', min: 'm', '-': 'm', '7': '7', m7: 'm7', '7M': 'maj7', maj7: 'maj7', M7: 'maj7', M: '', maj: '',
       sus4: 'sus4', sus: 'sus4', '4': 'sus4', sus2: 'sus2', '2': 'add9', '9': 'add9', add9: 'add9', add2: 'add9',
       m9: 'madd9', madd9: 'madd9', m2: 'madd9', madd2: 'madd9', '6': '6', m6: 'm6', dim: 'dim', 'º': 'dim', '°': 'dim', o: 'dim', dim7: 'dim', 'º7': 'dim', '°7': 'dim',
-      m7b5: 'm7b5', 'm7-5': 'm7b5', 'ø': 'm7b5', aug: 'aug', '+': 'aug', '5+': 'aug', '7/4': '7sus4', '74': '7sus4', '7sus4': '7sus4', '4/7': '7sus4', '47': '7sus4', '7sus': '7sus4' };
+      m7b5: 'm7b5', 'm7-5': 'm7b5', 'm75-': 'm7b5', 'm7b5-': 'm7b5', 'm75b': 'm7b5', 'ø': 'm7b5', aug: 'aug', '+': 'aug', '5+': 'aug', '7/4': '7sus4', '74': '7sus4', '7sus4': '7sus4', '4/7': '7sus4', '47': '7sus4', '7sus': '7sus4' };
     if (map[q] != null) return map[q];
     var minor = /^m(?!aj)/.test(q);
     if (/7M|maj7/.test(q)) return minor ? 'm7' : 'maj7';
