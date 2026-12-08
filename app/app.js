@@ -723,6 +723,12 @@
       var sm = /^\s*\[([^\]]+)\]\s+(.+)$/.exec(line) || /^\s*((?:Intro|Introdução|Solo|Final|Ponte|Interlúdio|Riff|Passagem)[^:]{0,12}):\s*(.+)$/i.exec(line);
       if (sm && isChordLine(sm[2])) return '<div class="sec">' + esc(sm[1]) + '</div>' + chordLine(sm[2]);
       if (isChordLine(line)) return chordLine(line);
+      var tm = /^(\s*Tom\s*:\s*)([A-G][#b]?m?)(?=\s|\(|$)(.*)$/i.exec(line);
+      if (tm) {
+        var k2 = tChord(tm[2], semis, false, flats);
+        var rest = esc(tm[3]).replace(/(forma de )([A-G][#b]?m?)/, function (_, a1, c) { var c2 = tChord(c, semis, false, flats); return a1 + '<b data-c="' + esc(c2) + '">' + esc(c2) + '</b>'; });
+        return '<div class="ly">' + esc(tm[1]) + '<b data-c="' + esc(k2) + '">' + esc(k2) + '</b>' + rest + '</div>';
+      }
       return '<div class="ly">' + (esc(line) || '&nbsp;') + '</div>';
     }).join('');
     function chordLine(line) {
@@ -896,6 +902,32 @@
   });
   window.addEventListener('scroll', function () { if (tipFor) hideChordTip(true); }, { passive: true });
 
+  // destaque laranja dos acordes dentro do campo de colar
+  function hlChordTok(line) {
+    return line.replace(/[^\s]+/g, function (tok) {
+      var bare = unwrap(tok); if (!isChord(bare)) return esc(tok);
+      var i = tok.indexOf(bare);
+      return esc(tok.slice(0, i)) + '<b>' + esc(bare) + '</b>' + esc(tok.slice(i + bare.length));
+    });
+  }
+  function hlText(text) {
+    return String(text || '').split('\n').map(function (line) {
+      if (/^\s*\[.+\]\s*$/.test(line)) return '<i>' + esc(line) + '</i>';
+      var sm = /^(\s*\[[^\]]+\]\s+)(.+)$/.exec(line) || /^(\s*(?:Intro|Introdução|Solo|Final|Ponte|Interlúdio|Riff|Passagem)[^:]{0,12}:\s*)(.+)$/i.exec(line);
+      if (sm && isChordLine(sm[2])) return '<i>' + esc(sm[1]) + '</i>' + hlChordTok(sm[2]);
+      if (isChordLine(line)) return hlChordTok(line);
+      var tm = /^(\s*Tom\s*:\s*)([A-G][#b]?m?)(?=\s|\(|$)(.*)$/i.exec(line);
+      if (tm) return esc(tm[1]) + '<b>' + esc(tm[2]) + '</b>' + esc(tm[3]).replace(/(forma de )([A-G][#b]?m?)/, '$1<b>$2</b>');
+      return esc(line);
+    }).join('\n') + '\n';
+  }
+  function hlSync(ta) {
+    var pre = ta.previousElementSibling; if (!pre || !pre.classList.contains('hl')) return;
+    pre.innerHTML = hlText(ta.value);
+    pre.scrollTop = ta.scrollTop; pre.scrollLeft = ta.scrollLeft;
+  }
+  document.addEventListener('scroll', function (e) { if (e.target.classList && e.target.classList.contains('hlta')) hlSync(e.target); }, true);
+
   function ytId(url) {
     var m = /(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/.exec(url || '');
     return m ? m[1] : '';
@@ -978,13 +1010,14 @@
       '<div style="flex:1"><label for="so-b">BPM</label><input type="text" id="so-b" inputmode="numeric" value="' + esc(s.bpm) + '"></div></div>' +
       '<label for="so-c">Classificação</label><select id="so-c"><option value="">—</option>' + CATS.map(function (c) { return '<option' + (s.category === c ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select>' +
       '<label>Cifra</label><div class="seg" style="margin:4px 0 8px"><button type="button" data-action="so-tab" data-v="s" class="' + (tabO ? '' : 'on') + '">Simplificada</button><button type="button" data-action="so-tab" data-v="o" class="' + (tabO ? 'on' : '') + '">Original</button></div>' +
-      '<div id="so-pane-s"' + (tabO ? ' hidden' : '') + '><textarea id="so-cs" rows="10" class="mono" aria-label="Cifra simplificada" placeholder="Cole aqui a cifra SIMPLIFICADA\n\n[Intro]\nG  D  Em  C\n\n[Verso]\nG              D\nLetra da música aqui...">' + esc(s.chordsSimple || '') + '</textarea>' +
+      '<div id="so-pane-s"' + (tabO ? ' hidden' : '') + '><div class="hlwrap"><pre class="hl mono" aria-hidden="true"></pre><textarea id="so-cs" rows="12" wrap="off" spellcheck="false" class="mono hlta" aria-label="Cifra simplificada" placeholder="Cole aqui a cifra SIMPLIFICADA\n\n[Intro]\nG  D  Em  C\n\n[Verso]\nG              D\nLetra da música aqui...">' + esc(s.chordsSimple || '') + '</textarea></div>' +
       '<p class="mut">Se deixar vazio, o app gera a simplificada a partir da original.</p></div>' +
-      '<div id="so-pane-o"' + (tabO ? '' : ' hidden') + '><textarea id="so-ch" rows="10" class="mono" aria-label="Cifra original" placeholder="Cole aqui a cifra ORIGINAL (completa)\n\n[Intro]\nG9  D/F#  Em7  C7M\n\n[Verso]\nG9             D/F#\nLetra da música aqui...">' + esc(s.chords) + '</textarea></div>' +
+      '<div id="so-pane-o"' + (tabO ? '' : ' hidden') + '><div class="hlwrap"><pre class="hl mono" aria-hidden="true"></pre><textarea id="so-ch" rows="12" wrap="off" spellcheck="false" class="mono hlta" aria-label="Cifra original" placeholder="Cole aqui a cifra ORIGINAL (completa)\n\n[Intro]\nG9  D/F#  Em7  C7M\n\n[Verso]\nG9             D/F#\nLetra da música aqui...">' + esc(s.chords) + '</textarea></div></div>' +
       '<p class="mut">Cole com os acordes na linha de cima da letra. Use [Refrão], [Verso] etc. para as partes.</p>' +
       '<label for="so-n">Observações (opcional)</label><input type="text" id="so-n" placeholder="Ex.: começa só voz e violão" value="' + esc(s.notes) + '">' +
       '<div class="actions"><button type="button" class="btn sec" data-action="close">Cancelar</button><button class="btn" type="submit">Salvar</button></div>' +
       (isNew ? '' : '<div class="actions"><button type="button" class="btn danger" data-action="song-del" data-id="' + s.id + '">Excluir música</button></div>') + '</form>');
+    Array.prototype.forEach.call($box.querySelectorAll('.hlta'), hlSync);
   }
 
   // ordem do culto
@@ -1524,6 +1557,7 @@
   });
 
   document.addEventListener('input', function (e) {
+    if (e.target.classList && e.target.classList.contains('hlta')) hlSync(e.target);
     if (e.target.id === 'song-q') {
       ui2.q = e.target.value;
       var pos = e.target.selectionStart;

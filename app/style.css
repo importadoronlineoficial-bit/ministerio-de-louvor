@@ -161,3 +161,13 @@ textarea{resize:vertical}
 .chord-strip[hidden]{display:none}
 .cs-item{flex:0 0 auto;background:var(--card);border:0;border-radius:12px;padding:8px 6px 4px;color:var(--a);font-weight:800;cursor:pointer}
 .cs-item span{display:block;font-size:14px;margin-bottom:2px}
+.hlwrap{position:relative;background:var(--soft);border-radius:12px}
+.hlwrap .hl,.hlwrap .hlta{margin:0;padding:12px 14px;border-radius:12px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;line-height:1.45;white-space:pre;tab-size:8;letter-spacing:0;word-spacing:0;box-sizing:border-box}
+.hlwrap .hl{position:absolute;inset:0;overflow:hidden;color:var(--tx);pointer-events:none;border:1px solid transparent}
+.hlwrap .hl b{color:var(--a);font-weight:400}
+.hlwrap .hl i{font-style:normal;color:var(--mut)}
+.hlwrap .hlta{position:relative;background:transparent;color:transparent;caret-color:var(--tx);overflow:auto}
+.hlwrap .hlta::placeholder{color:#6f6d78}
+.hlwrap .hlta::selection{background:rgba(255,107,53,.35);color:transparent}
+.chart .ly b[data-c]{color:var(--a);font-weight:800;cursor:pointer;border-radius:4px}
+.chart .ly b[data-c]:hover{background:rgba(255,107,53,.18)}
