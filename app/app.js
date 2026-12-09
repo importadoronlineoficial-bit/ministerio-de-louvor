@@ -1046,7 +1046,9 @@
     var list = songs().filter(function (s) {
       return (!ui2.cat || s.category === ui2.cat) && (!q || (s.title + ' ' + (s.artist || '')).toLowerCase().indexOf(q) >= 0);
     }).sort(function (a, b) { return a.title.localeCompare(b.title); });
-    var html = top(db.org.name, 'Músicas', admin ? '<button class="btn sm" data-action="song-new">+ Música</button>' : '');
+    var nums = songNums();
+    var html = top(db.org.name, 'Músicas', '<div class="actions" style="margin:0;gap:6px">' + (songs().length ? '<button class="btn sec sm" data-action="print-open" data-what="lista" aria-label="Imprimir">🖨</button>' : '') +
+      (admin ? '<button class="btn sm" style="white-space:nowrap" data-action="song-new">+ Música</button>' : '') + '</div>');
     html += '<div class="card" style="padding:10px 12px"><input type="text" id="song-q" placeholder="Buscar por nome ou cantor" value="' + esc(ui2.q) + '">' +
       '<div class="chips" style="margin-top:10px"><button class="chip' + (ui2.cat ? '' : ' on') + '" data-action="song-cat" data-v="">Todas</button>' +
       CATS.map(function (c) { return '<button class="chip' + (ui2.cat === c ? ' on' : '') + '" data-action="song-cat" data-v="' + c + '">' + c + '</button>'; }).join('') + '</div></div>';
@@ -1057,7 +1059,7 @@
     } else {
       html += '<section class="card"><ul class="list">' + (list.length ? list.map(function (s) {
         var used = events().filter(function (e) { return (e.order || []).some(function (o) { return o.songId === s.id; }); }).length;
-        return '<li class="item tap" data-action="song-open" data-id="' + s.id + '"><div class="key">' + esc(s.key || '–') + '</div>' +
+        return '<li class="item tap" data-action="song-open" data-id="' + s.id + '"><div class="num">' + nums[s.id] + '</div><div class="key">' + esc(s.key || '–') + '</div>' +
           '<div class="grow"><div class="name ell">' + esc(s.title) + '</div><div class="sub">' + esc(s.artist || 'Sem cantor') +
           (s.category ? ' · ' + esc(s.category) : '') + (used ? ' · tocada ' + used + 'x' : '') + '</div></div>' +
           (ytId(s.youtube) ? '<span class="mut">▶</span>' : '') + '</li>';
@@ -1076,7 +1078,7 @@
     var curKey = keyPlus(s.key, semis);
     var vid = ytId(s.youtube);
     var html = '<header class="top"><a class="back" href="' + (ev ? '#/escalas/' + ev.id : '#/musicas') + '">‹ ' + (ev ? esc(ev.title) : 'Músicas') + '</a>' +
-      '<div class="row"><h1>' + esc(s.title) + '</h1>' + (isAdmin() ? '<button class="btn ghost sm" data-action="song-edit" data-id="' + s.id + '">Editar</button>' : '') + '</div>' +
+      '<div class="row"><h1><span class="mut" style="font-size:.7em">' + songNums()[s.id] + '.</span> ' + esc(s.title) + '</h1>' + (isAdmin() ? '<button class="btn ghost sm" data-action="song-edit" data-id="' + s.id + '">Editar</button>' : '') + '</div>' +
       '<small>' + esc(s.artist || '') + (s.bpm ? ' · ' + esc(s.bpm) + ' BPM' : '') + '</small></header>';
     if (vid) html += '<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/' + vid + '" title="Vídeo" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>';
     html += '<div class="seg"><button data-action="song-simple" data-v="1" class="' + (ui2.simple ? 'on' : '') + '">Simplificada</button>' +
@@ -1092,7 +1094,8 @@
     html += '<div style="height:70px"></div>';
     html += '<div class="toolbar"><div class="tk"><button data-action="song-t" data-v="-1">−</button><span>Tom <b>' + esc(curKey || '?') + '</b></span><button data-action="song-t" data-v="1">+</button></div>' +
       '<button class="tb' + (ui2.scroll ? ' on' : '') + '" data-action="song-scroll">' + (ui2.scroll ? '⏸ Rolando ' + ui2.scroll + 'x' : '⇣ Rolar') + '</button>' +
-      (vid ? '<a class="tb" target="_blank" rel="noopener" href="https://www.youtube.com/watch?v=' + vid + '">YouTube</a>' : '') + '</div>';
+      (vid ? '<a class="tb" target="_blank" rel="noopener" href="https://www.youtube.com/watch?v=' + vid + '">YouTube</a>' : '') +
+      '<button class="tb" data-action="print-open" data-what="song" data-id="' + s.id + '"' + (ev ? ' data-ev="' + ev.id + '"' : '') + ' aria-label="Imprimir">🖨</button></div>';
     $app.innerHTML = html;
     chordStrip();
   }
@@ -1127,6 +1130,88 @@
     Array.prototype.forEach.call($box.querySelectorAll('.hlta'), hlSync);
   }
 
+  // número fixo de cada música = posição na ordem A-Z do acervo inteiro
+  function songNums() {
+    var n = {};
+    songs().slice().sort(function (a, b) { return a.title.localeCompare(b.title); }).forEach(function (s, i) { n[s.id] = i + 1; });
+    return n;
+  }
+
+  // ---------- impressão (folha branca, acordes em laranja) ----------
+  function sheetPrint(what, id, evId) {
+    var ev = evId ? event(evId) : null;
+    var title = what === 'song' ? 'Imprimir esta música' : what === 'culto' ? 'Imprimir cifras do culto' : 'Imprimir músicas';
+    var html = '<h2>' + title + '</h2><form id="f-print" data-what="' + what + '" data-id="' + (id || '') + '" data-ev="' + (evId || '') + '">';
+    if (what === 'lista') {
+      var q = ui2.q || ui2.cat;
+      html += '<label>Quais músicas</label>' +
+        (q ? '<label class="check"><input type="radio" name="pw" value="filtro" checked> Só as que aparecem na busca/filtro</label>' : '') +
+        '<label class="check"><input type="radio" name="pw" value="todas"' + (q ? '' : ' checked') + '> Todas (' + songs().length + ' músicas, com índice)</label>';
+    }
+    if (what === 'culto') html += '<p class="mut">' + esc(ev.title) + ' · ' + fmtLong(ev.date) + '. Cada música sai no tom escolhido para o culto, com a ordem do culto na primeira folha.</p>';
+    html += '<label>Versão da cifra</label>' +
+      '<label class="check"><input type="radio" name="pv" value="s"' + (ui2.simple ? ' checked' : '') + '> Simplificada</label>' +
+      '<label class="check"><input type="radio" name="pv" value="o"' + (ui2.simple ? '' : ' checked') + '> Original</label>' +
+      '<label class="check"><input type="radio" name="pv" value="l"> Só a letra (sem acordes)</label>' +
+      '<label>Tamanho da letra</label><select id="pr-sz"><option value="13">Normal</option><option value="16" selected>Grande</option><option value="19">Bem grande</option></select>' +
+      '<p class="mut">No celular, escolha a impressora ou "Salvar como PDF" na próxima tela.</p>' +
+      '<div class="actions"><button type="button" class="btn sec" data-action="close">Cancelar</button><button class="btn" type="submit">🖨 Imprimir</button></div></form>';
+    openSheet(html);
+  }
+  function printSongHtml(s, semis, mode, num) {
+    var simple = mode === 's';
+    var hasS = !!(s.chordsSimple || '').trim();
+    var txt = simple && hasS ? s.chordsSimple : (s.chords || s.chordsSimple);
+    var key = keyPlus(s.key, semis);
+    var body = txt ? renderChart(txt, semis, simple && !hasS, key) : '<p><i>Cifra ainda não cadastrada.</i></p>';
+    if (mode === 'l') body = body.replace(/<div class="cl">.*?<\/div>/g, '').replace(/<div class="sec">[^<]*<\/div>(?:<div class="ly">&nbsp;<\/div>)*(?=<div class="sec">|$)/g, '');
+    return '<article class="p-song">' +
+      '<header><h2>' + (num ? '<span class="p-n">' + num + '.</span> ' : '') + esc(s.title) + '</h2>' +
+      '<div class="p-meta">' + esc(s.artist || '') + (mode !== 'l' && key ? (s.artist ? ' · ' : '') + 'Tom: <b>' + esc(key) + '</b>' : '') + (s.bpm ? ' · ' + esc(s.bpm) + ' BPM' : '') + '</div></header>' +
+      '<div class="p-chart">' + body + '</div>' +
+      (s.notes ? '<p class="p-notes">Obs.: ' + esc(s.notes) + '</p>' : '') + '</article>';
+  }
+  function doPrint(what, id, evId, mode, size, which) {
+    var nums = songNums(), items = [], head = '';
+    var org = esc(db.org && db.org.name || 'louvorHup');
+    if (what === 'song') {
+      var ev0 = evId ? event(evId) : null, it0 = ev0 && (ev0.order || []).find(function (o) { return o.songId === id; });
+      items.push({ s: song(id), semis: semisBetween(song(id).key, it0 && it0.key) + ui2.semis });
+    } else if (what === 'culto') {
+      var ev = event(evId), n = 0;
+      head = '<section class="p-cover"><div class="p-org">' + org + '</div><h1>' + esc(ev.title) + '</h1><div class="p-meta">' + fmtLong(ev.date) + (ev.time ? ' · ' + esc(ev.time) : '') + '</div><ol class="p-ord">' +
+        (ev.order || []).map(function (o) {
+          var s = o.songId && song(o.songId);
+          if (o.type === 'musica') {
+            if (!s) return '';
+            n++; items.push({ s: s, semis: semisBetween(s.key, o.key) });
+            var k = o.key || s.key;
+            return '<li><b>' + esc(s.title) + '</b>' + (k && mode !== 'l' ? ' <span class="p-k">(' + esc(k) + ')</span>' : '') + ' <span class="p-pg">nº ' + nums[s.id] + '</span></li>';
+          }
+          return '<li>' + esc(o.text || OTYPES[o.type].replace(/^\S+\s/, '')) + '</li>';
+        }).join('') + '</ol></section>';
+    } else {
+      var q = ui2.q.toLowerCase();
+      var list = songs().filter(function (s) {
+        return which !== 'filtro' || ((!ui2.cat || s.category === ui2.cat) && (!q || (s.title + ' ' + (s.artist || '')).toLowerCase().indexOf(q) >= 0));
+      }).sort(function (a, b) { return a.title.localeCompare(b.title); });
+      list.forEach(function (s) { items.push({ s: s, semis: 0, num: nums[s.id] }); });
+      if (list.length > 1) head = '<section class="p-cover"><div class="p-org">' + org + '</div><h1>Músicas</h1><ol class="p-idx">' +
+        list.map(function (s) { return '<li value="' + nums[s.id] + '"><b>' + esc(s.title) + '</b>' + (s.artist ? ' · ' + esc(s.artist) : '') + (s.key && mode !== 'l' ? ' <span class="p-k">(' + esc(s.key) + ')</span>' : '') + '</li>'; }).join('') + '</ol></section>';
+    }
+    items.forEach(function (x) { if (x.num == null) x.num = nums[x.s.id]; });
+    var out = document.getElementById('print-area');
+    if (!out) { out = document.createElement('div'); out.id = 'print-area'; document.body.appendChild(out); }
+    out.className = 'p-' + mode;
+    out.style.fontSize = size + 'px';
+    out.innerHTML = head + items.map(function (x) { return printSongHtml(x.s, x.semis, mode, x.num); }).join('') +
+      '<div class="p-foot">' + org + ' · louvorHup</div>';
+    document.body.classList.add('printing');
+    var done = function () { document.body.classList.remove('printing'); window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    setTimeout(function () { window.print(); }, 150);
+  }
+
   // ordem do culto
   var OTYPES = { musica: '♪ Música', leitura: '✝ Leitura bíblica', oracao: '🙏 Oração', aviso: '📢 Avisos', oferta: '♡ Ofertório', palavra: '📖 Pregação', outro: '• Outro' };
   function orderHtml(e) {
@@ -1146,7 +1231,8 @@
     html += '</ul>';
     var vids = ord.map(function (o) { var s = o.songId && song(o.songId); return s ? ytId(s.youtube) : ''; }).filter(Boolean);
     html += '<div class="actions" style="margin-top:10px">' + (admin ? '<button class="btn sec sm" data-action="ord-add" data-ev="' + e.id + '">+ Item</button>' : '') +
-      (vids.length ? '<a class="btn sec sm" target="_blank" rel="noopener" href="https://www.youtube.com/watch_videos?video_ids=' + vids.join(',') + '">▶ Playlist para ensaiar</a>' : '') + '</div></section>';
+      (vids.length ? '<a class="btn sec sm" target="_blank" rel="noopener" href="https://www.youtube.com/watch_videos?video_ids=' + vids.join(',') + '">▶ Playlist para ensaiar</a>' : '') +
+      (ord.some(function (o) { return o.songId && song(o.songId); }) ? '<button class="btn sec sm" data-action="print-open" data-what="culto" data-ev="' + e.id + '">🖨 Imprimir cifras</button>' : '') + '</div></section>';
     return html;
   }
   function sheetOrder(e, i) {
@@ -1233,7 +1319,7 @@
     html += '<section class="card"><div class="t">Conta</div><p class="mut" style="margin-top:0">Conectado como <b>' + esc(myName()) + '</b>. Os dados ficam no banco online e toda a equipe vê as mesmas informações.</p>' +
       (isAdmin() ? '<div class="actions" style="margin-top:8px"><button class="btn sec sm" data-action="export">Baixar cópia</button><button class="btn sec sm" data-action="import">Restaurar cópia</button></div>' : '') +
       '<div class="actions" style="margin-top:10px"><button class="btn sec sm" data-action="pass-set">Criar ou trocar senha</button><button class="btn sec sm" data-action="logout">Sair da conta</button></div></section>';
-    html += '<p class="mut center">louvorHup · versão 0.9.3</p>';
+    html += '<p class="mut center">louvorHup · versão 0.9.4</p>';
     $app.innerHTML = html;
   }
 
@@ -1401,6 +1487,7 @@
         save(); sheetUnavail(um); render(); break;
       }
       case 'song-new': sheetSong(null); break;
+      case 'print-open': sheetPrint(el.getAttribute('data-what'), id, el.getAttribute('data-ev')); break;
       case 'song-open': ui2.semis = 0; stopScroll(); location.hash = '#/musicas/' + id; break;
       case 'ord-open': ui2.semis = 0; stopScroll(); location.hash = '#/musicas/' + id + '/' + el.getAttribute('data-ev'); break;
       case 'song-edit': sheetSong(song(id)); break;
@@ -1480,6 +1567,12 @@
 
   document.addEventListener('submit', function (e) {
     var f = e.target; e.preventDefault();
+    if (f.id === 'f-print') {
+      var pw = f.querySelector('input[name=pw]:checked'), pv = f.querySelector('input[name=pv]:checked');
+      var pargs = [f.getAttribute('data-what'), f.getAttribute('data-id'), f.getAttribute('data-ev'), pv ? pv.value : 's', +f.querySelector('#pr-sz').value, pw ? pw.value : 'todas'];
+      closeSheet(); doPrint.apply(null, pargs);
+      return;
+    }
     if (f.id === 'f-setup') {
       var nd = createOrg(f.querySelector('#s-org').value.trim(), f.querySelector('#s-me').value.trim());
       nd.org.cultoDias = [+f.querySelector('#s-dia').value]; nd.org.cultoHora = '19:30';

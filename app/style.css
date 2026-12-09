@@ -174,3 +174,36 @@ textarea{resize:vertical}
 .chart .ly b[data-c]:hover{background:rgba(220,248,39,.18)}
 .logoprev{width:64px;height:64px;border-radius:14px;object-fit:cover;background:var(--soft);flex:0 0 auto}
 .hero img{object-fit:cover;border-radius:22px}
+
+/* impressão: folha branca, letra preta, acordes laranja */
+#print-area{display:none}
+@media print{
+  @page{margin:14mm 12mm}
+  html,body{background:#fff !important;color:#111 !important;padding:0 !important;min-height:0}
+  body.printing>*:not(#print-area){display:none !important}
+  body.printing #print-area{display:block}
+  #print-area{font-family:ui-monospace,"SF Mono",Menlo,Consolas,"Courier New",monospace;color:#111;line-height:1.3;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #print-area .p-song{break-before:page;page-break-before:always}
+  #print-area>.p-song:first-child{break-before:auto;page-break-before:auto}
+  #print-area header{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;border-bottom:2px solid #E8590C;padding-bottom:6px;margin-bottom:12px}
+  #print-area h1{font:800 1.8em system-ui,sans-serif;margin:4px 0}
+  #print-area h2{font:800 1.45em system-ui,sans-serif;margin:0}
+  #print-area .p-n{color:#E8590C}
+  #print-area .p-meta{font-family:system-ui,sans-serif;color:#444;font-size:.9em;margin-top:2px}
+  #print-area .p-meta b,#print-area .p-k{color:#E8590C;font-weight:800}
+  #print-area .cl,#print-area .ly{white-space:pre-wrap;break-inside:avoid}
+  #print-area .cl{color:#E8590C;font-weight:800;margin-top:.35em}
+  #print-area .ly b{color:#E8590C}
+  #print-area .sec{font:800 .72em system-ui,sans-serif;text-transform:uppercase;letter-spacing:1.5px;color:#666;margin:1.1em 0 .1em}
+  #print-area.p-l .cl{display:none}
+  #print-area.p-l .ly b{color:inherit;font-weight:inherit}
+  #print-area.p-l .p-chart{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  #print-area .p-notes{font-family:system-ui,sans-serif;font-style:italic;color:#444;margin-top:1em}
+  #print-area .p-cover{font-family:system-ui,sans-serif}
+  #print-area .p-org{color:#E8590C;font-weight:800;text-transform:uppercase;letter-spacing:1.5px;font-size:.8em}
+  #print-area .p-ord,#print-area .p-idx{margin:16px 0 0;padding-left:1.8em;line-height:1.7}
+  #print-area .p-idx li::marker,#print-area .p-ord li::marker{color:#E8590C;font-weight:800}
+  #print-area .p-pg{color:#888;font-size:.8em}
+  #print-area .p-cover+.p-song{break-before:page;page-break-before:always}
+  #print-area .p-foot{font:600 .7em system-ui,sans-serif;color:#999;margin-top:2em;text-align:center}
+}
