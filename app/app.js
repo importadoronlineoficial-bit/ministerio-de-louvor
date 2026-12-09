@@ -609,7 +609,8 @@
     function cel(d, fora) {
       var k = iso(d), evs = porDia[k] || [];
       var meu = evs.some(function (e) { return e.slots.some(function (s) { return s.memberId === db.meId; }); });
-      var cls = 'dia' + (fora ? ' fora' : '') + (meu ? ' meu' : '') + (k === t ? ' hoje' : '') + (k === cal.sel ? ' sel' : '');
+      var ind = !meu && unavailableOn(m, k);
+      var cls = 'dia' + (fora ? ' fora' : '') + (meu ? ' meu' : '') + (ind ? ' ind' : '') + (k === t ? ' hoje' : '') + (k === cal.sel ? ' sel' : '');
       return '<button class="' + cls + '" data-action="cal-dia" data-v="' + k + '"><span>' + d.getDate() + '</span>' + (evs.length ? '<i></i>' : '') + '</button>';
     }
     var dias = [];
@@ -625,7 +626,7 @@
       '<div class="seg in"><button class="' + (cal.modo === 'mes' ? 'on' : '') + '" data-action="cal-modo" data-v="mes">Mês</button><button class="' + (cal.modo === 'sem' ? 'on' : '') + '" data-action="cal-modo" data-v="sem">Semana</button></div>' +
       '<div class="cal-h"><button class="cal-nav" data-action="cal-mov" data-v="-1" aria-label="Anterior">‹</button><b>' + esc(titulo.charAt(0).toUpperCase() + titulo.slice(1)) + '</b><button class="cal-nav" data-action="cal-mov" data-v="1" aria-label="Próximo">›</button></div>' +
       '<div class="cal">' + ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(function (x) { return '<em>' + x + '</em>'; }).join('') + dias.join('') + '</div>' +
-      '<div class="leg"><span><i class="l-meu"></i>Você está escalado</span><span><i class="l-ev"></i>Culto (outra escala)</span><span><i class="l-hoje"></i>Hoje</span></div></section>';
+      '<div class="leg"><span><i class="l-meu"></i>Você está escalado</span><span><i class="l-ev"></i>Culto (outra escala)</span><span><i class="l-ind"></i>Indisponível</span><span><i class="l-hoje"></i>Hoje</span></div></section>';
 
     // escala do dia
     var doDia = (porDia[cal.sel] || []).slice().sort(sortEv);
@@ -636,7 +637,10 @@
       var ppl = pessoasNo(e);
       var semConf = 0;
       html += (n ? '<hr class="sep">' : '') + '<div class="mini tags"><span>' + esc(e.title) + '</span><span>🕒 ' + esc(e.time) + '</span>' + (e.published ? '' : '<span class="rasc">rascunho</span>') + '</div>';
-      if (mine) html += '<div class="voce"><span>♪</span><div><b>Você está nesta escala</b><small>' + esc(memberRolesIn(e, db.meId).join(' + ')) + ' · ' + esc(mine.status === 'confirmado' ? 'presença confirmada' : mine.status && mine.status !== 'pendente' ? STATUS[mine.status].toLowerCase() : 'aguardando sua confirmação') + '</small></div></div>';
+      if (mine) html += '<div class="voce"><div class="voce-h"><span>♪</span><div><b>Você está nesta escala</b><small>' + esc(memberRolesIn(e, db.meId).join(' + ')) + ' · ' + esc(mine.status === 'confirmado' ? 'presença confirmada' : mine.status && mine.status !== 'pendente' ? STATUS[mine.status].toLowerCase() : 'aguardando sua confirmação') + '</small></div></div>' +
+        (e.published && e.date >= t ? '<div class="prox-b" style="margin-top:10px">' +
+          (mine.status === 'confirmado' ? '<span class="btn sm ok-btn">✓ Confirmado</span>' : '<button class="btn sm" data-action="slot-status" data-v="confirmado" data-ev="' + e.id + '" data-id="' + mine.id + '">Confirmar presença</button>') +
+          (mine.status === 'troca' ? '<span class="btn sec sm">⇄ Troca pedida</span>' : '<button class="btn sec sm" data-action="slot-status" data-v="troca" data-ev="' + e.id + '" data-id="' + mine.id + '">⇄ Pedir troca</button>') + '</div>' : '') + '</div>';
       var linhas = ppl.map(function (mid) {
         var p = member(mid), s = e.slots.find(function (x) { return x.memberId === mid; }), eu = mid === db.meId;
         var st = s.status || 'pendente'; if (st === 'pendente') semConf++;
@@ -647,11 +651,11 @@
       html += '<div class="sub-t">Equipe · ' + ppl.length + (ppl.length === 1 ? ' pessoa' : ' pessoas') + (semConf ? ' <span class="sc">· ' + semConf + ' sem confirmar</span>' : '') + '</div>' +
         (linhas.length ? '<ul class="list pl">' + linhas.join('') + '</ul>' : '<p class="mut">Ninguém escalado ainda.</p>');
       var mus = musicasNo(e);
-      if (mus.length) html += '<div class="sub-t">Repertório do culto</div><ul class="list pl">' + mus.map(function (o, k) {
+      if (mus.length) html += '<div class="sub-t">Músicas do culto · ' + mus.length + '</div><ul class="list pl">' + mus.map(function (o) {
         var sg = song(o.songId), tom = o.key || sg.key;
-        return '<li class="pes tap" data-action="ord-open" data-ev="' + e.id + '" data-id="' + sg.id + '"><span class="num">' + (k + 1) + '</span><div class="grow"><div class="name ell">' + esc(sg.title) + '</div>' + (sg.artist ? '<div class="sub">' + esc(sg.artist) + '</div>' : '') + '</div>' + (tom ? '<span class="key sm">Tom ' + esc(tom) + '</span>' : '') + '</li>';
+        return '<li class="pes tap" data-action="ord-open" data-ev="' + e.id + '" data-id="' + sg.id + '"><span class="mtile">♪</span><div class="grow"><div class="name ell">' + esc(sg.title) + '</div><div class="sub">' + esc([sg.category, tom ? 'Tom ' + tom : ''].filter(Boolean).join(' · ') || sg.artist || '') + '</div></div><span class="chev">›</span></li>';
       }).join('') + '</ul>';
-      else html += '<div class="sub-t">Repertório do culto</div><p class="mut" style="margin:0">Ainda sem músicas. <a href="#/escalas/' + e.id + '">Montar repertório</a></p>';
+      else html += '<div class="sub-t">Músicas do culto</div><p class="mut" style="margin:0">Ainda sem músicas. <a href="#/escalas/' + e.id + '">Montar repertório</a></p>';
     });
     html += '</section>';
 
@@ -947,7 +951,7 @@
   var NOTE_IX = { C: 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3, E: 4, Fb: 4, 'E#': 5, F: 5, 'F#': 6, Gb: 6, G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11, Cb: 11, 'B#': 0 };
   var CHORD_RE = /^([A-G](?:#|b)?)([^\s\/]*)(?:\/([A-G](?:#|b)?))?$/;
   var QUAL_RE = /^(m|maj|min|dim|aug|sus|add|M|º|°|\+|-|[0-9]|\(|\)|b|#|\/|,|7M|9|11|13)*$/;
-  var ui2 = { tab: 'musicas', sel: null, q: '', cat: '', semis: 0, simple: true, scroll: 0, scrollT: null };
+  var ui2 = { tab: 'musicas', sel: null, q: '', cat: '', semis: 0, simple: true, scroll: 0, scrollT: null, speed: 4, full: false, mtab: 'cifra', capoSel: null };
 
   function songs() { db.songs = db.songs || []; return db.songs; }
   function song(id) { return songs().find(function (s) { return s.id === id; }); }
@@ -1208,10 +1212,10 @@
     var list = songs().filter(songMatches).sort(sortTab);
     var nums = songNums();
     var sel = ui2.sel;
-    var html = top(db.org.name, 'Músicas', '<div class="actions" style="margin:0;gap:6px">' + (tabSongs.length ? '<button class="btn sec sm" data-action="sel-toggle" style="white-space:nowrap">' + (sel ? '✕ Cancelar' : '☑ Escolher') + '</button><button class="btn sec sm" data-action="print-open" data-what="lista" aria-label="Imprimir">🖨</button>' : '') +
+    var html = top(tabSongs.length + (harpa ? ' hinos da Harpa' : ' músicas cadastradas no ministério'), 'Músicas', '<div class="actions" style="margin:0;gap:6px">' + (tabSongs.length ? '<button class="btn sec sm" data-action="sel-toggle" style="white-space:nowrap">' + (sel ? '✕ Cancelar' : '☑ Escolher') + '</button><button class="btn sec sm" data-action="print-open" data-what="lista" aria-label="Imprimir">🖨</button>' : '') +
       (admin ? '<button class="btn sm" style="white-space:nowrap" data-action="song-new">+ Música</button>' : '') + '</div>');
     html += '<div class="seg"><button data-action="song-tab" data-v="musicas" class="' + (harpa ? '' : 'on') + '">♪ Músicas</button><button data-action="song-tab" data-v="harpa" class="' + (harpa ? 'on' : '') + '">📖 Harpa Cristã</button></div>';
-    html += '<div class="card" style="padding:10px 12px"><input type="text" id="song-q" placeholder="' + (harpa ? 'Buscar hino por nome ou número' : 'Buscar por nome ou cantor') + '" value="' + esc(ui2.q) + '">' + (harpa ? '' :
+    html += '<div class="card" style="padding:10px 12px"><input type="search" class="srch" id="song-q" placeholder="' + (harpa ? 'Buscar hino por nome ou número' : 'Buscar por nome ou cantor') + '" value="' + esc(ui2.q) + '">' + (harpa ? '' :
       '<div class="chips" style="margin-top:10px"><button class="chip' + (ui2.cat ? '' : ' on') + '" data-action="song-cat" data-v="">Todas</button>' +
       CATS.map(function (c) { return '<button class="chip' + (ui2.cat === c ? ' on' : '') + '" data-action="song-cat" data-v="' + c + '">' + c + '</button>'; }).join('') + '</div>') + '</div>';
     if (harpa && !tabSongs.length) {
@@ -1227,11 +1231,10 @@
         var used = events().filter(function (e) { return (e.order || []).some(function (o) { return o.songId === s.id; }); }).length;
         if (sel) return '<li class="item tap" data-action="sel-song" data-id="' + s.id + '"><div class="selbox' + (sel[s.id] ? ' on' : '') + '">' + (sel[s.id] ? '✓' : '') + '</div><div class="num">' + nums[s.id] + '</div><div class="key">' + esc(s.key || '–') + '</div>' +
           '<div class="grow"><div class="name ell">' + esc(s.title) + '</div><div class="sub">' + esc(s.artist || (isHarpa(s) ? 'Harpa Cristã' : 'Sem cantor')) + (ytId(s.youtube) ? ' · ▶ vídeo' : '') + '</div></div></li>';
-        return '<li class="item tap" data-action="song-open" data-id="' + s.id + '"><div class="num">' + nums[s.id] + '</div><div class="key">' + esc(s.key || '–') + '</div>' +
-          '<div class="grow"><div class="name ell">' + esc(s.title) + '</div><div class="sub">' + esc(s.artist || (isHarpa(s) ? 'Harpa Cristã' : 'Sem cantor')) +
-          (s.category ? ' · ' + esc(s.category) : '') + (used ? ' · tocada ' + used + 'x' : '') + '</div></div>' +
-          '<button class="rowprint" data-action="print-open" data-what="song" data-id="' + s.id + '" aria-label="Imprimir ' + esc(s.title) + '">🖨</button>' +
-          (ytId(s.youtube) ? '<span class="mut">▶</span>' : '') + '</li>';
+        return '<li class="item tap mrow" data-action="song-open" data-id="' + s.id + '"><div class="mtile" title="Nº ' + nums[s.id] + '">♪<i>' + nums[s.id] + '</i></div>' +
+          '<div class="grow"><div class="name ell">' + esc(s.title) + '</div><div class="sub">' + esc([s.category || (isHarpa(s) ? 'Harpa Cristã' : ''), s.key ? 'Tom ' + s.key : '', s.artist].filter(Boolean).join(' · ')) +
+          (used ? ' · tocada ' + used + 'x' : '') + (ytId(s.youtube) ? ' · ▶' : '') + '</div></div>' +
+          '<button class="rowprint" data-action="print-open" data-what="song" data-id="' + s.id + '" aria-label="Imprimir ' + esc(s.title) + '">🖨</button><span class="chev">›</span></li>';
       }).join('') : '<li class="item mut">Nada encontrado.</li>') + '</ul></section>';
     }
     if (sel) {
@@ -1253,33 +1256,77 @@
     var base = semisBetween(s.key, item && item.key);
     var semis = base + ui2.semis;
     var curKey = keyPlus(s.key, semis);
-    var vid = ytId(s.youtube);
-    var html = '<header class="top"><a class="back" href="' + (ev ? '#/escalas/' + ev.id : '#/musicas') + '">‹ ' + (ev ? esc(ev.title) : isHarpa(s) ? 'Harpa Cristã' : 'Músicas') + '</a>' +
-      '<div class="row"><h1><span class="mut" style="font-size:.7em">' + (isHarpa(s) ? 'Harpa ' : '') + songNums()[s.id] + '.</span> ' + esc(s.title) + '</h1>' + (isAdmin() ? '<button class="btn ghost sm" data-action="song-edit" data-id="' + s.id + '">Editar</button>' : '') + '</div>' +
-      '<small>' + esc(s.artist || '') + (s.bpm ? ' · ' + esc(s.bpm) + ' BPM' : '') + '</small></header>';
-    if (vid) html += '<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/' + vid + '" title="Vídeo" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>';
-    html += '<div class="seg"><button data-action="song-simple" data-v="1" class="' + (ui2.simple ? 'on' : '') + '">Simplificada</button>' +
-      '<button data-action="song-simple" data-v="0" class="' + (ui2.simple ? '' : 'on') + '">Original</button></div>';
+    var vid = ytId(s.youtube), aud = s.audioUrl;
     var hasS = !!(s.chordsSimple || '').trim(), txt = ui2.simple && hasS ? s.chordsSimple : (s.chords || s.chordsSimple);
     var autoSimple = ui2.simple && !hasS;
-    if (ui2.simple && !hasS && s.chords) html += '<p class="mut" style="margin:-6px 16px 8px;font-size:12px">Simplificada gerada automaticamente da original.' + (isAdmin() ? ' Em Editar você pode colar a sua.' : '') + '</p>';
-    if (!ui2.simple && !s.chords && hasS) html += '<p class="mut" style="margin:-6px 16px 8px;font-size:12px">Versão original ainda não cadastrada; mostrando a simplificada.</p>';
-    ui2.capo = capoOf(txt);
-    if (txt) html += '<div id="chord-strip" class="chord-strip" hidden></div>';
-    html += '<section class="card chart">' + (txt ? renderChart(txt, semis, autoSimple, curKey) : '<p class="mut">Cifra ainda não cadastrada.' + (isAdmin() ? ' Toque em Editar para colar a cifra.' : '') + '</p>') + '</section>';
-    if (s.notes) html += '<section class="card"><div class="t">Observações</div><div style="white-space:pre-wrap">' + esc(s.notes) + '</div></section>';
-    html += '<div style="height:70px"></div>';
-    html += '<div class="toolbar"><div class="tk"><button data-action="song-t" data-v="-1">−</button><span>Tom <b>' + esc(curKey || '?') + '</b></span><button data-action="song-t" data-v="1">+</button></div>' +
-      '<button class="tb' + (ui2.scroll ? ' on' : '') + '" data-action="song-scroll">' + (ui2.scroll ? '⏸ Rolando ' + ui2.scroll + 'x' : '⇣ Rolar') + '</button>' +
-      (vid ? '<a class="tb" target="_blank" rel="noopener" href="https://www.youtube.com/watch?v=' + vid + '">YouTube</a>' : '') +
-      '<button class="tb" data-action="print-open" data-what="song" data-id="' + s.id + '"' + (ev ? ' data-ev="' + ev.id + '"' : '') + ' aria-label="Imprimir">🖨</button></div>';
+    var capoTxt = capoOf(txt);
+    var capo = ui2.capoSel == null ? capoTxt : ui2.capoSel;
+    ui2.capo = capo;
+    var shapeSemis = semis - (capo - capoTxt);
+    var chartHtml = txt ? renderChart(txt, shapeSemis, autoSimple, keyPlus(s.key, shapeSemis)) : '<p class="mut">Cifra ainda não cadastrada.' + (isAdmin() ? ' Toque em Editar para colar a cifra.' : '') + '</p>';
+
+    if (ui2.full) {
+      $nav.hidden = true;
+      $app.innerHTML = '<div class="full-top"><button class="cal-nav" data-action="song-full" data-v="0" aria-label="Sair da tela cheia">✕</button><b class="ell">' + esc(s.title) + '</b><span class="key sm">Tom ' + esc(curKey || '?') + '</span></div>' +
+        '<section class="chart full-chart">' + chartHtml + '</section><div style="height:45vh"></div>' +
+        '<div class="rolbar"><button class="rol-play' + (ui2.scrollT ? ' on' : '') + '" data-action="song-roll" aria-label="' + (ui2.scrollT ? 'Pausar' : 'Rolar') + '">' + (ui2.scrollT ? '❚❚' : '▶') + '</button>' +
+        '<div class="grow"><div class="rol-h"><b>Rolagem automática</b><span class="mut">velocidade <b>' + ui2.speed + '</b></span></div>' +
+        '<input type="range" id="rol-speed" min="1" max="10" value="' + ui2.speed + '" aria-label="Velocidade"></div></div>';
+      return;
+    }
+
+    // Navegação "Música 1 de 4" quando aberta pelo culto
+    var ordSongs = ev ? (ev.order || []).filter(function (o) { return o.type === 'musica' && song(o.songId); }) : [];
+    var pos = ordSongs.findIndex(function (o) { return o.songId === s.id; });
+    var prev = pos > 0 ? ordSongs[pos - 1] : null, next = pos >= 0 && pos < ordSongs.length - 1 ? ordSongs[pos + 1] : null;
+    var html = '<header class="sg-top"><div class="sg-nav">' +
+      '<a class="cal-nav" href="' + (ev ? '#/escalas/' + ev.id : '#/musicas') + '" aria-label="Voltar">‹</a>' +
+      '<span class="mut">' + (ev && pos >= 0 ? 'Música ' + (pos + 1) + ' de ' + ordSongs.length : (isHarpa(s) ? 'Harpa Cristã' : 'Músicas')) + '</span>' +
+      '<span class="sg-r">' + (prev ? '<button class="cal-nav" data-action="ord-open" data-ev="' + ev.id + '" data-id="' + prev.songId + '" aria-label="Música anterior">‹</button>' : '') +
+      (next ? '<button class="cal-nav" data-action="ord-open" data-ev="' + ev.id + '" data-id="' + next.songId + '" aria-label="Próxima música">›</button>' : '') +
+      '<button class="cal-nav" data-action="print-open" data-what="song" data-id="' + s.id + '"' + (ev ? ' data-ev="' + ev.id + '"' : '') + ' aria-label="Imprimir">🖨</button></span></div>' +
+      (ev ? '<div class="t" style="margin:14px 0 2px">' + esc((fmtLong(ev.date) + ' · ' + ev.time).toUpperCase()) + '</div>' : '<div class="t" style="margin:14px 0 2px">' + (isHarpa(s) ? 'Hino ' : 'Nº ') + songNums()[s.id] + '</div>') +
+      '<div class="row"><h1>' + esc(s.title) + '</h1>' + (isAdmin() ? '<button class="btn ghost sm" data-action="song-edit" data-id="' + s.id + '">Editar</button>' : '') + '</div>' +
+      (s.artist ? '<div class="mut">' + esc(s.artist) + '</div>' : '') +
+      '<div class="mini"><span>Tom ' + esc(curKey || '?') + '</span>' + (s.bpm ? '<span>' + esc(s.bpm) + ' BPM</span>' : '') + (s.category ? '<span>' + esc(s.category) + '</span>' : '') + '</div></header>';
+
+    var tabs = [['cifra', 'Cifra'], ['audio', 'Áudio'], ['video', 'Vídeo']];
+    var tab = ui2.mtab || 'cifra';
+    html += '<div class="seg tabs3">' + tabs.map(function (t) {
+      var off = (t[0] === 'audio' && !aud) || (t[0] === 'video' && !vid);
+      return '<button data-action="song-mtab" data-v="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + (off ? ' off' : '') + '">' + t[1] + '</button>';
+    }).join('') + '</div>';
+
+    if (tab === 'video') {
+      html += vid ? '<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/' + vid + '" title="Vídeo" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>' +
+        '<p class="center"><a class="btn sec sm" target="_blank" rel="noopener" href="https://www.youtube.com/watch?v=' + vid + '">Abrir no YouTube</a></p>'
+        : '<section class="card center"><p class="mut">Esta música ainda não tem vídeo.' + (isAdmin() ? ' Em Editar você coloca o link do YouTube.' : '') + '</p></section>';
+    } else if (tab === 'audio') {
+      html += aud ? '<section class="card"><div class="t">Áudio</div><audio controls preload="none" src="' + esc(aud) + '" style="width:100%"></audio></section>'
+        : '<section class="card center"><p class="mut">Esta música ainda não tem áudio.' + (isAdmin() ? ' Em Editar você envia um MP3.' : '') + '</p></section>';
+    } else {
+      html += '<section class="card tc">' +
+        '<div class="tc-row"><div class="grow"><small>Tom</small><b>' + esc(curKey || '?') + '</b></div><button class="cal-nav" data-action="song-t" data-v="-1" aria-label="Baixar tom">−</button><button class="cal-nav" data-action="song-t" data-v="1" aria-label="Subir tom">+</button></div>' +
+        '<div class="tc-row"><div class="grow"><small>Capotraste</small><b>' + (capo ? 'Casa ' + capo + ' <span class="mut" style="font-weight:600">· forma de ' + esc(keyPlus(s.key, shapeSemis) || '?') + '</span>' : 'Sem capo') + '</b></div><button class="cal-nav" data-action="song-capo" data-v="-1" aria-label="Diminuir capotraste"' + (capo ? '' : ' disabled') + '>−</button><button class="cal-nav" data-action="song-capo" data-v="1" aria-label="Aumentar capotraste"' + (capo >= 9 ? ' disabled' : '') + '>+</button></div></section>';
+      html += '<div class="seg"><button data-action="song-simple" data-v="1" class="' + (ui2.simple ? 'on' : '') + '">Simplificada</button>' +
+        '<button data-action="song-simple" data-v="0" class="' + (ui2.simple ? '' : 'on') + '">Original</button></div>';
+      if (ui2.simple && !hasS && s.chords) html += '<p class="mut" style="margin:-6px 16px 8px;font-size:12px">Simplificada gerada automaticamente da original.' + (isAdmin() ? ' Em Editar você pode colar a sua.' : '') + '</p>';
+      if (!ui2.simple && !s.chords && hasS) html += '<p class="mut" style="margin:-6px 16px 8px;font-size:12px">Versão original ainda não cadastrada; mostrando a simplificada.</p>';
+      if (txt) html += '<div id="chord-strip" class="chord-strip" hidden></div>';
+      html += '<section class="card chart"><div class="ch-h"><div class="t" style="margin:0">Cifra</div>' + (txt ? '<button class="btn sec sm" data-action="song-full" data-v="1">⛶ Tela cheia e rolagem</button>' : '') + '</div>' + chartHtml + '</section>';
+      if (s.notes) html += '<section class="card"><div class="t">Observações</div><div style="white-space:pre-wrap">' + esc(s.notes) + '</div></section>';
+    }
     $app.innerHTML = html;
-    chordStrip();
+    if (tab === 'cifra') chordStrip();
   }
-  function stopScroll() { clearInterval(ui2.scrollT); ui2.scrollT = null; ui2.scroll = 0; }
+  function stopScroll() { clearInterval(ui2.scrollT); ui2.scrollT = null; ui2.scroll = 0; ui2.acc = 0; }
   function startScroll() {
-    clearInterval(ui2.scrollT);
-    ui2.scrollT = setInterval(function () { window.scrollBy(0, ui2.scroll); }, 60);
+    clearInterval(ui2.scrollT); ui2.acc = 0;
+    ui2.scrollT = setInterval(function () {
+      ui2.acc += ui2.speed * 0.25;
+      var px = Math.floor(ui2.acc); if (px) { window.scrollBy(0, px); ui2.acc -= px; }
+      if (window.innerHeight + window.scrollY >= document.body.scrollHeight - 2) { stopScroll(); render(); }
+    }, 40);
   }
 
   function sheetSong(s, harpaNew) {
@@ -1457,7 +1504,7 @@
 
   function viewEquipe() {
     var admin = isAdmin();
-    var html = top(db.org.name, 'Equipe');
+    var html = top(db.members.length + (db.members.length === 1 ? ' pessoa' : ' pessoas') + ' no ministério · ' + db.teams.length + (db.teams.length === 1 ? ' equipe' : ' equipes'), 'Equipe');
     html += '<div class="seg"><button data-action="eq-tab" data-v="equipes" class="' + (ui.equipeTab === 'equipes' ? 'on' : '') + '">Equipes e funções</button>' +
       '<button data-action="eq-tab" data-v="membros" class="' + (ui.equipeTab === 'membros' ? 'on' : '') + '">Membros (' + db.members.length + ')</button></div>';
 
@@ -1479,14 +1526,36 @@
             '<button class="btn sm" data-action="m-approve" data-id="' + p.id + '">Aprovar</button><button class="btn ghost sm" data-action="m-reject" data-id="' + p.id + '">✕</button></li>';
         }).join('') + '</ul></section>';
       }
-      html += '<section class="card"><ul class="list">';
-      db.members.slice().sort(function (a, b) { return a.name.localeCompare(b.name); }).forEach(function (m) {
-        var rn = roleNames(m);
-        html += '<li class="item tap" data-action="member-edit" data-id="' + m.id + '"><div class="av"' + avSty(m.id) + '>' + avIn(m) + '</div>' +
-          '<div class="grow"><div class="name">' + esc(m.name) + (m.admin ? '<span class="badge">ADMIN</span>' : '') + '</div>' +
-          '<div class="sub">' + (rn.length ? esc(rn.join(' · ')) : 'Sem função definida') + '</div></div></li>';
-      });
-      html += '</ul></section>';
+      var eq = ui.eq = ui.eq || { q: '', ord: 'alfa', team: '' };
+      function teamOf(m) { var t = db.teams.find(function (t) { return t.roles.some(function (r) { return (m.roleIds || []).indexOf(r.id) >= 0; }); }); return t; }
+      function linha(m) {
+        var rn = roleNames(m), tm = teamOf(m);
+        return '<li class="item tap" data-action="member-edit" data-id="' + m.id + '"><div class="av"' + avSty(m.id) + '>' + avIn(m) + '</div>' +
+          '<div class="grow"><div class="name ell">' + esc(m.name) + (m.admin ? '<span class="badge">ADMIN</span>' : '') + '</div>' +
+          '<div class="sub">' + (rn.length ? '<b class="fprinc">' + esc(rn[0]) + '</b>' + (rn.length > 1 ? ' · também ' + esc(rn.slice(1).join(', ').toLowerCase()) : '') : 'Sem função definida') + '</div></div>' +
+          (db.teams.length > 1 && tm ? '<span class="tbadge">' + esc(tm.name) + '</span>' : '') + '</li>';
+      }
+      var q = eq.q.toLowerCase();
+      var lista = db.members.filter(function (m) {
+        if (eq.team) { var tt = team(eq.team); if (!tt || !tt.roles.some(function (r) { return (m.roleIds || []).indexOf(r.id) >= 0; })) return false; }
+        return !q || (m.name + ' ' + roleNames(m).join(' ')).toLowerCase().indexOf(q) >= 0;
+      }).sort(function (a, b) { return a.name.localeCompare(b.name); });
+      html += '<div class="card" style="padding:10px 12px"><input type="search" class="srch" id="eq-q" placeholder="Buscar por nome ou função" value="' + esc(eq.q) + '">' +
+        '<div class="seg in" style="margin:10px 0 0"><button data-action="eq-ord" data-v="alfa" class="' + (eq.ord === 'alfa' ? 'on' : '') + '">Ordem alfabética</button><button data-action="eq-ord" data-v="func" class="' + (eq.ord === 'func' ? 'on' : '') + '">Por função</button></div>' +
+        (db.teams.length > 1 ? '<div class="chips" style="margin-top:10px"><button class="chip' + (eq.team ? '' : ' on') + '" data-action="eq-team" data-v="">Todas</button>' + db.teams.map(function (t) { return '<button class="chip' + (eq.team === t.id ? ' on' : '') + '" data-action="eq-team" data-v="' + t.id + '">' + esc(t.name) + '</button>'; }).join('') + '</div>' : '') + '</div>';
+      if (!lista.length) html += '<section class="card"><p class="mut" style="margin:0">Ninguém encontrado.</p></section>';
+      else if (eq.ord === 'alfa') html += '<section class="card"><ul class="list">' + lista.map(linha).join('') + '</ul></section>';
+      else {
+        db.teams.forEach(function (t) {
+          if (eq.team && eq.team !== t.id) return;
+          t.roles.forEach(function (r) {
+            var quem = lista.filter(function (m) { return (m.roleIds || []).indexOf(r.id) >= 0; });
+            if (quem.length) html += '<section class="card"><div class="t">' + esc(r.name) + ' · ' + quem.length + '</div><ul class="list">' + quem.map(linha).join('') + '</ul></section>';
+          });
+        });
+        var sem = lista.filter(function (m) { return !(m.roleIds || []).length; });
+        if (sem.length) html += '<section class="card"><div class="t">Sem função · ' + sem.length + '</div><ul class="list">' + sem.map(linha).join('') + '</ul></section>';
+      }
       if (admin) html += '<div class="card center" style="background:transparent;padding:0"><button class="btn" data-action="member-add">+ Adicionar membro</button></div>';
     }
     $app.innerHTML = html;
@@ -1544,7 +1613,7 @@
     html += '<section class="card"><div class="t">Conta</div><p class="mut" style="margin-top:0">Conectado como <b>' + esc(myName()) + '</b>. Os dados ficam no banco online e toda a equipe vê as mesmas informações.</p>' +
       (isAdmin() ? '<div class="actions" style="margin-top:8px"><button class="btn sec sm" data-action="export">Baixar cópia</button><button class="btn sec sm" data-action="import">Restaurar cópia</button></div>' : '') +
       '<div class="actions" style="margin-top:10px"><button class="btn sec sm" data-action="pass-set">Criar ou trocar senha</button><button class="btn sec sm" data-action="logout">Sair da conta</button></div></section>';
-    html += '<p class="mut center">louvorHup · versão 0.9.8</p>';
+    html += '<p class="mut center">louvorHup · versão 0.9.9</p>';
     $app.innerHTML = html;
   }
 
@@ -1636,6 +1705,8 @@
         window.open('https://wa.me/?text=' + encodeURIComponent('Entre no *louvorHup*, o app do louvor da ' + db.org.name + ':\n' + link + '\n\nToque em Criar conta, use seu nome e uma senha. Depois eu aprovo sua entrada.'), '_blank');
         break;
       }
+      case 'eq-ord': ui.eq.ord = el.getAttribute('data-v'); render(); break;
+      case 'eq-team': ui.eq.team = el.getAttribute('data-v'); render(); break;
       case 'eq-tab': ui.equipeTab = el.getAttribute('data-v'); location.hash = '#/equipe/' + ui.equipeTab; break;
       case 'member-add': sheetMember(null); break;
       case 'member-edit': sheetMember(member(id)); break;
@@ -1751,8 +1822,8 @@
       case 'sel-wa': window.open('https://wa.me/?text=' + encodeURIComponent(selText(Object.keys(ui2.sel))), '_blank'); break;
       case 'sel-print': sheetPrint('sel'); break;
       case 'print-open': sheetPrint(el.getAttribute('data-what'), id, el.getAttribute('data-ev')); break;
-      case 'song-open': ui2.semis = 0; stopScroll(); location.hash = '#/musicas/' + id; break;
-      case 'ord-open': ui2.semis = 0; stopScroll(); location.hash = '#/musicas/' + id + '/' + el.getAttribute('data-ev'); break;
+      case 'song-open': ui2.semis = 0; ui2.capoSel = null; ui2.full = false; ui2.mtab = 'cifra'; stopScroll(); location.hash = '#/musicas/' + id; break;
+      case 'ord-open': ui2.semis = 0; ui2.capoSel = null; ui2.full = false; ui2.mtab = 'cifra'; stopScroll(); location.hash = '#/musicas/' + id + '/' + el.getAttribute('data-ev'); break;
       case 'song-edit': sheetSong(song(id)); break;
       case 'song-del':
         if (confirm('Excluir esta música do acervo?')) {
@@ -1770,6 +1841,10 @@
       }
       case 'song-simple': ui2.simple = el.getAttribute('data-v') === '1'; render(); break;
       case 'song-t': ui2.semis += +el.getAttribute('data-v'); render(); break;
+      case 'song-mtab': ui2.mtab = el.getAttribute('data-v'); render(); break;
+      case 'song-capo': { var cps = song((location.hash.split('/')[2] || '')); var ct = capoOf(cps ? (ui2.simple && (cps.chordsSimple || '').trim() ? cps.chordsSimple : (cps.chords || cps.chordsSimple)) : ''); var cv = (ui2.capoSel == null ? ct : ui2.capoSel) + +el.getAttribute('data-v'); ui2.capoSel = Math.max(0, Math.min(9, cv)); render(); break; }
+      case 'song-full': ui2.full = el.getAttribute('data-v') === '1'; stopScroll(); render(); window.scrollTo(0, 0); break;
+      case 'song-roll': if (ui2.scrollT) stopScroll(); else startScroll(); render(); break;
       case 'song-scroll':
         ui2.scroll = ui2.scroll >= 3 ? 0 : ui2.scroll + 1;
         if (ui2.scroll) startScroll(); else stopScroll();
@@ -2052,6 +2127,11 @@
       if (c !== v) { var pos = ta.selectionStart - (v.slice(0, ta.selectionStart).length - cleanChart(v.slice(0, ta.selectionStart)).length); ta.value = c; ta.setSelectionRange(pos, pos); }
       hlSync(ta);
     }
+    if (e.target.id === 'rol-speed') { ui2.speed = +e.target.value; var sp = e.target.closest('.rolbar').querySelector('.rol-h .mut b'); if (sp) sp.textContent = ui2.speed; }
+    if (e.target.id === 'eq-q') {
+      ui.eq.q = e.target.value; var p2 = e.target.selectionStart; viewEquipe();
+      var n2 = document.getElementById('eq-q'); n2.focus(); n2.setSelectionRange(p2, p2);
+    }
     if (e.target.id === 'song-q') {
       ui2.q = e.target.value;
       var pos = e.target.selectionStart;
@@ -2068,7 +2148,7 @@
     if (!db || !cloud.user) return viewSetup();
     var parts = (location.hash.replace(/^#\/?/, '') || 'inicio').split('/');
     var tab = views[parts[0]] ? parts[0] : 'inicio';
-    if (tab !== 'musicas' || !parts[1]) stopScroll();
+    if (tab !== 'musicas' || !parts[1]) { stopScroll(); ui2.full = false; }
     if (tab !== 'musicas' || parts[1]) ui2.sel = null;
     if (tab === 'musicas' && parts[1]) {
       $nav.hidden = false;
