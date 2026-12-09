@@ -2,6 +2,12 @@
 
 A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOES` no `app/app.js`, que aparece no app em Perfil → ver novidades).
 
+## 1.0.4 — 09/12/2026
+- Início no estilo do novo print: ícones nos detalhes do culto, ensaio do culto, aviso de confirmação
+- Calendário com Mês, Semana e Lista
+- Escala do dia mostra o ensaio e quem está numa habilidade extra
+- Orientação para a equipe em cada música do culto (aparece como "com orientação")
+
 ## 1.0.3 — 09/12/2026
 - Barra de baixo com os mesmos ícones e cores, agora todos do mesmo tamanho e alinhados
 

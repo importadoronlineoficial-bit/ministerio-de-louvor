@@ -389,3 +389,29 @@ a.hi-bell{display:flex;align-items:center;justify-content:center;text-decoration
 /* barra de baixo: mesmo visual, ícones alinhados (todos do mesmo tamanho e na mesma linha) */
 .nav .ico{width:26px;height:26px;display:flex;align-items:center;justify-content:center;font-size:0;line-height:0}
 .nav a{gap:3px}
+
+/* início v1.0.4 */
+.card.prox{position:relative;overflow:hidden}
+.card.prox>*{position:relative;z-index:1}
+.prox-d{letter-spacing:-.5px}
+.mini.ic span{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid #ffffff10}
+.mini .i{color:var(--a);flex:none}
+.prox-st{display:flex;align-items:center;gap:10px;margin-top:14px;color:var(--mut);font-size:14px;font-weight:600}
+.prox-st i{width:9px;height:9px;border-radius:50%;background:var(--a);box-shadow:0 0 10px var(--a)}
+.prox-st.ok{color:var(--ok)}.prox-st.ok i{background:var(--ok);box-shadow:0 0 10px var(--ok)}
+.prox-st.warn i{background:#F28BB3;box-shadow:0 0 10px #F28BB3}
+.cal-seg button.on{background:var(--a);color:var(--on-a);box-shadow:0 4px 16px #DCF82740}
+.cal-nav{border:1px solid #ffffff14}
+.dia.hoje span{box-shadow:inset 0 0 0 2px var(--tx)}
+.dia.sel{background:#DCF82714;box-shadow:inset 0 0 0 1px #DCF82755}
+.l-hoje{box-shadow:inset 0 0 0 2px var(--tx)!important}
+.leg{border-top:1px solid #ffffff10;padding-top:10px}
+.ens{display:flex;align-items:center;gap:12px;margin-top:12px;padding:10px 12px;border-radius:14px;background:#ffffff08;border:1px solid #ffffff10}
+.ens-ic{width:40px;height:40px;flex:none;border-radius:12px;background:#DCF82718;border:1px solid #DCF82730;color:var(--a);display:flex;align-items:center;justify-content:center}
+.ens-ic .i{width:20px;height:20px}
+.ens small{display:block;font-size:11px;letter-spacing:1.5px;color:var(--mut);font-weight:700}
+.ori{color:var(--a);font-weight:700}
+.ori-box{margin-top:10px;padding:10px 12px;border-radius:12px;background:#DCF82712;border:1px solid #DCF82733;font-size:14px}
+.ori-box small{display:block;font-size:11px;letter-spacing:1.2px;color:var(--a);font-weight:800;margin-bottom:2px}
+.date.meu{background:var(--a);color:var(--on-a)}.date.meu span{color:var(--on-a)}
+@media (min-width:900px){#app{max-width:620px}}

@@ -577,6 +577,21 @@
     return p;
   }
 
+  var ICO = {
+    relogio: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    musica: '<path d="M9 17.5V6l10-2v11.5"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/>',
+    pessoas: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3 19.5c.6-3.3 3-5 6-5s5.4 1.7 6 5"/><path d="M15.5 5.5a3 3 0 0 1 0 6M17.5 14.6c1.8.6 3 2.2 3.4 4.9"/>',
+    agenda: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'
+  };
+  function ico(n) { return '<svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICO[n] + '</svg>'; }
+  // Ensaio = evento com "ensaio" no nome, na semana antes do culto (até o dia do culto).
+  function ensaioDe(ev) {
+    if (/ensaio/i.test(ev.title)) return null;
+    var ini = pd(ev.date); ini.setDate(ini.getDate() - 7);
+    var de = iso(ini), admin = isAdmin();
+    return events().filter(function (e) { return /ensaio/i.test(e.title) && (admin || e.published) && e.date >= de && e.date <= ev.date && e.id !== ev.id; }).sort(sortEv).pop() || null;
+  }
+  function hhmm(t) { return String(t || '').replace(':', 'h'); }
   function viewInicio() {
     var m = me(), t = today(), now = new Date();
     var cal = ui.cal = ui.cal || { y: now.getFullYear(), mo: now.getMonth(), modo: 'mes', sel: null };
@@ -606,12 +621,11 @@
       html += '<div class="prox-h"><div class="t">' + (ms ? 'Seu próximo culto' : 'Próximo culto') + '</div><span class="falta">' + faltam(ev.date) + '</span></div>' +
         '<div class="prox-d">' + esc(fmtLong(ev.date)) + '</div>' +
         '<div class="mut">' + esc(ev.title) + (minhas.length ? ' · você no ' + esc(minhas.join(' + ').toLowerCase()) : (ev.published ? '' : ' · rascunho')) + '</div>' +
-        '<div class="mini"><span>🕒 ' + esc(ev.time) + '</span><span>♪ ' + musicasNo(ev).length + ' músicas</span><span>👥 ' + pessoasNo(ev).length + ' na escala</span></div>' +
-        '<div class="prox-b">' +
-        (ms ? (ms.status === 'confirmado'
-          ? '<span class="btn ok-btn">✓ Presença confirmada</span>'
-          : '<button class="btn" data-action="slot-status" data-v="confirmado" data-ev="' + ev.id + '" data-id="' + ms.id + '">Confirmar presença</button>') : '') +
-        '<a class="btn sec" href="#/escalas/' + ev.id + '">Ver escala</a></div>';
+        '<div class="mini ic"><span>' + ico('relogio') + esc(hhmm(ev.time)) + '</span><span>' + ico('musica') + musicasNo(ev).length + ' músicas</span><span>' + ico('pessoas') + pessoasNo(ev).length + ' na escala</span>' +
+        (function () { var en = ensaioDe(ev); return en ? '<span>' + ico('agenda') + 'Ensaio ' + DIAS_C[pd(en.date).getDay()].toLowerCase() + ' ' + esc(hhmm(en.time)) + '</span>' : ''; })() + '</div>' +
+        (ms ? '<div class="prox-st' + (ms.status === 'confirmado' ? ' ok' : ms.status === 'troca' || ms.status === 'recusado' ? ' warn' : '') + '"><i></i>' +
+          (ms.status === 'confirmado' ? 'Presença confirmada' : ms.status === 'troca' ? 'Você pediu troca' : ms.status === 'recusado' ? 'Você avisou que não pode' : 'Aguardando sua confirmação na escala do dia') + '</div>' : '') +
+        '<div class="prox-b"><a class="btn sec sm" href="#/escalas/' + ev.id + '">Ver escala completa</a></div>';
     } else {
       html += '<div class="t">Seu próximo culto</div><div class="prox-d">Nenhuma escala ainda</div>' +
         '<p class="mut" style="margin-bottom:0">Quando o administrador publicar a escala, ela aparece aqui para você confirmar presença.</p>';
@@ -629,18 +643,28 @@
       return '<button class="' + cls + '" data-action="cal-dia" data-v="' + k + '"><span>' + d.getDate() + '</span>' + (evs.length ? '<i></i>' : '') + '</button>';
     }
     var dias = [];
-    if (cal.modo === 'mes') {
+    if (cal.modo === 'lista') {
+    } else if (cal.modo === 'mes') {
       var ini = new Date(cal.y, cal.mo, 1); ini.setDate(1 - ini.getDay());
       for (var i = 0; i < 42; i++) { var d = new Date(ini); d.setDate(ini.getDate() + i); if (i === 35 && d.getMonth() !== cal.mo) break; dias.push(cel(d, d.getMonth() !== cal.mo)); }
     } else {
       var w = pd(cal.sel); w.setDate(w.getDate() - w.getDay());
       for (var j = 0; j < 7; j++) { var d2 = new Date(w); d2.setDate(w.getDate() + j); dias.push(cel(d2, false)); }
     }
-    var titulo = cal.modo === 'mes' ? MESES[cal.mo] + ' ' + cal.y : (function () { var a = pd(cal.sel); a.setDate(a.getDate() - a.getDay()); var b = new Date(a); b.setDate(a.getDate() + 6); return a.getDate() + ' a ' + b.getDate() + ' de ' + MESES[b.getMonth()]; })();
+    var lista = '';
+    if (cal.modo === 'lista') {
+      var doMes = vis.filter(function (e) { return e.date.slice(0, 7) === cal.y + '-' + String(cal.mo + 1).padStart(2, '0'); }).sort(sortEv);
+      lista = doMes.length ? '<ul class="list pl" style="margin-top:4px">' + doMes.map(function (e) {
+        var d = pd(e.date), mine = e.slots.some(function (x) { return x.memberId === db.meId; });
+        return '<li class="pes tap' + (e.date === cal.sel ? ' eu' : '') + '" data-action="cal-dia" data-v="' + e.date + '"><div class="date' + (mine ? ' meu' : '') + '"><b>' + d.getDate() + '</b><span>' + DIAS_C[d.getDay()] + '</span></div>' +
+          '<div class="grow"><div class="name ell">' + esc(e.title) + '</div><div class="sub">' + esc(hhmm(e.time)) + (mine ? ' · você está escalado' : '') + (e.published ? '' : ' · rascunho') + '</div></div><span class="chev">›</span></li>';
+      }).join('') + '</ul>' : '<p class="mut" style="margin:6px 0 0">Nenhum culto neste mês.</p>';
+    }
+    var titulo = cal.modo !== 'sem' ? MESES[cal.mo] + ' ' + cal.y : (function () { var a = pd(cal.sel); a.setDate(a.getDate() - a.getDay()); var b = new Date(a); b.setDate(a.getDate() + 6); return a.getDate() + ' a ' + b.getDate() + ' de ' + MESES[b.getMonth()]; })();
     html += '<section class="card calc">' +
-      '<div class="seg in"><button class="' + (cal.modo === 'mes' ? 'on' : '') + '" data-action="cal-modo" data-v="mes">Mês</button><button class="' + (cal.modo === 'sem' ? 'on' : '') + '" data-action="cal-modo" data-v="sem">Semana</button></div>' +
+      '<div class="seg in cal-seg">' + [['mes', 'Mês'], ['sem', 'Semana'], ['lista', 'Lista']].map(function (o) { return '<button class="' + (cal.modo === o[0] ? 'on' : '') + '" data-action="cal-modo" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div>' +
       '<div class="cal-h"><button class="cal-nav" data-action="cal-mov" data-v="-1" aria-label="Anterior">‹</button><b>' + esc(titulo.charAt(0).toUpperCase() + titulo.slice(1)) + '</b><button class="cal-nav" data-action="cal-mov" data-v="1" aria-label="Próximo">›</button></div>' +
-      '<div class="cal">' + ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(function (x) { return '<em>' + x + '</em>'; }).join('') + dias.join('') + '</div>' +
+      (cal.modo === 'lista' ? lista : '<div class="cal">' + ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(function (x) { return '<em>' + x + '</em>'; }).join('') + dias.join('') + '</div>') +
       '<div class="leg"><span><i class="l-meu"></i>Você está escalado</span><span><i class="l-ev"></i>Culto (outra escala)</span><span><i class="l-ind"></i>Indisponível</span><span><i class="l-hoje"></i>Hoje</span></div></section>';
 
     // escala do dia
@@ -651,7 +675,13 @@
       var mine = e.slots.find(function (s) { return s.memberId === db.meId; });
       var ppl = pessoasNo(e);
       var semConf = 0;
-      html += (n ? '<hr class="sep">' : '') + '<div class="mini tags"><span>' + esc(e.title) + '</span><span>🕒 ' + esc(e.time) + '</span>' + (e.published ? '' : '<span class="rasc">rascunho</span>') + '</div>';
+      html += (n ? '<hr class="sep">' : '') + '<div class="mini tags ic"><span>' + esc(e.title) + '</span><span>' + ico('relogio') + esc(hhmm(e.time)) + '</span>' + (e.published ? '' : '<span class="rasc">rascunho</span>') + '</div>';
+      if (!/ensaio/i.test(e.title)) {
+        var en = ensaioDe(e);
+        html += '<div class="ens"><span class="ens-ic">' + ico('agenda') + '</span><div><small>ENSAIO</small><div class="' + (en ? '' : 'mut') + '">' +
+          (en ? esc(fmtLong(en.date)) + ' · ' + esc(hhmm(en.time)) : 'Sem ensaio para este culto') + '</div></div>' +
+          (!en && isAdmin() ? '<button class="btn ghost sm" data-action="ens-new" data-ev="' + e.id + '" style="margin-left:auto">+ Marcar</button>' : '') + '</div>';
+      }
       if (mine) html += '<div class="voce"><div class="voce-h"><span>♪</span><div><b>Você está nesta escala</b><small>' + esc(memberRolesIn(e, db.meId).join(' + ')) + ' · ' + esc(mine.status === 'confirmado' ? 'presença confirmada' : mine.status && mine.status !== 'pendente' ? STATUS[mine.status].toLowerCase() : 'aguardando sua confirmação') + '</small></div></div>' +
         (e.published && e.date >= t ? '<div class="prox-b" style="margin-top:10px">' +
           (mine.status === 'confirmado' ? '<span class="btn sm ok-btn">✓ Confirmado</span>' : '<button class="btn sm" data-action="slot-status" data-v="confirmado" data-ev="' + e.id + '" data-id="' + mine.id + '">Confirmar presença</button>') +
@@ -660,7 +690,8 @@
         var p = member(mid), s = e.slots.find(function (x) { return x.memberId === mid; }), eu = mid === db.meId;
         var st = s.status || 'pendente'; if (st === 'pendente') semConf++;
         return '<li class="pes' + (eu ? ' eu' : '') + '"><span class="av"' + avSty(mid) + '>' + avIn(p) + '</span>' +
-          '<div class="grow"><div class="name ell">' + esc(p ? p.name : 'Removido') + '</div><div class="sub">' + esc(memberRolesIn(e, mid).join(' + ')) + '</div></div>' +
+          '<div class="grow"><div class="name ell">' + esc(p ? p.name : 'Removido') + '</div><div class="sub">' + esc(memberRolesIn(e, mid).join(' + ')) +
+          (p && p.mainRole && !e.slots.some(function (x) { return x.memberId === mid && x.roleId === p.mainRole; }) ? ' · habilidade extra' : '') + '</div></div>' +
           (eu ? '<span class="badge">VOCÊ</span>' : '') + '<span class="st st-' + st + '">' + STATUS[st] + '</span></li>';
       });
       html += '<div class="sub-t">Equipe · ' + ppl.length + (ppl.length === 1 ? ' pessoa' : ' pessoas') + (semConf ? ' <span class="sc">· ' + semConf + ' sem confirmar</span>' : '') + '</div>' +
@@ -668,7 +699,7 @@
       var mus = musicasNo(e);
       if (mus.length) html += '<div class="sub-t">Músicas do culto · ' + mus.length + '</div><ul class="list pl">' + mus.map(function (o) {
         var sg = song(o.songId), tom = o.key || sg.key;
-        return '<li class="pes tap" data-action="ord-open" data-ev="' + e.id + '" data-id="' + sg.id + '"><span class="mtile">♪</span><div class="grow"><div class="name ell">' + esc(sg.title) + '</div><div class="sub">' + esc([sg.category, tom ? 'Tom ' + tom : ''].filter(Boolean).join(' · ') || sg.artist || '') + '</div></div><span class="chev">›</span></li>';
+        return '<li class="pes tap" data-action="ord-open" data-ev="' + e.id + '" data-id="' + sg.id + '"><span class="mtile">♪</span><div class="grow"><div class="name ell">' + esc(sg.title) + '</div><div class="sub">' + esc([sg.category, tom ? 'Tom ' + tom : ''].filter(Boolean).join(' · ') || sg.artist || '') + (o.note ? ' · <b class="ori">com orientação</b>' : '') + '</div></div><span class="chev">›</span></li>';
       }).join('') + '</ul>';
       else html += '<div class="sub-t">Músicas do culto</div><p class="mut" style="margin:0">Ainda sem músicas. <a href="#/escalas/' + e.id + '">Montar repertório</a></p>';
     });
@@ -852,10 +883,10 @@
     $app.innerHTML = html;
   }
 
-  function sheetEvent(e) {
+  function sheetEvent(e, pre) {
     var isNew = !e;
     var wd0 = (db.org.cultoDias || [0])[0];
-    e = e || { title: 'Culto de ' + DIAS[wd0].toLowerCase(), date: nextWeekday(wd0), time: db.org.cultoHora || '19:30', notes: '' };
+    e = e || pre || { title: 'Culto de ' + DIAS[wd0].toLowerCase(), date: nextWeekday(wd0), time: db.org.cultoHora || '19:30', notes: '' };
     var html = '<h2>' + (isNew ? 'Novo evento' : 'Editar evento') + '</h2><form id="f-event" data-id="' + (e.id || '') + '">' +
       '<label for="e-title">Nome</label><input type="text" id="e-title" required value="' + esc(e.title) + '" list="e-sug">' +
       '<datalist id="e-sug">' + DIAS.map(function (d) { return '<option>Culto de ' + d.toLowerCase() + '</option>'; }).join('') + '<option>Ensaio</option><option>Culto de jovens</option><option>Santa ceia</option></datalist>' +
@@ -1399,6 +1430,7 @@
       (ev ? '<div class="t" style="margin:14px 0 2px">' + esc((fmtLong(ev.date) + ' · ' + ev.time).toUpperCase()) + '</div>' : '<div class="t" style="margin:14px 0 2px">' + (isHarpa(s) ? 'Hino ' : 'Nº ') + songNums()[s.id] + '</div>') +
       '<div class="row"><h1>' + esc(s.title) + '</h1>' + (isAdmin() ? '<button class="btn ghost sm" data-action="song-edit" data-id="' + s.id + '">Editar</button>' : '') + '</div>' +
       (s.artist ? '<div class="mut">' + esc(s.artist) + '</div>' : '') +
+      (item && item.note ? '<div class="ori-box"><small>ORIENTAÇÃO PARA ESTE CULTO</small>' + esc(item.note) + '</div>' : '') +
       '<div class="mini"><button class="mini-b" data-action="tom-open">Tom ' + esc(curKey || '?') + ' ▾</button>' + (s.bpm ? '<span>' + esc(s.bpm) + ' BPM</span>' : '') + (s.category ? '<span>' + esc(s.category) + '</span>' : '') + '</div></header>';
 
     var tabs = [['cifra', 'Cifra'], ['audio', 'Áudio'], ['video', 'Vídeo']];
@@ -1625,7 +1657,8 @@
       '<label for="or-t">Tipo</label><select id="or-t">' + Object.keys(OTYPES).map(function (k) { return '<option value="' + k + '"' + (o.type === k ? ' selected' : '') + '>' + OTYPES[k] + '</option>'; }).join('') + '</select>' +
       '<div id="or-music"><label for="or-s">Música</label><select id="or-s">' + sOpts + '</select>' +
       (songs().length ? '' : '<p class="mut">Cadastre músicas na aba Músicas primeiro.</p>') +
-      '<label for="or-k">Tom neste culto</label><select id="or-k"><option value="">Tom original</option>' + keys.map(function (k) { return '<option' + (o.key === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select></div>' +
+      '<label for="or-k">Tom neste culto</label><select id="or-k"><option value="">Tom original</option>' + keys.map(function (k) { return '<option' + (o.key === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select>' +
+      '<label for="or-n">Orientação para a equipe (opcional)</label><textarea id="or-n" rows="2" placeholder="Ex.: repetir o refrão 2x, começar só com violão">' + esc(o.note || '') + '</textarea></div>' +
       '<div id="or-other"><label for="or-x">Descrição</label><input type="text" id="or-x" placeholder="Ex.: Salmo 23 · Pr. João" value="' + esc(o.text) + '"></div>' +
       '<div class="actions"><button type="button" class="btn sec" data-action="close">Cancelar</button><button class="btn" type="submit">Salvar</button></div>' +
       (isNew ? '' : '<div class="actions"><button type="button" class="btn danger" data-action="ord-del" data-ev="' + e.id + '" data-i="' + i + '">Remover item</button></div>') + '</form>');
@@ -1698,6 +1731,16 @@
 
   // Histórico de versões (a primeira é a atual). A cada mudança, adicione uma versão no topo e no CHANGELOG.md.
   var VERSOES = [
+   {
+    "v": "1.0.4",
+    "d": "09/12/2026",
+    "itens": [
+     "Início no estilo do novo print: ícones nos detalhes do culto, ensaio do culto, aviso de confirmação",
+     "Calendário com Mês, Semana e Lista",
+     "Escala do dia mostra o ensaio e quem está numa habilidade extra",
+     "Orientação para a equipe em cada música do culto (aparece como \"com orientação\")"
+    ]
+   },
    {
     "v": "1.0.3",
     "d": "09/12/2026",
@@ -2070,6 +2113,11 @@
       }
       case 'ev-new': if (e.preventDefault) e.preventDefault(); sheetEvent(null); break;
       case 'home-pend': sheetPend(); break;
+      case 'ens-new': {
+        var ce = event(el.getAttribute('data-ev')), dd = pd(ce.date); dd.setDate(dd.getDate() - 1);
+        sheetEvent(null, { title: 'Ensaio', date: iso(dd), time: ce.time, notes: 'Ensaio para ' + ce.title + ' (' + fmtDate(ce.date) + ')' });
+        break;
+      }
       case 'versoes': if (e.preventDefault) e.preventDefault(); sheetVersoes(); break;
       case 'pf-foto': pickFoto(); break;
       case 'pf-av': {
@@ -2086,10 +2134,10 @@
       }
       case 'pf-main': me().mainRole = id; save(); render(); toast('Função principal escolhida'); break;
       case 'cal-dia': { var cd = el.getAttribute('data-v'), cdd = pd(cd); ui.cal.sel = cd; ui.cal.y = cdd.getFullYear(); ui.cal.mo = cdd.getMonth(); render(); break; }
-      case 'cal-modo': ui.cal.modo = el.getAttribute('data-v'); if (ui.cal.modo === 'mes') { var cm = pd(ui.cal.sel); ui.cal.y = cm.getFullYear(); ui.cal.mo = cm.getMonth(); } render(); break;
+      case 'cal-modo': ui.cal.modo = el.getAttribute('data-v'); if (ui.cal.modo !== 'sem') { var cm = pd(ui.cal.sel); ui.cal.y = cm.getFullYear(); ui.cal.mo = cm.getMonth(); } render(); break;
       case 'cal-mov': {
         var dv = +el.getAttribute('data-v');
-        if (ui.cal.modo === 'mes') { var nm = new Date(ui.cal.y, ui.cal.mo + dv, 1); ui.cal.y = nm.getFullYear(); ui.cal.mo = nm.getMonth(); }
+        if (ui.cal.modo !== 'sem') { var nm = new Date(ui.cal.y, ui.cal.mo + dv, 1); ui.cal.y = nm.getFullYear(); ui.cal.mo = nm.getMonth(); }
         else { var ns = pd(ui.cal.sel); ns.setDate(ns.getDate() + 7 * dv); ui.cal.sel = iso(ns); ui.cal.y = ns.getFullYear(); ui.cal.mo = ns.getMonth(); }
         render(); break;
       }
@@ -2337,6 +2385,7 @@
       var oev = event(f.getAttribute('data-ev')), idx = f.getAttribute('data-i');
       var type = f.querySelector('#or-t').value;
       var it = { id: uid(), type: type, songId: type === 'musica' ? f.querySelector('#or-s').value : '', key: type === 'musica' ? f.querySelector('#or-k').value : '', text: type === 'musica' ? '' : f.querySelector('#or-x').value.trim() };
+      if (type === 'musica' && f.querySelector('#or-n').value.trim()) it.note = f.querySelector('#or-n').value.trim();
       if (type === 'musica' && !it.songId) { toast('Escolha a música'); return; }
       oev.order = oev.order || [];
       if (idx === '') oev.order.push(it); else oev.order[+idx] = it;
