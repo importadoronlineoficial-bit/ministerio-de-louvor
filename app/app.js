@@ -464,43 +464,6 @@
     $app.innerHTML = html;
   }
 
-  function viewInicio() {
-    var m = me();
-    var next = myNext();
-    var html = top('Olá, ' + m.name.split(' ')[0], db.org.name);
-    html += '<section class="card"><div class="t">Sua próxima escala</div>';
-    if (next) {
-      var ms = next.slots.find(function (s) { return s.memberId === db.meId; });
-      html += '<div class="big">' + fmtDate(next.date) + ' · ' + esc(next.time) + '</div>' +
-        '<div class="mut">' + esc(next.title) + ' · ' + esc(memberRolesIn(next, db.meId).join(' + ')) + '</div>' +
-        '<div class="actions" style="margin-top:12px">' +
-        (ms.status === 'confirmado'
-          ? '<span class="st st-confirmado" style="align-self:center">✓ Presença confirmada</span>'
-          : '<button class="btn sm" data-action="slot-status" data-v="confirmado" data-ev="' + next.id + '" data-id="' + ms.id + '">Confirmar presença</button>') +
-        '<a class="btn sec sm" href="#/escalas/' + next.id + '">Ver escala</a></div>';
-    } else {
-      html += '<div class="big">Nenhuma escala ainda</div><p class="mut">Quando o administrador publicar a escala, ela aparece aqui para você confirmar presença.</p>';
-    }
-    html += '</section>';
-    html += '<section class="card"><div class="t">Seu ministério</div><div class="stats">' +
-      '<div class="stat"><b>' + db.members.length + '</b><span>membros</span></div>' +
-      '<div class="stat"><b>' + db.teams.length + '</b><span>equipes</span></div>' +
-      '<div class="stat"><b>' + db.teams.reduce(function (n, t) { return n + t.roles.length; }, 0) + '</b><span>funções</span></div>' +
-      '</div></section>';
-    if (isAdmin()) {
-      var steps = [];
-      if (db.members.length < 2) steps.push('<a href="#/equipe/membros">Adicione os membros</a> da equipe');
-      if (!(m.roleIds || []).length) steps.push('<a href="#/perfil">Escolha suas funções</a> no seu perfil');
-      steps.push('Revise as <a href="#/equipe">equipes e funções</a>');
-      html += '<section class="card"><div class="t">Próximos passos</div><ol class="steps"><li>' + steps.join('</li><li>') + '</li></ol></section>';
-    }
-    if (isAdmin() && (db.pending || []).length) html += '<section class="card"><div class="t">Pedidos para entrar</div><p style="margin-top:0">' + db.pending.length + ' pessoa(s) aguardando sua aprovação.</p><a class="btn sm" href="#/equipe/membros">Ver pedidos</a></section>';
-    html += '<section class="card"><div class="t">Convidar a equipe</div>' +
-      '<p class="mut" style="margin-top:0">Mande o link do app. A pessoa cria a conta com nome e senha e você aprova aqui.</p>' +
-      '<button class="btn sec sm" data-action="invite-share">Convidar pelo WhatsApp</button></section>';
-    $app.innerHTML = html;
-  }
-
   // ---------- escalas (etapa 2) ----------
   var DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
   var DIAS_C = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
@@ -524,6 +487,144 @@
       return e.published && e.date >= t && e.slots.some(function (s) { return s.memberId === db.meId; });
     }).sort(sortEv)[0];
   }
+  // ---------- início (painel) ----------
+  var AV_CORES = ['#0C83A1', '#7C6BF0', '#E2647A', '#3DB88C', '#E69B3A', '#4FA3E8', '#B865D6', '#D8C23A'];
+  function avCor(id) { var h = 0; String(id || '').split('').forEach(function (c) { h = (h * 31 + c.charCodeAt(0)) >>> 0; }); return AV_CORES[h % AV_CORES.length]; }
+  function saudacao() { var h = new Date().getHours(); return h < 12 ? 'Bom dia,' : h < 18 ? 'Boa tarde,' : 'Boa noite,'; }
+  function evVisiveis() { var admin = isAdmin(); return events().filter(function (e) { return admin || e.published; }); }
+  function pessoasNo(ev) { var s = {}; ev.slots.forEach(function (x) { if (x.memberId) s[x.memberId] = 1; }); return Object.keys(s); }
+  function musicasNo(ev) { return (ev.order || []).filter(function (o) { return o.type === 'musica' && song(o.songId); }); }
+  function faltam(date) {
+    var n = Math.round((pd(date) - pd(today())) / 864e5);
+    return n <= 0 ? 'É hoje' : n === 1 ? 'Amanhã' : 'Faltam ' + n + ' dias';
+  }
+  function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function pendencias() {
+    var p = [], t = today();
+    events().filter(function (e) { return e.published && e.date >= t; }).sort(sortEv).forEach(function (e) {
+      var ms = e.slots.find(function (s) { return s.memberId === db.meId; });
+      if (ms && (!ms.status || ms.status === 'pendente')) p.push({ txt: 'Confirmar presença: ' + e.title + ' · ' + fmtDate(e.date), href: '#/escalas/' + e.id });
+    });
+    if (isAdmin()) {
+      if ((db.pending || []).length) p.push({ txt: db.pending.length + ' pedido(s) para entrar no ministério', href: '#/equipe/membros' });
+      events().filter(function (e) { return e.date >= t && e.date <= iso(new Date(Date.now() + 14 * 864e5)); }).sort(sortEv).forEach(function (e) {
+        if (!e.published) { p.push({ txt: 'Escala em rascunho: ' + e.title + ' · ' + fmtDate(e.date), href: '#/escalas/' + e.id }); return; }
+        var falta = pessoasNo(e).filter(function (mid) { var s = e.slots.find(function (x) { return x.memberId === mid; }); return !s.status || s.status === 'pendente'; }).length;
+        var troca = e.slots.filter(function (x) { return x.status === 'troca' || x.status === 'recusado'; }).length;
+        if (troca) p.push({ txt: 'Pedido de troca / não pode: ' + e.title + ' · ' + fmtDate(e.date), href: '#/escalas/' + e.id });
+        if (falta) p.push({ txt: falta + ' pessoa(s) sem confirmar: ' + e.title + ' · ' + fmtDate(e.date), href: '#/escalas/' + e.id });
+      });
+    }
+    return p;
+  }
+
+  function viewInicio() {
+    var m = me(), t = today(), now = new Date();
+    var cal = ui.cal = ui.cal || { y: now.getFullYear(), mo: now.getMonth(), modo: 'mes', sel: null };
+    var vis = evVisiveis();
+    var next = myNext();
+    var proxGeral = vis.filter(function (e) { return e.date >= t; }).sort(sortEv)[0];
+    if (!cal.sel) cal.sel = next ? next.date : (proxGeral ? proxGeral.date : t);
+    var mesAtual = t.slice(0, 7);
+    var minhasNoMes = events().filter(function (e) { return e.published && e.date.slice(0, 7) === mesAtual && e.slots.some(function (s) { return s.memberId === db.meId; }); }).length;
+    var funcs = roleNames(m);
+    var pend = pendencias();
+
+    // cabeçalho
+    var html = '<header class="hi">' +
+      '<a class="hi-av" href="#/perfil">' + esc(initials(m.name)) + '</a>' +
+      '<div class="grow"><small>' + saudacao() + '</small><b class="ell">' + esc(m.name.split(' ')[0]) + '</b>' +
+      '<span class="ell">' + esc([funcs.slice(0, 2).join(' + ') || db.org.name, minhasNoMes + (minhasNoMes === 1 ? ' escala' : ' escalas') + ' em ' + MESES[now.getMonth()]].join(' · ')) + '</span></div>' +
+      '<button class="hi-bell" data-action="home-pend" aria-label="Pendências">🔔' + (pend.length ? '<i>' + pend.length + '</i>' : '') + '</button></header>';
+
+    // seu próximo culto
+    var ev = next || (isAdmin() ? proxGeral : null);
+    html += '<section class="card prox">';
+    if (ev) {
+      var ms = ev.slots.find(function (s) { return s.memberId === db.meId; });
+      var minhas = memberRolesIn(ev, db.meId);
+      html += '<div class="prox-h"><div class="t">' + (ms ? 'Seu próximo culto' : 'Próximo culto') + '</div><span class="falta">' + faltam(ev.date) + '</span></div>' +
+        '<div class="prox-d">' + esc(fmtLong(ev.date)) + '</div>' +
+        '<div class="mut">' + esc(ev.title) + (minhas.length ? ' · você no ' + esc(minhas.join(' + ').toLowerCase()) : (ev.published ? '' : ' · rascunho')) + '</div>' +
+        '<div class="mini"><span>🕒 ' + esc(ev.time) + '</span><span>♪ ' + musicasNo(ev).length + ' músicas</span><span>👥 ' + pessoasNo(ev).length + ' na escala</span></div>' +
+        '<div class="prox-b">' +
+        (ms ? (ms.status === 'confirmado'
+          ? '<span class="btn ok-btn">✓ Presença confirmada</span>'
+          : '<button class="btn" data-action="slot-status" data-v="confirmado" data-ev="' + ev.id + '" data-id="' + ms.id + '">Confirmar presença</button>') : '') +
+        '<a class="btn sec" href="#/escalas/' + ev.id + '">Ver escala</a></div>';
+    } else {
+      html += '<div class="t">Seu próximo culto</div><div class="prox-d">Nenhuma escala ainda</div>' +
+        '<p class="mut" style="margin-bottom:0">Quando o administrador publicar a escala, ela aparece aqui para você confirmar presença.</p>';
+    }
+    html += '</section>';
+
+    // calendário
+    var porDia = {};
+    vis.forEach(function (e) { (porDia[e.date] = porDia[e.date] || []).push(e); });
+    function cel(d, fora) {
+      var k = iso(d), evs = porDia[k] || [];
+      var meu = evs.some(function (e) { return e.slots.some(function (s) { return s.memberId === db.meId; }); });
+      var cls = 'dia' + (fora ? ' fora' : '') + (meu ? ' meu' : '') + (k === t ? ' hoje' : '') + (k === cal.sel ? ' sel' : '');
+      return '<button class="' + cls + '" data-action="cal-dia" data-v="' + k + '"><span>' + d.getDate() + '</span>' + (evs.length ? '<i></i>' : '') + '</button>';
+    }
+    var dias = [];
+    if (cal.modo === 'mes') {
+      var ini = new Date(cal.y, cal.mo, 1); ini.setDate(1 - ini.getDay());
+      for (var i = 0; i < 42; i++) { var d = new Date(ini); d.setDate(ini.getDate() + i); if (i === 35 && d.getMonth() !== cal.mo) break; dias.push(cel(d, d.getMonth() !== cal.mo)); }
+    } else {
+      var w = pd(cal.sel); w.setDate(w.getDate() - w.getDay());
+      for (var j = 0; j < 7; j++) { var d2 = new Date(w); d2.setDate(w.getDate() + j); dias.push(cel(d2, false)); }
+    }
+    var titulo = cal.modo === 'mes' ? MESES[cal.mo] + ' ' + cal.y : (function () { var a = pd(cal.sel); a.setDate(a.getDate() - a.getDay()); var b = new Date(a); b.setDate(a.getDate() + 6); return a.getDate() + ' a ' + b.getDate() + ' de ' + MESES[b.getMonth()]; })();
+    html += '<section class="card calc">' +
+      '<div class="seg in"><button class="' + (cal.modo === 'mes' ? 'on' : '') + '" data-action="cal-modo" data-v="mes">Mês</button><button class="' + (cal.modo === 'sem' ? 'on' : '') + '" data-action="cal-modo" data-v="sem">Semana</button></div>' +
+      '<div class="cal-h"><button class="cal-nav" data-action="cal-mov" data-v="-1" aria-label="Anterior">‹</button><b>' + esc(titulo.charAt(0).toUpperCase() + titulo.slice(1)) + '</b><button class="cal-nav" data-action="cal-mov" data-v="1" aria-label="Próximo">›</button></div>' +
+      '<div class="cal">' + ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(function (x) { return '<em>' + x + '</em>'; }).join('') + dias.join('') + '</div>' +
+      '<div class="leg"><span><i class="l-meu"></i>Você está escalado</span><span><i class="l-ev"></i>Culto (outra escala)</span><span><i class="l-hoje"></i>Hoje</span></div></section>';
+
+    // escala do dia
+    var doDia = (porDia[cal.sel] || []).slice().sort(sortEv);
+    html += '<section class="card"><div class="t">Escala do dia</div><div class="prox-d">' + esc(fmtLong(cal.sel)) + '</div>';
+    if (!doDia.length) html += '<p class="mut" style="margin-bottom:0">Nenhum culto marcado neste dia.' + (isAdmin() ? ' <a href="#" data-action="ev-new">Criar evento</a>' : '') + '</p>';
+    doDia.forEach(function (e, n) {
+      var mine = e.slots.find(function (s) { return s.memberId === db.meId; });
+      var ppl = pessoasNo(e);
+      var semConf = 0;
+      html += (n ? '<hr class="sep">' : '') + '<div class="mini tags"><span>' + esc(e.title) + '</span><span>🕒 ' + esc(e.time) + '</span>' + (e.published ? '' : '<span class="rasc">rascunho</span>') + '</div>';
+      if (mine) html += '<div class="voce"><span>♪</span><div><b>Você está nesta escala</b><small>' + esc(memberRolesIn(e, db.meId).join(' + ')) + ' · ' + esc(mine.status === 'confirmado' ? 'presença confirmada' : mine.status && mine.status !== 'pendente' ? STATUS[mine.status].toLowerCase() : 'aguardando sua confirmação') + '</small></div></div>';
+      var linhas = ppl.map(function (mid) {
+        var p = member(mid), s = e.slots.find(function (x) { return x.memberId === mid; }), eu = mid === db.meId;
+        var st = s.status || 'pendente'; if (st === 'pendente') semConf++;
+        return '<li class="pes' + (eu ? ' eu' : '') + '"><span class="av" style="background:' + (eu ? 'var(--a)' : avCor(mid)) + (eu ? ';color:var(--on-a)' : '') + '">' + esc(initials(p ? p.name : '?')) + '</span>' +
+          '<div class="grow"><div class="name ell">' + esc(p ? p.name : 'Removido') + '</div><div class="sub">' + esc(memberRolesIn(e, mid).join(' + ')) + '</div></div>' +
+          (eu ? '<span class="badge">VOCÊ</span>' : '') + '<span class="st st-' + st + '">' + STATUS[st] + '</span></li>';
+      });
+      html += '<div class="sub-t">Equipe · ' + ppl.length + (ppl.length === 1 ? ' pessoa' : ' pessoas') + (semConf ? ' <span class="sc">· ' + semConf + ' sem confirmar</span>' : '') + '</div>' +
+        (linhas.length ? '<ul class="list pl">' + linhas.join('') + '</ul>' : '<p class="mut">Ninguém escalado ainda.</p>');
+      var mus = musicasNo(e);
+      if (mus.length) html += '<div class="sub-t">Repertório do culto</div><ul class="list pl">' + mus.map(function (o, k) {
+        var sg = song(o.songId), tom = o.key || sg.key;
+        return '<li class="pes tap" data-action="ord-open" data-ev="' + e.id + '" data-id="' + sg.id + '"><span class="num">' + (k + 1) + '</span><div class="grow"><div class="name ell">' + esc(sg.title) + '</div>' + (sg.artist ? '<div class="sub">' + esc(sg.artist) + '</div>' : '') + '</div>' + (tom ? '<span class="key sm">Tom ' + esc(tom) + '</span>' : '') + '</li>';
+      }).join('') + '</ul>';
+      else html += '<div class="sub-t">Repertório do culto</div><p class="mut" style="margin:0">Ainda sem músicas. <a href="#/escalas/' + e.id + '">Montar repertório</a></p>';
+    });
+    html += '</section>';
+
+    if (isAdmin() && (db.pending || []).length) html += '<section class="card"><div class="t">Pedidos para entrar</div><p style="margin-top:0">' + db.pending.length + ' pessoa(s) aguardando sua aprovação.</p><a class="btn sm" href="#/equipe/membros">Ver pedidos</a></section>';
+    html += '<section class="card"><div class="t">Convidar a equipe</div>' +
+      '<p class="mut" style="margin-top:0">Mande o link do app. A pessoa cria a conta com nome e senha e você aprova aqui.</p>' +
+      '<button class="btn sec sm" data-action="invite-share">Convidar pelo WhatsApp</button></section>';
+    $app.innerHTML = html;
+  }
+  function sheetPend() {
+    var p = pendencias();
+    $box.innerHTML = '<h2>Pendências</h2>' + (p.length ? '<ul class="list">' + p.map(function (x) {
+      return '<li class="item"><div class="grow"><a href="' + x.href + '" data-action="close" style="color:var(--tx);text-decoration:none">' + esc(x.txt) + '</a></div><span style="color:var(--a)">›</span></li>';
+    }).join('') + '</ul>' : '<p class="mut">Tudo em dia. Nenhuma pendência agora 🙌</p>') +
+      '<button class="btn sec full" data-action="close" style="margin-top:14px">Fechar</button>';
+    openSheet($box.innerHTML);
+  }
+
   function memberRolesIn(ev, mid) {
     return ev.slots.filter(function (x) { return x.memberId === mid; }).map(function (x) { var r = role(x.roleId); return r ? r.role.name : '?'; });
   }
@@ -1375,7 +1476,7 @@
     html += '<section class="card"><div class="t">Conta</div><p class="mut" style="margin-top:0">Conectado como <b>' + esc(myName()) + '</b>. Os dados ficam no banco online e toda a equipe vê as mesmas informações.</p>' +
       (isAdmin() ? '<div class="actions" style="margin-top:8px"><button class="btn sec sm" data-action="export">Baixar cópia</button><button class="btn sec sm" data-action="import">Restaurar cópia</button></div>' : '') +
       '<div class="actions" style="margin-top:10px"><button class="btn sec sm" data-action="pass-set">Criar ou trocar senha</button><button class="btn sec sm" data-action="logout">Sair da conta</button></div></section>';
-    html += '<p class="mut center">louvorHup · versão 0.9.7</p>';
+    html += '<p class="mut center">louvorHup · versão 0.9.8</p>';
     $app.innerHTML = html;
   }
 
@@ -1500,7 +1601,16 @@
         save(); closeSheet(); render(); toast('Função excluída');
         break;
       }
-      case 'ev-new': sheetEvent(null); break;
+      case 'ev-new': if (e.preventDefault) e.preventDefault(); sheetEvent(null); break;
+      case 'home-pend': sheetPend(); break;
+      case 'cal-dia': { var cd = el.getAttribute('data-v'), cdd = pd(cd); ui.cal.sel = cd; ui.cal.y = cdd.getFullYear(); ui.cal.mo = cdd.getMonth(); render(); break; }
+      case 'cal-modo': ui.cal.modo = el.getAttribute('data-v'); if (ui.cal.modo === 'mes') { var cm = pd(ui.cal.sel); ui.cal.y = cm.getFullYear(); ui.cal.mo = cm.getMonth(); } render(); break;
+      case 'cal-mov': {
+        var dv = +el.getAttribute('data-v');
+        if (ui.cal.modo === 'mes') { var nm = new Date(ui.cal.y, ui.cal.mo + dv, 1); ui.cal.y = nm.getFullYear(); ui.cal.mo = nm.getMonth(); }
+        else { var ns = pd(ui.cal.sel); ns.setDate(ns.getDate() + 7 * dv); ui.cal.sel = iso(ns); ui.cal.y = ns.getFullYear(); ui.cal.mo = ns.getMonth(); }
+        render(); break;
+      }
       case 'ev-month': sheetMonth(); break;
       case 'ev-open': location.hash = '#/escalas/' + id; break;
       case 'ev-edit': sheetEvent(event(id)); break;
