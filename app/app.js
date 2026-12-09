@@ -125,6 +125,12 @@
         email: m.email ? String(m.email).trim().toLowerCase() : null,
         role_ids: m.roleIds || [], weekdays: m.weekdays || [], unavail: m.unavail || [] };
       if (d.perfilCols) { r.members[m.id].avatar = m.avatar || {}; r.members[m.id].main_role = m.mainRole || null; }
+      else {
+        // Enquanto o banco não tem os campos próprios, a foto/avatar e a função principal
+        // vão guardados como um item especial dentro de "unavail" (o app esconde esse item).
+        var av = m.avatar || {};
+        if (av.foto || av.cor || av.icone || m.mainRole) r.members[m.id].unavail = (m.unavail || []).concat([{ _perfil: 1, foto: av.foto || '', cor: av.cor || '', icone: av.icone || '', main: m.mainRole || '' }]);
+      }
     });
     d.teams.forEach(function (t, i) {
       r.teams[t.id] = { id: t.id, org_id: d.org.id, name: t.name, leader_id: t.leaderId || null, roles: t.roles || [], position: i };
@@ -148,6 +154,13 @@
     });
     return r;
   }
+  function perfilDe(m) {
+    if (m.avatar && Object.keys(m.avatar).length) return m.avatar;
+    var p = (m.unavail || []).find(function (u) { return u && u._perfil; });
+    if (!p) return {};
+    var a = {}; if (p.foto) a.foto = p.foto; if (p.cor) a.cor = p.cor; if (p.icone) a.icone = p.icone;
+    return a;
+  }
   function fromRows(org, me, members, teams, events, songs, statuses) {
     var st = org.settings || {};
     var stOf = {};
@@ -160,7 +173,8 @@
       pending: members.filter(function (m) { return !m.approved; }).map(function (m) { return { id: m.id, name: m.name, user: emailToUser(m.email || '') }; }),
       members: members.filter(function (m) { return m.approved; }).map(function (m) {
         return { id: m.id, name: m.name, phone: m.phone || '', admin: m.admin, email: m.email || '', linked: !!m.user_id,
-          roleIds: m.role_ids || [], weekdays: m.weekdays || [], unavail: m.unavail || [], avatar: m.avatar || {}, mainRole: m.main_role || '' };
+          roleIds: m.role_ids || [], weekdays: m.weekdays || [], unavail: (m.unavail || []).filter(function (u) { return u && !u._perfil; }),
+          avatar: perfilDe(m), mainRole: m.main_role || ((m.unavail || []).find(function (u) { return u && u._perfil; }) || {}).main || '' };
       }),
       perfilCols: members.length > 0 && 'avatar' in members[0],
       events: events.map(function (e) {
@@ -365,8 +379,8 @@
     $toast.textContent = msg; $toast.hidden = false;
     clearTimeout(toast.t); toast.t = setTimeout(function () { $toast.hidden = true; }, 2200);
   }
-  function openSheet(html) { $box.innerHTML = html; $sheet.hidden = false; var f = $box.querySelector('input,select'); if (f) setTimeout(function () { f.focus(); }, 60); }
-  function closeSheet() { $sheet.hidden = true; $box.innerHTML = ''; }
+  function openSheet(html) { ui2.tomOpen = false; $box.innerHTML = html; $sheet.hidden = false; var f = $box.querySelector('input,select'); if (f) setTimeout(function () { f.focus(); }, 60); }
+  function closeSheet() { $sheet.hidden = true; $box.innerHTML = ''; ui2.tomOpen = false; }
   // ---------- foto (logo) do aplicativo, trocada pelo admin ----------
   var LOGO_KEY = 'ml.logo';
   function logoSrc() {
@@ -379,7 +393,7 @@
     try { if (db && db.org) { if (db.org.logo) localStorage.setItem(LOGO_KEY, db.org.logo); else localStorage.removeItem(LOGO_KEY); } } catch (e) {}
     ['icon', 'apple-touch-icon'].forEach(function (rel) {
       var l = document.querySelector('link[rel="' + rel + '"]'); if (!l) return;
-      var want = src === 'app/icon.svg' ? (rel === 'icon' ? 'app/icon.svg' : 'app/icon-192.png') : src;
+      var want = src === 'app/icon.svg' ? (rel === 'icon' ? 'app/icon.svg' : 'app/apple-touch-icon.png') : src;
       if (l.getAttribute('href') !== want) l.setAttribute('href', want);
     });
   }
@@ -563,6 +577,21 @@
     return p;
   }
 
+  var ICO = {
+    relogio: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    musica: '<path d="M9 17.5V6l10-2v11.5"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/>',
+    pessoas: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3 19.5c.6-3.3 3-5 6-5s5.4 1.7 6 5"/><path d="M15.5 5.5a3 3 0 0 1 0 6M17.5 14.6c1.8.6 3 2.2 3.4 4.9"/>',
+    agenda: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'
+  };
+  function ico(n) { return '<svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICO[n] + '</svg>'; }
+  // Ensaio = evento com "ensaio" no nome, na semana antes do culto (até o dia do culto).
+  function ensaioDe(ev) {
+    if (/ensaio/i.test(ev.title)) return null;
+    var ini = pd(ev.date); ini.setDate(ini.getDate() - 7);
+    var de = iso(ini), admin = isAdmin();
+    return events().filter(function (e) { return /ensaio/i.test(e.title) && (admin || e.published) && e.date >= de && e.date <= ev.date && e.id !== ev.id; }).sort(sortEv).pop() || null;
+  }
+  function hhmm(t) { return String(t || '').replace(':', 'h'); }
   function viewInicio() {
     var m = me(), t = today(), now = new Date();
     var cal = ui.cal = ui.cal || { y: now.getFullYear(), mo: now.getMonth(), modo: 'mes', sel: null };
@@ -580,6 +609,7 @@
       '<a class="hi-av" href="#/perfil"' + avSty(m.id) + '>' + avIn(m) + '</a>' +
       '<div class="grow"><small>' + saudacao() + '</small><b class="ell">' + esc(m.name.split(' ')[0]) + '</b>' +
       '<span class="ell">' + esc([funcs.slice(0, 2).join(' + ') || db.org.name, minhasNoMes + (minhasNoMes === 1 ? ' escala' : ' escalas') + ' em ' + MESES[now.getMonth()]].join(' · ')) + '</span></div>' +
+      (isAdmin() ? '<a class="hi-bell" href="#/admin" aria-label="Painel do administrador">🛡</a>' : '') +
       '<button class="hi-bell" data-action="home-pend" aria-label="Pendências">🔔' + (pend.length ? '<i>' + pend.length + '</i>' : '') + '</button></header>';
 
     // seu próximo culto
@@ -591,12 +621,11 @@
       html += '<div class="prox-h"><div class="t">' + (ms ? 'Seu próximo culto' : 'Próximo culto') + '</div><span class="falta">' + faltam(ev.date) + '</span></div>' +
         '<div class="prox-d">' + esc(fmtLong(ev.date)) + '</div>' +
         '<div class="mut">' + esc(ev.title) + (minhas.length ? ' · você no ' + esc(minhas.join(' + ').toLowerCase()) : (ev.published ? '' : ' · rascunho')) + '</div>' +
-        '<div class="mini"><span>🕒 ' + esc(ev.time) + '</span><span>♪ ' + musicasNo(ev).length + ' músicas</span><span>👥 ' + pessoasNo(ev).length + ' na escala</span></div>' +
-        '<div class="prox-b">' +
-        (ms ? (ms.status === 'confirmado'
-          ? '<span class="btn ok-btn">✓ Presença confirmada</span>'
-          : '<button class="btn" data-action="slot-status" data-v="confirmado" data-ev="' + ev.id + '" data-id="' + ms.id + '">Confirmar presença</button>') : '') +
-        '<a class="btn sec" href="#/escalas/' + ev.id + '">Ver escala</a></div>';
+        '<div class="mini ic"><span>' + ico('relogio') + esc(hhmm(ev.time)) + '</span><span>' + ico('musica') + musicasNo(ev).length + ' músicas</span><span>' + ico('pessoas') + pessoasNo(ev).length + ' na escala</span>' +
+        (function () { var en = ensaioDe(ev); return en ? '<span>' + ico('agenda') + 'Ensaio ' + DIAS_C[pd(en.date).getDay()].toLowerCase() + ' ' + esc(hhmm(en.time)) + '</span>' : ''; })() + '</div>' +
+        (ms ? '<div class="prox-st' + (ms.status === 'confirmado' ? ' ok' : ms.status === 'troca' || ms.status === 'recusado' ? ' warn' : '') + '"><i></i>' +
+          (ms.status === 'confirmado' ? 'Presença confirmada' : ms.status === 'troca' ? 'Você pediu troca' : ms.status === 'recusado' ? 'Você avisou que não pode' : 'Aguardando sua confirmação na escala do dia') + '</div>' : '') +
+        '<div class="prox-b"><a class="btn sec sm" href="#/escalas/' + ev.id + '">Ver escala completa</a></div>';
     } else {
       html += '<div class="t">Seu próximo culto</div><div class="prox-d">Nenhuma escala ainda</div>' +
         '<p class="mut" style="margin-bottom:0">Quando o administrador publicar a escala, ela aparece aqui para você confirmar presença.</p>';
@@ -609,56 +638,78 @@
     function cel(d, fora) {
       var k = iso(d), evs = porDia[k] || [];
       var meu = evs.some(function (e) { return e.slots.some(function (s) { return s.memberId === db.meId; }); });
-      var cls = 'dia' + (fora ? ' fora' : '') + (meu ? ' meu' : '') + (k === t ? ' hoje' : '') + (k === cal.sel ? ' sel' : '');
+      var ind = !meu && unavailableOn(m, k);
+      var cls = 'dia' + (fora ? ' fora' : '') + (meu ? ' meu' : '') + (ind ? ' ind' : '') + (k === t ? ' hoje' : '') + (k === cal.sel ? ' sel' : '');
       return '<button class="' + cls + '" data-action="cal-dia" data-v="' + k + '"><span>' + d.getDate() + '</span>' + (evs.length ? '<i></i>' : '') + '</button>';
     }
     var dias = [];
-    if (cal.modo === 'mes') {
+    if (cal.modo === 'lista') {
+    } else if (cal.modo === 'mes') {
       var ini = new Date(cal.y, cal.mo, 1); ini.setDate(1 - ini.getDay());
       for (var i = 0; i < 42; i++) { var d = new Date(ini); d.setDate(ini.getDate() + i); if (i === 35 && d.getMonth() !== cal.mo) break; dias.push(cel(d, d.getMonth() !== cal.mo)); }
     } else {
       var w = pd(cal.sel); w.setDate(w.getDate() - w.getDay());
       for (var j = 0; j < 7; j++) { var d2 = new Date(w); d2.setDate(w.getDate() + j); dias.push(cel(d2, false)); }
     }
-    var titulo = cal.modo === 'mes' ? MESES[cal.mo] + ' ' + cal.y : (function () { var a = pd(cal.sel); a.setDate(a.getDate() - a.getDay()); var b = new Date(a); b.setDate(a.getDate() + 6); return a.getDate() + ' a ' + b.getDate() + ' de ' + MESES[b.getMonth()]; })();
+    var lista = '';
+    if (cal.modo === 'lista') {
+      var doMes = vis.filter(function (e) { return e.date.slice(0, 7) === cal.y + '-' + String(cal.mo + 1).padStart(2, '0'); }).sort(sortEv);
+      lista = doMes.length ? '<ul class="list pl" style="margin-top:4px">' + doMes.map(function (e) {
+        var d = pd(e.date), mine = e.slots.some(function (x) { return x.memberId === db.meId; });
+        return '<li class="pes tap' + (e.date === cal.sel ? ' eu' : '') + '" data-action="cal-dia" data-v="' + e.date + '"><div class="date' + (mine ? ' meu' : '') + '"><b>' + d.getDate() + '</b><span>' + DIAS_C[d.getDay()] + '</span></div>' +
+          '<div class="grow"><div class="name ell">' + esc(e.title) + '</div><div class="sub">' + esc(hhmm(e.time)) + (mine ? ' · você está escalado' : '') + (e.published ? '' : ' · rascunho') + '</div></div><span class="chev">›</span></li>';
+      }).join('') + '</ul>' : '<p class="mut" style="margin:6px 0 0">Nenhum culto neste mês.</p>';
+    }
+    var titulo = cal.modo !== 'sem' ? MESES[cal.mo] + ' ' + cal.y : (function () { var a = pd(cal.sel); a.setDate(a.getDate() - a.getDay()); var b = new Date(a); b.setDate(a.getDate() + 6); return a.getDate() + ' a ' + b.getDate() + ' de ' + MESES[b.getMonth()]; })();
     html += '<section class="card calc">' +
-      '<div class="seg in"><button class="' + (cal.modo === 'mes' ? 'on' : '') + '" data-action="cal-modo" data-v="mes">Mês</button><button class="' + (cal.modo === 'sem' ? 'on' : '') + '" data-action="cal-modo" data-v="sem">Semana</button></div>' +
+      '<div class="seg in cal-seg">' + [['mes', 'Mês'], ['sem', 'Semana'], ['lista', 'Lista']].map(function (o) { return '<button class="' + (cal.modo === o[0] ? 'on' : '') + '" data-action="cal-modo" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div>' +
       '<div class="cal-h"><button class="cal-nav" data-action="cal-mov" data-v="-1" aria-label="Anterior">‹</button><b>' + esc(titulo.charAt(0).toUpperCase() + titulo.slice(1)) + '</b><button class="cal-nav" data-action="cal-mov" data-v="1" aria-label="Próximo">›</button></div>' +
-      '<div class="cal">' + ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(function (x) { return '<em>' + x + '</em>'; }).join('') + dias.join('') + '</div>' +
-      '<div class="leg"><span><i class="l-meu"></i>Você está escalado</span><span><i class="l-ev"></i>Culto (outra escala)</span><span><i class="l-hoje"></i>Hoje</span></div></section>';
+      (cal.modo === 'lista' ? lista : '<div class="cal">' + ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(function (x) { return '<em>' + x + '</em>'; }).join('') + dias.join('') + '</div>') +
+      '<div class="leg"><span><i class="l-meu"></i>Você está escalado</span><span><i class="l-ev"></i>Culto (outra escala)</span><span><i class="l-ind"></i>Indisponível</span><span><i class="l-hoje"></i>Hoje</span></div></section>';
 
     // escala do dia
     var doDia = (porDia[cal.sel] || []).slice().sort(sortEv);
-    html += '<section class="card"><div class="t">Escala do dia</div><div class="prox-d">' + esc(fmtLong(cal.sel)) + '</div>';
+    html += '<section class="card dia-esc"><div class="t">Escala do dia</div><div class="prox-d">' + esc(fmtLong(cal.sel)) + '</div>';
     if (!doDia.length) html += '<p class="mut" style="margin-bottom:0">Nenhum culto marcado neste dia.' + (isAdmin() ? ' <a href="#" data-action="ev-new">Criar evento</a>' : '') + '</p>';
     doDia.forEach(function (e, n) {
       var mine = e.slots.find(function (s) { return s.memberId === db.meId; });
       var ppl = pessoasNo(e);
       var semConf = 0;
-      html += (n ? '<hr class="sep">' : '') + '<div class="mini tags"><span>' + esc(e.title) + '</span><span>🕒 ' + esc(e.time) + '</span>' + (e.published ? '' : '<span class="rasc">rascunho</span>') + '</div>';
-      if (mine) html += '<div class="voce"><span>♪</span><div><b>Você está nesta escala</b><small>' + esc(memberRolesIn(e, db.meId).join(' + ')) + ' · ' + esc(mine.status === 'confirmado' ? 'presença confirmada' : mine.status && mine.status !== 'pendente' ? STATUS[mine.status].toLowerCase() : 'aguardando sua confirmação') + '</small></div></div>';
+      html += (n ? '<hr class="sep">' : '') + '<div class="mini tags ic"><span>' + esc(e.title) + '</span><span>' + ico('relogio') + esc(hhmm(e.time)) + '</span>' + (e.published ? '' : '<span class="rasc">rascunho</span>') + '</div>';
+      if (!/ensaio/i.test(e.title)) {
+        var en = ensaioDe(e);
+        html += '<div class="ens"><span class="ens-ic">' + ico('agenda') + '</span><div><small>ENSAIO</small><div class="' + (en ? '' : 'mut') + '">' +
+          (en ? esc(fmtLong(en.date)) + ' · ' + esc(hhmm(en.time)) : 'Sem ensaio para este culto') + '</div></div>' +
+          (!en && isAdmin() ? '<button class="btn ghost sm" data-action="ens-new" data-ev="' + e.id + '" style="margin-left:auto">+ Marcar</button>' : '') + '</div>';
+      }
+      if (mine) html += '<div class="voce"><div class="voce-h"><span>♪</span><div><b>Você está nesta escala</b><small>' + esc(memberRolesIn(e, db.meId).join(' + ')) + ' · ' + esc(mine.status === 'confirmado' ? 'presença confirmada' : mine.status && mine.status !== 'pendente' ? STATUS[mine.status].toLowerCase() : 'aguardando sua confirmação') + '</small></div></div>' +
+        (e.published && e.date >= t ? '<div class="prox-b" style="margin-top:10px">' +
+          (mine.status === 'confirmado' ? '<span class="btn sm ok-btn">✓ Confirmado</span>' : '<button class="btn sm" data-action="slot-status" data-v="confirmado" data-ev="' + e.id + '" data-id="' + mine.id + '">Confirmar presença</button>') +
+          (mine.status === 'troca' ? '<span class="btn sec sm">⇄ Troca pedida</span>' : '<button class="btn sec sm" data-action="slot-status" data-v="troca" data-ev="' + e.id + '" data-id="' + mine.id + '">⇄ Pedir troca</button>') + '</div>' : '') + '</div>';
       var linhas = ppl.map(function (mid) {
         var p = member(mid), s = e.slots.find(function (x) { return x.memberId === mid; }), eu = mid === db.meId;
         var st = s.status || 'pendente'; if (st === 'pendente') semConf++;
         return '<li class="pes' + (eu ? ' eu' : '') + '"><span class="av"' + avSty(mid) + '>' + avIn(p) + '</span>' +
-          '<div class="grow"><div class="name ell">' + esc(p ? p.name : 'Removido') + '</div><div class="sub">' + esc(memberRolesIn(e, mid).join(' + ')) + '</div></div>' +
+          '<div class="grow"><div class="name ell">' + esc(p ? p.name : 'Removido') + '</div><div class="sub">' + esc(memberRolesIn(e, mid).join(' + ')) +
+          (p && p.mainRole && !e.slots.some(function (x) { return x.memberId === mid && x.roleId === p.mainRole; }) ? ' · habilidade extra' : '') + '</div></div>' +
           (eu ? '<span class="badge">VOCÊ</span>' : '') + '<span class="st st-' + st + '">' + STATUS[st] + '</span></li>';
       });
       html += '<div class="sub-t">Equipe · ' + ppl.length + (ppl.length === 1 ? ' pessoa' : ' pessoas') + (semConf ? ' <span class="sc">· ' + semConf + ' sem confirmar</span>' : '') + '</div>' +
         (linhas.length ? '<ul class="list pl">' + linhas.join('') + '</ul>' : '<p class="mut">Ninguém escalado ainda.</p>');
       var mus = musicasNo(e);
-      if (mus.length) html += '<div class="sub-t">Repertório do culto</div><ul class="list pl">' + mus.map(function (o, k) {
+      if (mus.length) html += '<div class="sub-t">Músicas do culto · ' + mus.length + '</div><ul class="list pl">' + mus.map(function (o) {
         var sg = song(o.songId), tom = o.key || sg.key;
-        return '<li class="pes tap" data-action="ord-open" data-ev="' + e.id + '" data-id="' + sg.id + '"><span class="num">' + (k + 1) + '</span><div class="grow"><div class="name ell">' + esc(sg.title) + '</div>' + (sg.artist ? '<div class="sub">' + esc(sg.artist) + '</div>' : '') + '</div>' + (tom ? '<span class="key sm">Tom ' + esc(tom) + '</span>' : '') + '</li>';
+        return '<li class="pes tap" data-action="ord-open" data-ev="' + e.id + '" data-id="' + sg.id + '"><span class="mtile">♪</span><div class="grow"><div class="name ell">' + esc(sg.title) + '</div><div class="sub">' + esc([sg.category, tom ? 'Tom ' + tom : ''].filter(Boolean).join(' · ') || sg.artist || '') + (o.note ? ' · <b class="ori">com orientação</b>' : '') + '</div></div><span class="chev">›</span></li>';
       }).join('') + '</ul>';
-      else html += '<div class="sub-t">Repertório do culto</div><p class="mut" style="margin:0">Ainda sem músicas. <a href="#/escalas/' + e.id + '">Montar repertório</a></p>';
+      else html += '<div class="sub-t">Músicas do culto</div><p class="mut" style="margin:0">Ainda sem músicas. <a href="#/escalas/' + e.id + '">Montar repertório</a></p>';
     });
     html += '</section>';
 
+    html += '<div class="ini-x">';
     if (isAdmin() && (db.pending || []).length) html += '<section class="card"><div class="t">Pedidos para entrar</div><p style="margin-top:0">' + db.pending.length + ' pessoa(s) aguardando sua aprovação.</p><a class="btn sm" href="#/equipe/membros">Ver pedidos</a></section>';
     html += '<section class="card"><div class="t">Convidar a equipe</div>' +
       '<p class="mut" style="margin-top:0">Mande o link do app. A pessoa cria a conta com nome e senha e você aprova aqui.</p>' +
-      '<button class="btn sec sm" data-action="invite-share">Convidar pelo WhatsApp</button></section>';
+      '<button class="btn sec sm" data-action="invite-share">Convidar pelo WhatsApp</button></section></div>';
     $app.innerHTML = html;
   }
   function sheetPend() {
@@ -833,10 +884,10 @@
     $app.innerHTML = html;
   }
 
-  function sheetEvent(e) {
+  function sheetEvent(e, pre) {
     var isNew = !e;
     var wd0 = (db.org.cultoDias || [0])[0];
-    e = e || { title: 'Culto de ' + DIAS[wd0].toLowerCase(), date: nextWeekday(wd0), time: db.org.cultoHora || '19:30', notes: '' };
+    e = e || pre || { title: 'Culto de ' + DIAS[wd0].toLowerCase(), date: nextWeekday(wd0), time: db.org.cultoHora || '19:30', notes: '' };
     var html = '<h2>' + (isNew ? 'Novo evento' : 'Editar evento') + '</h2><form id="f-event" data-id="' + (e.id || '') + '">' +
       '<label for="e-title">Nome</label><input type="text" id="e-title" required value="' + esc(e.title) + '" list="e-sug">' +
       '<datalist id="e-sug">' + DIAS.map(function (d) { return '<option>Culto de ' + d.toLowerCase() + '</option>'; }).join('') + '<option>Ensaio</option><option>Culto de jovens</option><option>Santa ceia</option></datalist>' +
@@ -947,7 +998,7 @@
   var NOTE_IX = { C: 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3, E: 4, Fb: 4, 'E#': 5, F: 5, 'F#': 6, Gb: 6, G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11, Cb: 11, 'B#': 0 };
   var CHORD_RE = /^([A-G](?:#|b)?)([^\s\/]*)(?:\/([A-G](?:#|b)?))?$/;
   var QUAL_RE = /^(m|maj|min|dim|aug|sus|add|M|º|°|\+|-|[0-9]|\(|\)|b|#|\/|,|7M|9|11|13)*$/;
-  var ui2 = { tab: 'musicas', sel: null, q: '', cat: '', semis: 0, simple: true, scroll: 0, scrollT: null };
+  var ui2 = { tab: 'musicas', sel: null, q: '', cat: '', semis: 0, simple: true, scroll: 0, scrollT: null, speed: 4, full: false, mtab: 'cifra', capoSel: null };
 
   function songs() { db.songs = db.songs || []; return db.songs; }
   function song(id) { return songs().find(function (s) { return s.id === id; }); }
@@ -974,7 +1025,10 @@
   function keyPlus(key, semis) {
     if (!key) return '';
     var m = /^([A-G](?:#|b)?)(.*)$/.exec(key); if (!m) return key;
-    return tNote(m[1], semis, useFlats(key)) + m[2];
+    if (!semis) return key;
+    // grafia mais comum do tom: Bb, Eb e Ab (G#m no menor); o resto com sustenido
+    var r = (NOTE_IX[m[1]] + semis + 1200) % 12, menor = /^m(?!aj)/.test(m[2]);
+    return tNote(m[1], semis, r === 10 || r === 3 || (r === 8 && !menor) || (r === 5)) + m[2];
   }
   function semisBetween(from, to) {
     var a = /^([A-G](?:#|b)?)/.exec(from || ''), b = /^([A-G](?:#|b)?)/.exec(to || '');
@@ -1041,7 +1095,96 @@
     if (/4|sus/.test(q)) return 'sus4';
     return minor ? 'm' : '';
   }
+  // ---------- acordes para vários instrumentos ----------
+  var INSTS = [
+    { id: 'violao', nome: 'Violão e guitarra', ic: '🎸' },
+    { id: 'teclado', nome: 'Teclado', ic: '🎹' },
+    { id: 'ukulele', nome: 'Ukulele', ic: '🪕', af: [7, 0, 4, 9] },
+    { id: 'cavaco', nome: 'Cavaco', ic: '🪕', af: [2, 7, 11, 2] },
+    { id: 'viola', nome: 'Viola caipira', ic: '🪕', af: [9, 2, 6, 9, 2] }
+  ];
+  var QUAL_IV = { '': [0, 4, 7], m: [0, 3, 7], '7': [0, 4, 7, 10], m7: [0, 3, 7, 10], maj7: [0, 4, 7, 11], sus4: [0, 5, 7], sus2: [0, 2, 7], add9: [0, 4, 7, 2], madd9: [0, 3, 7, 2],
+    '6': [0, 4, 7, 9], m6: [0, 3, 7, 9], dim: [0, 3, 6], m7b5: [0, 3, 6, 10], aug: [0, 4, 8], '7sus4': [0, 5, 7, 10] };
+  var acPref = (function () { try { return JSON.parse(localStorage.getItem('ml.acordes')) || {}; } catch (e) { return {}; } })();
+  if (!acPref.inst) acPref.inst = 'violao';
+  if (acPref.ini == null) acPref.ini = true;
+  function acSave() { localStorage.setItem('ml.acordes', JSON.stringify(acPref)); }
+  function instAtual() { return INSTS.find(function (x) { return x.id === acPref.inst; }) || INSTS[0]; }
+  function chordNotes(name) {
+    var m = CHORD_RE.exec(name || ''); if (!m) return null;
+    var ri = NOTE_IX[m[1]]; if (ri == null) return null;
+    var iv = QUAL_IV[chordQual(m[2])] || QUAL_IV[''];
+    return { root: ri, iv: iv, tones: iv.map(function (x) { return (ri + x) % 12; }), bass: m[3] != null ? NOTE_IX[m[3]] : null };
+  }
+  var genCache = {};
+  // Procura posições tocáveis em instrumento de 4 ou 5 cordas (cada corda toca uma nota do acorde).
+  function genShapes(af, name) {
+    var key = af.join('.') + '|' + name; if (genCache[key]) return genCache[key];
+    var cn = chordNotes(name); if (!cn) return (genCache[key] = []);
+    var need = [cn.tones[0], cn.tones[1]]; if (cn.iv.length > 3) need.push(cn.tones[3]);
+    var res = [], seen = {};
+    for (var base = 1; base <= 10; base++) {
+      var opts = af.map(function (s) {
+        var o = [];
+        for (var f = 0; f <= base + 3; f++) if ((f === 0 || f >= base) && cn.tones.indexOf((s + f) % 12) >= 0) o.push(f);
+        return o;
+      });
+      (function walk(i, cur) {
+        if (i === af.length) {
+          var pcs = cur.map(function (f, k) { return (af[k] + f) % 12; });
+          if (!need.every(function (t) { return pcs.indexOf(t) >= 0; })) return;
+          var fr = cur.filter(function (f) { return f > 0; });
+          var span = fr.length ? Math.max.apply(null, fr) - Math.min.apply(null, fr) : 0; if (span > 3) return;
+          var k = cur.join(','); if (seen[k]) return; seen[k] = 1;
+          var score = (fr.length ? Math.max.apply(null, fr) : 0) * 2 + span + fr.length * 0.5 - cur.filter(function (f) { return f === 0; }).length * 0.3 +
+            (pcs[0] === cn.root ? -0.6 : 0) + (new Set(pcs).size < Math.min(cn.tones.length, af.length) ? 1 : 0);
+          res.push({ sh: cur.slice(), s: score });
+          return;
+        }
+        opts[i].forEach(function (f) { cur.push(f); walk(i + 1, cur); cur.pop(); });
+      })(0, []);
+    }
+    res.sort(function (a, b) { return a.s - b.s; });
+    return (genCache[key] = res.slice(0, 4).map(function (x) { return x.sh; }));
+  }
+  function kbSvg(name, inv, small) {
+    var cn = chordNotes(name); if (!cn) return '';
+    var notes = cn.tones.slice(0, 4), n = notes.length; inv = (inv || 0) % n;
+    var ord = notes.slice(inv).concat(notes.slice(0, inv)), abs = [], last = -1;
+    ord.forEach(function (pc) { var a = pc; while (a <= last) a += 12; abs.push(a); last = a; });
+    var lo = abs[0] >= 12 ? 12 : 0; abs = abs.map(function (a) { return a - lo; });
+    var bass = cn.bass != null ? cn.bass : null;
+    var WH = [0, 2, 4, 5, 7, 9, 11], BL = { 1: 0, 3: 1, 6: 3, 8: 4, 10: 5 };
+    var ww = 14, wh = 58, W = ww * 14, o = '<svg viewBox="-2 -2 ' + (W + 4) + ' ' + (wh + 4) + '" width="' + (small ? 150 : 196) + '" role="img" aria-label="Acorde ' + esc(name) + ' no teclado">';
+    for (var i = 0; i < 14; i++) {
+      var semi = WH[i % 7] + 12 * Math.floor(i / 7), on = abs.indexOf(semi) >= 0, isB = bass != null && i < 7 && WH[i % 7] === bass;
+      o += '<rect x="' + (i * ww) + '" y="0" width="' + ww + '" height="' + wh + '" rx="2" class="kw' + (on ? ' on' : '') + (isB ? ' bs' : '') + '"/>';
+    }
+    for (var j = 0; j < 14; j++) {
+      var oc = Math.floor(j / 7), w = j % 7, bk = [1, 3, 6, 8, 10].filter(function (b) { return BL[b] === w; })[0];
+      if (bk == null) continue;
+      var s2 = bk + 12 * oc, on2 = abs.indexOf(s2) >= 0, isB2 = bass != null && oc === 0 && bk === bass;
+      o += '<rect x="' + (j * ww + ww * 0.65) + '" y="0" width="' + (ww * 0.7) + '" height="' + (wh * 0.6) + '" rx="2" class="kb' + (on2 ? ' on' : '') + (isB2 ? ' bs' : '') + '"/>';
+    }
+    return o + '</svg>';
+  }
+  function sheetAcordes() {
+    var cur = acPref.inst;
+    openSheet('<h2>Acordes para</h2><div class="inst-grid">' + INSTS.map(function (x) {
+      return '<button class="inst' + (cur === x.id ? ' on' : '') + '" data-action="ac-inst" data-v="' + x.id + '"><span>' + x.ic + '</span>' + esc(x.nome) + '</button>';
+    }).join('') + '</div><hr class="sep"><div class="t" style="margin-top:12px">Configurações de exibição</div>' +
+      [['ini', 'No início'], ['fim', 'No fim'], ['fix', 'Fixar no topo']].map(function (o) {
+        var on = !!acPref[o[0]];
+        return '<div class="fn on"><span class="grow">' + o[1] + '</span><button class="sw' + (on ? ' on' : '') + '" role="switch" aria-checked="' + on + '" aria-label="' + o[1] + '" data-action="ac-opt" data-v="' + o[0] + '"><i></i></button></div>';
+      }).join('') + '<button class="btn sec full" data-action="close" style="margin-top:12px">Fechar</button>');
+  }
   function chordShapes(name) {
+    var ins = instAtual();
+    if (ins.id === 'teclado') { var cnk = chordNotes(name); return cnk ? cnk.tones.slice(0, 4).map(function (_, i) { return ['kb', i]; }) : []; }
+    if (ins.af) return genShapes(ins.af, name);
+    return guitarShapes(name);
+  }
+  function guitarShapes(name) {
     var m = CHORD_RE.exec(name || ''); if (!m) return [];
     var root = m[1], q = chordQual(m[2]), ri = NOTE_IX[root]; if (ri == null) return [];
     var out = [], seen = {};
@@ -1055,14 +1198,14 @@
       if (f === 0) add(c.t.map(function (v) { return v == null ? -1 : v + 12; }));
     });
     out.sort(function (a, b) { return Math.max.apply(null, a) - Math.max.apply(null, b); });
-    if (!out.length && q) return chordShapes(root + (/^m/.test(q) ? 'm' : ''));
+    if (!out.length && q) return guitarShapes(root + (/^m/.test(q) ? 'm' : ''));
     return out;
   }
   function chordShape(name) { return chordShapes(name)[0] || null; }
   function barreOf(sh) {
     var fr = sh.filter(function (v) { return v > 0; }); if (!fr.length) return null;
     var min = Math.min.apply(null, fr);
-    if (sh[5] !== min || sh.filter(function (v) { return v === min; }).length < 2) return null;
+    if (sh[sh.length - 1] !== min || sh.filter(function (v) { return v === min; }).length < 2) return null;
     var first = sh.indexOf(min);
     return sh.slice(first).every(function (v) { return v < 0 || v >= min; }) ? { fret: min, from: first } : null;
   }
@@ -1077,22 +1220,25 @@
   function chordSvg(name, sh, small, capo) {
     sh = sh || chordShape(name);
     if (!sh) return '';
+    if (sh[0] === 'kb') return kbSvg(name, sh[1], small);
+    var NS = sh.length, L = NS - 1;
+    if (acPref.inst !== 'violao') capo = 0;
     var fr = sh.filter(function (v) { return v > 0; });
     var max = Math.max.apply(null, fr.concat([0])), min = Math.min.apply(null, fr.length ? fr : [1]);
     var start = max <= 4 ? 1 : min, N = 5, fing = fingersOf(sh), bar = barreOf(sh);
-    var sx = 16, sy = 20, x0 = 26, y0 = 14, W = x0 + 5 * sx + 20, H = y0 + N * sy + 22;
+    var sx = NS > 5 ? 16 : 20, sy = 20, x0 = 26, y0 = 14, W = x0 + L * sx + 20, H = y0 + N * sy + 22;
     var o = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + (small ? W * 0.72 : W) + '" height="' + (small ? H * 0.72 : H) + '" role="img" aria-label="Acorde ' + esc(name) + '">';
-    for (var i = 0; i < 6; i++) o += '<line x1="' + (x0 + i * sx) + '" y1="' + y0 + '" x2="' + (x0 + i * sx) + '" y2="' + (y0 + N * sy) + '" class="st"/>';
-    for (var j = 0; j <= N; j++) o += '<line x1="' + x0 + '" y1="' + (y0 + j * sy) + '" x2="' + (x0 + 5 * sx) + '" y2="' + (y0 + j * sy) + '" class="fr"/>';
+    for (var i = 0; i < NS; i++) o += '<line x1="' + (x0 + i * sx) + '" y1="' + y0 + '" x2="' + (x0 + i * sx) + '" y2="' + (y0 + N * sy) + '" class="st"/>';
+    for (var j = 0; j <= N; j++) o += '<line x1="' + x0 + '" y1="' + (y0 + j * sy) + '" x2="' + (x0 + L * sx) + '" y2="' + (y0 + j * sy) + '" class="fr"/>';
     if (capo && start === 1) {
-      o += '<rect x="' + (x0 - 4) + '" y="' + (y0 - 7) + '" width="' + (5 * sx + 8) + '" height="10" rx="3" class="capo"/>' +
-        '<text x="' + (x0 + 2.5 * sx) + '" y="' + (y0 + 1) + '" text-anchor="middle" class="capot">CAPO</text>' +
+      o += '<rect x="' + (x0 - 4) + '" y="' + (y0 - 7) + '" width="' + (L * sx + 8) + '" height="10" rx="3" class="capo"/>' +
+        '<text x="' + (x0 + L / 2 * sx) + '" y="' + (y0 + 1) + '" text-anchor="middle" class="capot">CAPO</text>' +
         '<text x="' + (x0 - 9) + '" y="' + (y0 + 2) + '" text-anchor="end" class="fn">' + capo + '</text>';
-    } else if (start === 1) o += '<line x1="' + x0 + '" y1="' + y0 + '" x2="' + (x0 + 5 * sx) + '" y2="' + y0 + '" class="nut"/>';
+    } else if (start === 1) o += '<line x1="' + x0 + '" y1="' + y0 + '" x2="' + (x0 + L * sx) + '" y2="' + y0 + '" class="nut"/>';
     if (start > 1) o += '<text x="' + (x0 - 8) + '" y="' + (y0 + sy * 0.68) + '" text-anchor="end" class="fn">' + start + 'ª</text>';
     if (bar) {
       var by = y0 + (bar.fret - start + 0.5) * sy;
-      o += '<rect x="' + (x0 + bar.from * sx - 7) + '" y="' + (by - 7) + '" width="' + ((5 - bar.from) * sx + 14) + '" height="14" rx="7" class="dot"/>' +
+      o += '<rect x="' + (x0 + bar.from * sx - 7) + '" y="' + (by - 7) + '" width="' + ((L - bar.from) * sx + 14) + '" height="14" rx="7" class="dot"/>' +
         '<text x="' + (x0 + bar.from * sx) + '" y="' + (by + 4) + '" text-anchor="middle" class="fg">1</text>';
     }
     sh.forEach(function (v, k) {
@@ -1117,14 +1263,14 @@
     return tNote(m[1], capo, false) + m[2];
   }
   function chordStrip() {
-    var box = document.getElementById('chord-strip'); if (!box) return;
+    var boxes = $app.querySelectorAll('.chord-strip'); if (!boxes.length) return;
     var names = [];
     Array.prototype.forEach.call($app.querySelectorAll('.chart b[data-c]'), function (b) { var c = b.getAttribute('data-c'); if (names.indexOf(c) < 0) names.push(c); });
     names = names.filter(function (c) { return chordShape(c); });
-    box.hidden = !names.length;
-    box.innerHTML = names.map(function (c) {
+    var html = names.map(function (c) {
       return '<button type="button" class="cs-item" data-chord="' + esc(c) + '"><span>' + esc(c) + '</span>' + chordSvg(c, chordVar(c).sh, true, ui2.capo) + '</button>';
     }).join('');
+    Array.prototype.forEach.call(boxes, function (box) { box.hidden = !names.length; box.innerHTML = html; });
   }
   var $tip = null, tipFor = null, tipName = '', tipPinned = false;
   function tipHtml(name) {
@@ -1208,10 +1354,10 @@
     var list = songs().filter(songMatches).sort(sortTab);
     var nums = songNums();
     var sel = ui2.sel;
-    var html = top(db.org.name, 'Músicas', '<div class="actions" style="margin:0;gap:6px">' + (tabSongs.length ? '<button class="btn sec sm" data-action="sel-toggle" style="white-space:nowrap">' + (sel ? '✕ Cancelar' : '☑ Escolher') + '</button><button class="btn sec sm" data-action="print-open" data-what="lista" aria-label="Imprimir">🖨</button>' : '') +
+    var html = top(tabSongs.length + (harpa ? ' hinos da Harpa' : ' músicas cadastradas no ministério'), 'Músicas', '<div class="actions" style="margin:0;gap:6px">' + (tabSongs.length ? '<button class="btn sec sm" data-action="sel-toggle" style="white-space:nowrap">' + (sel ? '✕ Cancelar' : '☑ Escolher') + '</button><button class="btn sec sm" data-action="print-open" data-what="lista" aria-label="Imprimir">🖨</button>' : '') +
       (admin ? '<button class="btn sm" style="white-space:nowrap" data-action="song-new">+ Música</button>' : '') + '</div>');
     html += '<div class="seg"><button data-action="song-tab" data-v="musicas" class="' + (harpa ? '' : 'on') + '">♪ Músicas</button><button data-action="song-tab" data-v="harpa" class="' + (harpa ? 'on' : '') + '">📖 Harpa Cristã</button></div>';
-    html += '<div class="card" style="padding:10px 12px"><input type="text" id="song-q" placeholder="' + (harpa ? 'Buscar hino por nome ou número' : 'Buscar por nome ou cantor') + '" value="' + esc(ui2.q) + '">' + (harpa ? '' :
+    html += '<div class="card" style="padding:10px 12px"><input type="search" class="srch" id="song-q" placeholder="' + (harpa ? 'Buscar hino por nome ou número' : 'Buscar por nome ou cantor') + '" value="' + esc(ui2.q) + '">' + (harpa ? '' :
       '<div class="chips" style="margin-top:10px"><button class="chip' + (ui2.cat ? '' : ' on') + '" data-action="song-cat" data-v="">Todas</button>' +
       CATS.map(function (c) { return '<button class="chip' + (ui2.cat === c ? ' on' : '') + '" data-action="song-cat" data-v="' + c + '">' + c + '</button>'; }).join('') + '</div>') + '</div>';
     if (harpa && !tabSongs.length) {
@@ -1223,15 +1369,14 @@
         (admin ? 'Cadastre as músicas do ministério com tom, link do YouTube e cifra.' : 'O administrador ainda não cadastrou músicas.') + '</p>' +
         (admin ? '<button class="btn" data-action="song-new">Cadastrar primeira música</button>' : '') + '</section>';
     } else {
-      html += '<section class="card"><ul class="list">' + (list.length ? list.map(function (s) {
+      html += '<section class="card"><ul class="list c2">' + (list.length ? list.map(function (s) {
         var used = events().filter(function (e) { return (e.order || []).some(function (o) { return o.songId === s.id; }); }).length;
         if (sel) return '<li class="item tap" data-action="sel-song" data-id="' + s.id + '"><div class="selbox' + (sel[s.id] ? ' on' : '') + '">' + (sel[s.id] ? '✓' : '') + '</div><div class="num">' + nums[s.id] + '</div><div class="key">' + esc(s.key || '–') + '</div>' +
           '<div class="grow"><div class="name ell">' + esc(s.title) + '</div><div class="sub">' + esc(s.artist || (isHarpa(s) ? 'Harpa Cristã' : 'Sem cantor')) + (ytId(s.youtube) ? ' · ▶ vídeo' : '') + '</div></div></li>';
-        return '<li class="item tap" data-action="song-open" data-id="' + s.id + '"><div class="num">' + nums[s.id] + '</div><div class="key">' + esc(s.key || '–') + '</div>' +
-          '<div class="grow"><div class="name ell">' + esc(s.title) + '</div><div class="sub">' + esc(s.artist || (isHarpa(s) ? 'Harpa Cristã' : 'Sem cantor')) +
-          (s.category ? ' · ' + esc(s.category) : '') + (used ? ' · tocada ' + used + 'x' : '') + '</div></div>' +
-          '<button class="rowprint" data-action="print-open" data-what="song" data-id="' + s.id + '" aria-label="Imprimir ' + esc(s.title) + '">🖨</button>' +
-          (ytId(s.youtube) ? '<span class="mut">▶</span>' : '') + '</li>';
+        return '<li class="item tap mrow" data-action="song-open" data-id="' + s.id + '"><div class="mtile" title="Nº ' + nums[s.id] + '">♪<i>' + nums[s.id] + '</i></div>' +
+          '<div class="grow"><div class="name ell">' + esc(s.title) + '</div><div class="sub">' + esc([s.category || (isHarpa(s) ? 'Harpa Cristã' : ''), s.key ? 'Tom ' + s.key : '', s.artist].filter(Boolean).join(' · ')) +
+          (used ? ' · tocada ' + used + 'x' : '') + (ytId(s.youtube) ? ' · ▶' : '') + '</div></div>' +
+          '<button class="rowprint" data-action="print-open" data-what="song" data-id="' + s.id + '" aria-label="Imprimir ' + esc(s.title) + '">🖨</button><span class="chev">›</span></li>';
       }).join('') : '<li class="item mut">Nada encontrado.</li>') + '</ul></section>';
     }
     if (sel) {
@@ -1253,33 +1398,99 @@
     var base = semisBetween(s.key, item && item.key);
     var semis = base + ui2.semis;
     var curKey = keyPlus(s.key, semis);
-    var vid = ytId(s.youtube);
-    var html = '<header class="top"><a class="back" href="' + (ev ? '#/escalas/' + ev.id : '#/musicas') + '">‹ ' + (ev ? esc(ev.title) : isHarpa(s) ? 'Harpa Cristã' : 'Músicas') + '</a>' +
-      '<div class="row"><h1><span class="mut" style="font-size:.7em">' + (isHarpa(s) ? 'Harpa ' : '') + songNums()[s.id] + '.</span> ' + esc(s.title) + '</h1>' + (isAdmin() ? '<button class="btn ghost sm" data-action="song-edit" data-id="' + s.id + '">Editar</button>' : '') + '</div>' +
-      '<small>' + esc(s.artist || '') + (s.bpm ? ' · ' + esc(s.bpm) + ' BPM' : '') + '</small></header>';
-    if (vid) html += '<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/' + vid + '" title="Vídeo" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>';
-    html += '<div class="seg"><button data-action="song-simple" data-v="1" class="' + (ui2.simple ? 'on' : '') + '">Simplificada</button>' +
-      '<button data-action="song-simple" data-v="0" class="' + (ui2.simple ? '' : 'on') + '">Original</button></div>';
+    var vid = ytId(s.youtube), aud = s.audioUrl;
+    ui2.songId = s.id; ui2.evId = ev ? ev.id : null;
     var hasS = !!(s.chordsSimple || '').trim(), txt = ui2.simple && hasS ? s.chordsSimple : (s.chords || s.chordsSimple);
     var autoSimple = ui2.simple && !hasS;
-    if (ui2.simple && !hasS && s.chords) html += '<p class="mut" style="margin:-6px 16px 8px;font-size:12px">Simplificada gerada automaticamente da original.' + (isAdmin() ? ' Em Editar você pode colar a sua.' : '') + '</p>';
-    if (!ui2.simple && !s.chords && hasS) html += '<p class="mut" style="margin:-6px 16px 8px;font-size:12px">Versão original ainda não cadastrada; mostrando a simplificada.</p>';
-    ui2.capo = capoOf(txt);
-    if (txt) html += '<div id="chord-strip" class="chord-strip" hidden></div>';
-    html += '<section class="card chart">' + (txt ? renderChart(txt, semis, autoSimple, curKey) : '<p class="mut">Cifra ainda não cadastrada.' + (isAdmin() ? ' Toque em Editar para colar a cifra.' : '') + '</p>') + '</section>';
-    if (s.notes) html += '<section class="card"><div class="t">Observações</div><div style="white-space:pre-wrap">' + esc(s.notes) + '</div></section>';
-    html += '<div style="height:70px"></div>';
-    html += '<div class="toolbar"><div class="tk"><button data-action="song-t" data-v="-1">−</button><span>Tom <b>' + esc(curKey || '?') + '</b></span><button data-action="song-t" data-v="1">+</button></div>' +
-      '<button class="tb' + (ui2.scroll ? ' on' : '') + '" data-action="song-scroll">' + (ui2.scroll ? '⏸ Rolando ' + ui2.scroll + 'x' : '⇣ Rolar') + '</button>' +
-      (vid ? '<a class="tb" target="_blank" rel="noopener" href="https://www.youtube.com/watch?v=' + vid + '">YouTube</a>' : '') +
-      '<button class="tb" data-action="print-open" data-what="song" data-id="' + s.id + '"' + (ev ? ' data-ev="' + ev.id + '"' : '') + ' aria-label="Imprimir">🖨</button></div>';
+    var capoTxt = capoOf(txt);
+    var capo = ui2.capoSel == null ? capoTxt : ui2.capoSel;
+    ui2.capo = capo;
+    var shapeSemis = semis - (capo - capoTxt);
+    var chartHtml = txt ? renderChart(txt, shapeSemis, autoSimple, keyPlus(s.key, shapeSemis)) : '<p class="mut">Cifra ainda não cadastrada.' + (isAdmin() ? ' Toque em Editar para colar a cifra.' : '') + '</p>';
+
+    if (ui2.full) {
+      $nav.hidden = true;
+      $app.innerHTML = '<div class="full-top"><button class="cal-nav" data-action="song-full" data-v="0" aria-label="Sair da tela cheia">✕</button><b class="ell">' + esc(s.title) + '</b><button class="key sm" data-action="tom-open" style="border:0">Tom ' + esc(curKey || '?') + ' ▾</button></div>' +
+        '<section class="chart full-chart">' + chartHtml + '</section><div style="height:45vh"></div>' +
+        '<div class="rolbar"><button class="rol-play' + (ui2.scrollT ? ' on' : '') + '" data-action="song-roll" aria-label="' + (ui2.scrollT ? 'Pausar' : 'Rolar') + '">' + (ui2.scrollT ? '❚❚' : '▶') + '</button>' +
+        '<div class="grow"><div class="rol-h"><b>Rolagem automática</b><span class="mut">velocidade <b>' + ui2.speed + '</b></span></div>' +
+        '<input type="range" id="rol-speed" min="1" max="10" value="' + ui2.speed + '" aria-label="Velocidade"></div></div>';
+      return;
+    }
+
+    // Navegação "Música 1 de 4" quando aberta pelo culto
+    var ordSongs = ev ? (ev.order || []).filter(function (o) { return o.type === 'musica' && song(o.songId); }) : [];
+    var pos = ordSongs.findIndex(function (o) { return o.songId === s.id; });
+    var prev = pos > 0 ? ordSongs[pos - 1] : null, next = pos >= 0 && pos < ordSongs.length - 1 ? ordSongs[pos + 1] : null;
+    var html = '<header class="sg-top"><div class="sg-nav">' +
+      '<a class="cal-nav" href="' + (ev ? '#/escalas/' + ev.id : '#/musicas') + '" aria-label="Voltar">‹</a>' +
+      '<span class="mut">' + (ev && pos >= 0 ? 'Música ' + (pos + 1) + ' de ' + ordSongs.length : (isHarpa(s) ? 'Harpa Cristã' : 'Músicas')) + '</span>' +
+      '<span class="sg-r">' + (prev ? '<button class="cal-nav" data-action="ord-open" data-ev="' + ev.id + '" data-id="' + prev.songId + '" aria-label="Música anterior">‹</button>' : '') +
+      (next ? '<button class="cal-nav" data-action="ord-open" data-ev="' + ev.id + '" data-id="' + next.songId + '" aria-label="Próxima música">›</button>' : '') +
+      '<button class="cal-nav" data-action="print-open" data-what="song" data-id="' + s.id + '"' + (ev ? ' data-ev="' + ev.id + '"' : '') + ' aria-label="Imprimir">🖨</button></span></div>' +
+      (ev ? '<div class="t" style="margin:14px 0 2px">' + esc((fmtLong(ev.date) + ' · ' + ev.time).toUpperCase()) + '</div>' : '<div class="t" style="margin:14px 0 2px">' + (isHarpa(s) ? 'Hino ' : 'Nº ') + songNums()[s.id] + '</div>') +
+      '<div class="row"><h1>' + esc(s.title) + '</h1>' + (isAdmin() ? '<button class="btn ghost sm" data-action="song-edit" data-id="' + s.id + '">Editar</button>' : '') + '</div>' +
+      (s.artist ? '<div class="mut">' + esc(s.artist) + '</div>' : '') +
+      (item && item.note ? '<div class="ori-box"><small>ORIENTAÇÃO PARA ESTE CULTO</small>' + esc(item.note) + '</div>' : '') +
+      '<div class="mini"><button class="mini-b" data-action="tom-open">Tom ' + esc(curKey || '?') + ' ▾</button>' + (s.bpm ? '<span>' + esc(s.bpm) + ' BPM</span>' : '') + (s.category ? '<span>' + esc(s.category) + '</span>' : '') + '</div></header>';
+
+    var tabs = [['cifra', 'Cifra'], ['audio', 'Áudio'], ['video', 'Vídeo']];
+    var tab = ui2.mtab || 'cifra';
+    html += '<div class="seg tabs3">' + tabs.map(function (t) {
+      var off = (t[0] === 'audio' && !aud) || (t[0] === 'video' && !vid);
+      return '<button data-action="song-mtab" data-v="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + (off ? ' off' : '') + '">' + t[1] + '</button>';
+    }).join('') + '</div>';
+
+    if (tab === 'video') {
+      html += vid ? '<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/' + vid + '" title="Vídeo" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>' +
+        '<p class="center"><a class="btn sec sm" target="_blank" rel="noopener" href="https://www.youtube.com/watch?v=' + vid + '">Abrir no YouTube</a></p>'
+        : '<section class="card center"><p class="mut">Esta música ainda não tem vídeo.' + (isAdmin() ? ' Em Editar você coloca o link do YouTube.' : '') + '</p></section>';
+    } else if (tab === 'audio') {
+      html += aud ? '<section class="card"><div class="t">Áudio</div><audio controls preload="none" src="' + esc(aud) + '" style="width:100%"></audio></section>'
+        : '<section class="card center"><p class="mut">Esta música ainda não tem áudio.' + (isAdmin() ? ' Em Editar você envia um MP3.' : '') + '</p></section>';
+    } else {
+      html += '<section class="card tc">' +
+        '<div class="tc-row"><button class="grow tom-open" data-action="tom-open"><small>Tom · toque para escolher</small><b>' + esc(curKey || '?') + ' ▾</b></button><button class="cal-nav" data-action="song-t" data-v="-1" aria-label="Baixar tom">−</button><button class="cal-nav" data-action="song-t" data-v="1" aria-label="Subir tom">+</button></div>' +
+        '<div class="tc-row"><div class="grow"><small>Capotraste</small><b>' + (capo ? 'Casa ' + capo + ' <span class="mut" style="font-weight:600">· forma de ' + esc(keyPlus(s.key, shapeSemis) || '?') + '</span>' : 'Sem capo') + '</b></div><button class="cal-nav" data-action="song-capo" data-v="-1" aria-label="Diminuir capotraste"' + (capo ? '' : ' disabled') + '>−</button><button class="cal-nav" data-action="song-capo" data-v="1" aria-label="Aumentar capotraste"' + (capo >= 9 ? ' disabled' : '') + '>+</button></div></section>';
+      html += '<div class="seg"><button data-action="song-simple" data-v="1" class="' + (ui2.simple ? 'on' : '') + '">Simplificada</button>' +
+        '<button data-action="song-simple" data-v="0" class="' + (ui2.simple ? '' : 'on') + '">Original</button></div>';
+      if (ui2.simple && !hasS && s.chords) html += '<p class="mut" style="margin:-6px 16px 8px;font-size:12px">Simplificada gerada automaticamente da original.' + (isAdmin() ? ' Em Editar você pode colar a sua.' : '') + '</p>';
+      if (!ui2.simple && !s.chords && hasS) html += '<p class="mut" style="margin:-6px 16px 8px;font-size:12px">Versão original ainda não cadastrada; mostrando a simplificada.</p>';
+      html += '<div class="ac-bar"><button class="btn sec sm" data-action="ac-open">' + instAtual().ic + ' Acordes: ' + esc(instAtual().nome) + ' ▾</button></div>';
+      if (txt && acPref.ini) html += '<div id="chord-strip" class="chord-strip' + (acPref.fix ? ' fix' : '') + '" hidden></div>';
+      html += '<section class="card chart"><div class="ch-h"><div class="t" style="margin:0">Cifra</div>' + (txt ? '<button class="btn sec sm" data-action="song-full" data-v="1">⛶ Tela cheia e rolagem</button>' : '') + '</div>' + chartHtml + '</section>';
+      if (txt && acPref.fim) html += '<div class="t" style="margin:4px 16px 6px">Acordes da música</div><div class="chord-strip" hidden></div>';
+      if (s.notes) html += '<section class="card"><div class="t">Observações</div><div style="white-space:pre-wrap">' + esc(s.notes) + '</div></section>';
+    }
     $app.innerHTML = html;
-    chordStrip();
+    if (tab === 'cifra') chordStrip();
   }
-  function stopScroll() { clearInterval(ui2.scrollT); ui2.scrollT = null; ui2.scroll = 0; }
+  // Janela de tom: meio tom para baixo/cima, escolher o tom direto ou restaurar o original.
+  var TONS = ['A', 'Bb', 'B', 'C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab'];
+  var TONS_M = ['Am', 'Bbm', 'Bm', 'Cm', 'C#m', 'Dm', 'Ebm', 'Em', 'Fm', 'F#m', 'Gm', 'G#m'];
+  function tomBase(s) { var ev = ui2.evId ? event(ui2.evId) : null; var it = ev && (ev.order || []).find(function (o) { return o.songId === s.id; }); return semisBetween(s.key, it && it.key); }
+  function sheetTom() {
+    var s = song(ui2.songId); if (!s || !s.key) { toast('Esta música ainda não tem tom cadastrado'); return; }
+    var cur = keyPlus(s.key, tomBase(s) + ui2.semis), menor = /m(?!aj)/.test(s.key.replace(/^[A-G][#b]?/, ''));
+    var lista = menor ? TONS_M : TONS, curIx = NOTE_IX[(/^[A-G][#b]?/.exec(cur) || [''])[0]];
+    var curNome = lista.filter(function (k) { return NOTE_IX[(/^[A-G][#b]?/.exec(k))[0]] === curIx; })[0] || cur;
+    $box.innerHTML = '<h2>Tom: <span style="color:var(--a)">' + esc(curNome) + '</span></h2>' +
+      '<div class="tom-box"><div class="tom-meio"><button class="tom-b" data-action="song-t" data-v="-1">−1/2 tom</button><button class="tom-b" data-action="song-t" data-v="1">+1/2 tom</button></div>' +
+      '<div class="tom-grid">' + lista.map(function (k) {
+        var on = NOTE_IX[(/^[A-G][#b]?/.exec(k))[0]] === curIx;
+        return '<button class="tom-k' + (on ? ' on' : '') + '" data-action="tom-set" data-v="' + k + '">' + k + '</button>';
+      }).join('') + '</div></div>' +
+      '<button class="tom-rest" data-action="tom-reset"' + (ui2.semis ? '' : ' disabled') + '>↺ Restaurar' + (ui2.semis ? ' (' + esc(keyPlus(s.key, tomBase(s))) + ')' : '') + '</button>';
+    $sheet.hidden = false; ui2.tomOpen = true;
+  }
+  function stopScroll() { clearInterval(ui2.scrollT); ui2.scrollT = null; ui2.scroll = 0; ui2.acc = 0; }
   function startScroll() {
-    clearInterval(ui2.scrollT);
-    ui2.scrollT = setInterval(function () { window.scrollBy(0, ui2.scroll); }, 60);
+    clearInterval(ui2.scrollT); ui2.acc = 0;
+    ui2.scrollT = setInterval(function () {
+      ui2.acc += ui2.speed * 0.25;
+      var px = Math.floor(ui2.acc); if (px) { window.scrollBy(0, px); ui2.acc -= px; }
+      if (window.innerHeight + window.scrollY >= document.body.scrollHeight - 2) { stopScroll(); render(); }
+    }, 40);
   }
 
   function sheetSong(s, harpaNew) {
@@ -1447,7 +1658,8 @@
       '<label for="or-t">Tipo</label><select id="or-t">' + Object.keys(OTYPES).map(function (k) { return '<option value="' + k + '"' + (o.type === k ? ' selected' : '') + '>' + OTYPES[k] + '</option>'; }).join('') + '</select>' +
       '<div id="or-music"><label for="or-s">Música</label><select id="or-s">' + sOpts + '</select>' +
       (songs().length ? '' : '<p class="mut">Cadastre músicas na aba Músicas primeiro.</p>') +
-      '<label for="or-k">Tom neste culto</label><select id="or-k"><option value="">Tom original</option>' + keys.map(function (k) { return '<option' + (o.key === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select></div>' +
+      '<label for="or-k">Tom neste culto</label><select id="or-k"><option value="">Tom original</option>' + keys.map(function (k) { return '<option' + (o.key === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select>' +
+      '<label for="or-n">Orientação para a equipe (opcional)</label><textarea id="or-n" rows="2" placeholder="Ex.: repetir o refrão 2x, começar só com violão">' + esc(o.note || '') + '</textarea></div>' +
       '<div id="or-other"><label for="or-x">Descrição</label><input type="text" id="or-x" placeholder="Ex.: Salmo 23 · Pr. João" value="' + esc(o.text) + '"></div>' +
       '<div class="actions"><button type="button" class="btn sec" data-action="close">Cancelar</button><button class="btn" type="submit">Salvar</button></div>' +
       (isNew ? '' : '<div class="actions"><button type="button" class="btn danger" data-action="ord-del" data-ev="' + e.id + '" data-i="' + i + '">Remover item</button></div>') + '</form>');
@@ -1457,7 +1669,7 @@
 
   function viewEquipe() {
     var admin = isAdmin();
-    var html = top(db.org.name, 'Equipe');
+    var html = top(db.members.length + (db.members.length === 1 ? ' pessoa' : ' pessoas') + ' no ministério · ' + db.teams.length + (db.teams.length === 1 ? ' equipe' : ' equipes'), 'Equipe');
     html += '<div class="seg"><button data-action="eq-tab" data-v="equipes" class="' + (ui.equipeTab === 'equipes' ? 'on' : '') + '">Equipes e funções</button>' +
       '<button data-action="eq-tab" data-v="membros" class="' + (ui.equipeTab === 'membros' ? 'on' : '') + '">Membros (' + db.members.length + ')</button></div>';
 
@@ -1479,14 +1691,36 @@
             '<button class="btn sm" data-action="m-approve" data-id="' + p.id + '">Aprovar</button><button class="btn ghost sm" data-action="m-reject" data-id="' + p.id + '">✕</button></li>';
         }).join('') + '</ul></section>';
       }
-      html += '<section class="card"><ul class="list">';
-      db.members.slice().sort(function (a, b) { return a.name.localeCompare(b.name); }).forEach(function (m) {
-        var rn = roleNames(m);
-        html += '<li class="item tap" data-action="member-edit" data-id="' + m.id + '"><div class="av"' + avSty(m.id) + '>' + avIn(m) + '</div>' +
-          '<div class="grow"><div class="name">' + esc(m.name) + (m.admin ? '<span class="badge">ADMIN</span>' : '') + '</div>' +
-          '<div class="sub">' + (rn.length ? esc(rn.join(' · ')) : 'Sem função definida') + '</div></div></li>';
-      });
-      html += '</ul></section>';
+      var eq = ui.eq = ui.eq || { q: '', ord: 'alfa', team: '' };
+      function teamOf(m) { var t = db.teams.find(function (t) { return t.roles.some(function (r) { return (m.roleIds || []).indexOf(r.id) >= 0; }); }); return t; }
+      function linha(m) {
+        var rn = roleNames(m), tm = teamOf(m);
+        return '<li class="item tap" data-action="member-edit" data-id="' + m.id + '"><div class="av"' + avSty(m.id) + '>' + avIn(m) + '</div>' +
+          '<div class="grow"><div class="name ell">' + esc(m.name) + (m.admin ? '<span class="badge">ADMIN</span>' : '') + '</div>' +
+          '<div class="sub">' + (rn.length ? '<b class="fprinc">' + esc(rn[0]) + '</b>' + (rn.length > 1 ? ' · também ' + esc(rn.slice(1).join(', ').toLowerCase()) : '') : 'Sem função definida') + '</div></div>' +
+          (db.teams.length > 1 && tm ? '<span class="tbadge">' + esc(tm.name) + '</span>' : '') + '</li>';
+      }
+      var q = eq.q.toLowerCase();
+      var lista = db.members.filter(function (m) {
+        if (eq.team) { var tt = team(eq.team); if (!tt || !tt.roles.some(function (r) { return (m.roleIds || []).indexOf(r.id) >= 0; })) return false; }
+        return !q || (m.name + ' ' + roleNames(m).join(' ')).toLowerCase().indexOf(q) >= 0;
+      }).sort(function (a, b) { return a.name.localeCompare(b.name); });
+      html += '<div class="card" style="padding:10px 12px"><input type="search" class="srch" id="eq-q" placeholder="Buscar por nome ou função" value="' + esc(eq.q) + '">' +
+        '<div class="seg in" style="margin:10px 0 0"><button data-action="eq-ord" data-v="alfa" class="' + (eq.ord === 'alfa' ? 'on' : '') + '">Ordem alfabética</button><button data-action="eq-ord" data-v="func" class="' + (eq.ord === 'func' ? 'on' : '') + '">Por função</button></div>' +
+        (db.teams.length > 1 ? '<div class="chips" style="margin-top:10px"><button class="chip' + (eq.team ? '' : ' on') + '" data-action="eq-team" data-v="">Todas</button>' + db.teams.map(function (t) { return '<button class="chip' + (eq.team === t.id ? ' on' : '') + '" data-action="eq-team" data-v="' + t.id + '">' + esc(t.name) + '</button>'; }).join('') + '</div>' : '') + '</div>';
+      if (!lista.length) html += '<section class="card"><p class="mut" style="margin:0">Ninguém encontrado.</p></section>';
+      else if (eq.ord === 'alfa') html += '<section class="card"><ul class="list c2">' + lista.map(linha).join('') + '</ul></section>';
+      else {
+        db.teams.forEach(function (t) {
+          if (eq.team && eq.team !== t.id) return;
+          t.roles.forEach(function (r) {
+            var quem = lista.filter(function (m) { return (m.roleIds || []).indexOf(r.id) >= 0; });
+            if (quem.length) html += '<section class="card"><div class="t">' + esc(r.name) + ' · ' + quem.length + '</div><ul class="list c2">' + quem.map(linha).join('') + '</ul></section>';
+          });
+        });
+        var sem = lista.filter(function (m) { return !(m.roleIds || []).length; });
+        if (sem.length) html += '<section class="card"><div class="t">Sem função · ' + sem.length + '</div><ul class="list c2">' + sem.map(linha).join('') + '</ul></section>';
+      }
       if (admin) html += '<div class="card center" style="background:transparent;padding:0"><button class="btn" data-action="member-add">+ Adicionar membro</button></div>';
     }
     $app.innerHTML = html;
@@ -1496,10 +1730,232 @@
     return db.members.filter(function (m) { return (m.roleIds || []).some(function (r) { return ids.indexOf(r) >= 0; }); }).length;
   }
 
+  // Histórico de versões (a primeira é a atual). A cada mudança, adicione uma versão no topo e no CHANGELOG.md.
+  var VERSOES = [
+   {
+    "v": "1.0.6",
+    "d": "09/12/2026",
+    "itens": ["Logo nova do louvorHup em todo o app: ícone do celular, aba do navegador e janela \"Instale o app\""]
+   },
+   {
+    "v": "1.0.5",
+    "d": "09/12/2026",
+    "itens": ["Versão responsiva: o app se ajusta ao celular, tablet e computador", "No computador, o menu fica na lateral esquerda e o Início mostra o calendário e a escala do dia lado a lado", "No tablet e no computador, listas de músicas e equipe aparecem em duas colunas e as janelas abrem no meio da tela"]
+   },
+   {
+    "v": "1.0.4",
+    "d": "09/12/2026",
+    "itens": [
+     "Início no estilo do novo print: ícones nos detalhes do culto, ensaio do culto, aviso de confirmação",
+     "Calendário com Mês, Semana e Lista",
+     "Escala do dia mostra o ensaio e quem está numa habilidade extra",
+     "Orientação para a equipe em cada música do culto (aparece como \"com orientação\")"
+    ]
+   },
+   {
+    "v": "1.0.3",
+    "d": "09/12/2026",
+    "itens": [
+     "Barra de baixo com os mesmos ícones e cores, agora todos do mesmo tamanho e alinhados"
+    ]
+   },
+   {
+    "v": "1.0.2",
+    "d": "09/12/2026",
+    "itens": [
+     "Acordes para: Violão e guitarra, Teclado, Ukulele, Cavaco e Viola caipira",
+     "Escolher onde os acordes aparecem: no início, no fim ou fixos no topo"
+    ]
+   },
+   {
+    "v": "1.0.1",
+    "d": "09/12/2026",
+    "itens": [
+     "Tocar no tom da música abre a janela de tom: meio tom para baixo ou para cima, escolher o tom direto e restaurar o original"
+    ]
+   },
+   {
+    "v": "1.0.0",
+    "d": "09/12/2026",
+    "itens": [
+     "Painel do administrador (🛡 no Início e no Perfil): pedidos, escalas, membros, equipes, músicas, dados do ministério, foto do app e cópia de segurança num lugar só",
+     "Histórico de versões dentro do app"
+    ]
+   },
+   {
+    "v": "0.9.9",
+    "d": "09/12/2026",
+    "itens": [
+     "Layout no estilo do 2º vídeo: Confirmar presença e Pedir troca na escala do dia, dias indisponíveis no calendário, músicas do culto com categoria e tom",
+     "Música: \"Música 1 de N\", abas Cifra/Áudio/Vídeo, Tom e Capotraste, tela cheia com rolagem automática",
+     "Equipe: busca, ordem alfabética ou por função, filtro por equipe",
+     "Perfil: colocar foto, escolher ícone e função principal"
+    ]
+   },
+   {
+    "v": "0.9.8",
+    "d": "09/12/2026",
+    "itens": [
+     "Novo Início: próximo culto, calendário Mês/Semana, escala do dia e sino de pendências",
+     "Cor própria para cada membro (o admin pode trocar)",
+     "Novo Meu perfil com foto/avatar, nome e funções com interruptor"
+    ]
+   },
+   {
+    "v": "0.9.7",
+    "d": "09/12/2026",
+    "itens": [
+     "Abas Músicas e Harpa Cristã",
+     "Selecionar todas para imprimir"
+    ]
+   },
+   {
+    "v": "0.9.6",
+    "d": "09/12/2026",
+    "itens": [
+     "Escolher várias músicas e enviar pelo WhatsApp com playlist do YouTube"
+    ]
+   },
+   {
+    "v": "0.9.5",
+    "d": "09/12/2026",
+    "itens": [
+     "Botão de imprimir em cada música da lista"
+    ]
+   },
+   {
+    "v": "0.9.4",
+    "d": "09/12/2026",
+    "itens": [
+     "Músicas numeradas",
+     "Imprimir cifras: música, culto ou caderno com índice"
+    ]
+   },
+   {
+    "v": "0.9.3",
+    "d": "08/12/2026",
+    "itens": [
+     "Confirmação de presença não some quando o admin edita a escala",
+     "Nome louvorHup nas mensagens"
+    ]
+   },
+   {
+    "v": "0.9.2",
+    "d": "08/12/2026",
+    "itens": [
+     "Nome do app: louvorHup"
+    ]
+   },
+   {
+    "v": "0.9.1",
+    "d": "08/12/2026",
+    "itens": [
+     "Cores da logo do Marcelo",
+     "Admin troca a foto do aplicativo"
+    ]
+   },
+   {
+    "v": "0.9.0",
+    "d": "08/12/2026",
+    "itens": [
+     "Cifras: simplificada e original separadas",
+     "Desenho do acorde ao tocar"
+    ]
+   },
+   {
+    "v": "0.8.0",
+    "d": "07/12/2026",
+    "itens": [
+     "Banco online: toda a equipe vê as mesmas informações",
+     "Login por nome e senha"
+    ]
+   },
+   {
+    "v": "0.5.0",
+    "d": "07/12/2026",
+    "itens": [
+     "Site oficial na Cloudflare (workers.dev)",
+     "Escala: trocar a função da pessoa com botões"
+    ]
+   },
+   {
+    "v": "0.4.0",
+    "d": "07/12/2026",
+    "itens": [
+     "Instrumentista que também canta: mesma pessoa em duas funções"
+    ]
+   },
+   {
+    "v": "0.3.0",
+    "d": "07/12/2026",
+    "itens": [
+     "Escalas, músicas e ordem do culto"
+    ]
+   },
+   {
+    "v": "0.1.0",
+    "d": "07/12/2026",
+    "itens": [
+     "Começo do app novo: organização, equipes, funções e membros"
+    ]
+   }
+  ];
+  var VERSAO = VERSOES[0].v;
+  function sheetVersoes() {
+    openSheet('<h2>Versões do louvorHup</h2><p class="mut" style="margin-top:0">O que mudou em cada atualização.</p>' + VERSOES.map(function (x, i) {
+      return '<div class="ver"><div class="ver-h"><b>Versão ' + esc(x.v) + '</b>' + (i === 0 ? '<span class="badge">ATUAL</span>' : '') + '<span class="mut">' + esc(x.d) + '</span></div><ul>' + x.itens.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul></div>';
+    }).join('') + '<button class="btn sec full" data-action="close" style="margin-top:10px">Fechar</button>');
+  }
+  // ---------- painel do administrador ----------
+  function viewAdmin() {
+    if (!isAdmin()) { location.hash = '#/inicio'; return; }
+    var t = today();
+    var futuros = events().filter(function (e) { return e.date >= t; });
+    var rasc = futuros.filter(function (e) { return !e.published; }).length;
+    var semConf = futuros.filter(function (e) { return e.published; }).reduce(function (n, e) {
+      return n + pessoasNo(e).filter(function (mid) { var x = e.slots.find(function (y) { return y.memberId === mid; }); return !x.status || x.status === 'pendente'; }).length;
+    }, 0);
+    var trocas = futuros.reduce(function (n, e) { return n + e.slots.filter(function (x) { return x.status === 'troca' || x.status === 'recusado'; }).length; }, 0);
+    function bloco(titulo, linhas) { return '<section class="card"><div class="t">' + titulo + '</div><div class="adm-list">' + linhas.join('') + '</div></section>'; }
+    function lin(ic, txt, sub, attr) { return '<' + (attr.indexOf('href') === 0 ? 'a ' : 'button ') + attr + ' class="adm-row"><span class="adm-ic">' + ic + '</span><span class="grow"><b>' + txt + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</span><span class="chev">›</span></' + (attr.indexOf('href') === 0 ? 'a' : 'button') + '>'; }
+    var html = '<header class="hi pf"><a class="cal-nav" href="#/perfil" aria-label="Voltar">‹</a><div class="grow"><b>Painel do admin</b><span>Só administradores veem esta tela</span></div></header>';
+    html += '<section class="card"><div class="stats adm-stats">' +
+      '<a class="stat" href="#/equipe/membros"><b>' + db.members.length + '</b><span>membros</span></a>' +
+      '<a class="stat" href="#/escalas"><b>' + futuros.length + '</b><span>próximos cultos</span></a>' +
+      '<a class="stat" href="#/musicas"><b>' + songs().length + '</b><span>músicas</span></a></div></section>';
+    var al = [];
+    if ((db.pending || []).length) al.push(lin('🙋', db.pending.length + ' pedido(s) para entrar', 'Aprovar ou recusar', 'href="#/equipe/membros"'));
+    if (rasc) al.push(lin('📝', rasc + ' escala(s) em rascunho', 'Ainda não publicadas para a equipe', 'href="#/escalas"'));
+    if (trocas) al.push(lin('⇄', trocas + ' pedido(s) de troca / não pode', 'Achar substituto', 'href="#/escalas"'));
+    if (semConf) al.push(lin('⏳', semConf + ' confirmação(ões) pendente(s)', 'Nas escalas publicadas', 'data-action="home-pend"'));
+    if (al.length) html += bloco('Precisa de atenção', al);
+    html += bloco('Escalas', [
+      lin('＋', 'Novo culto ou evento', 'Criar e montar a escala', 'data-action="ev-new"'),
+      lin('📅', 'Gerar cultos do mês', 'Cria os cultos dos dias marcados', 'data-action="ev-month"'),
+      lin('▦', 'Ver todas as escalas', 'Editar, escalar automático, publicar', 'href="#/escalas"')]);
+    html += bloco('Pessoas', [
+      lin('＋', 'Adicionar membro', '', 'data-action="member-add"'),
+      lin('☺', 'Membros', 'Funções, cor, permissão de admin, remover', 'href="#/equipe/membros"'),
+      lin('◎', 'Equipes e funções', 'Criar equipes, funções e líderes', 'href="#/equipe/equipes"'),
+      lin('💬', 'Convidar pelo WhatsApp', 'Mandar o link do app', 'data-action="invite-share"')]);
+    html += bloco('Músicas', [
+      lin('＋', 'Cadastrar música', 'Com tom, cifra, vídeo e áudio', 'data-action="song-new"'),
+      lin('♪', 'Acervo de músicas', 'Editar, imprimir, Harpa Cristã', 'href="#/musicas"')]);
+    html += '<section class="card"><div class="t">Aplicativo</div><div class="adm-list">' +
+      lin('⛪', esc(db.org.name), 'Cultos: ' + esc((db.org.cultoDias || [0]).map(function (i) { return DIAS[i]; }).join(', ')) + ' · ' + esc(db.org.cultoHora || '19:30') + ' · código ' + esc(db.org.code || ''), 'data-action="org-edit"') + '</div>' +
+      '<div class="item" style="padding:12px 0 0"><img class="logoprev" src="' + esc(logoSrc()) + '" alt="Foto atual do aplicativo"><div class="grow"><div class="name">Foto do aplicativo</div><div class="sub" style="white-space:normal">Aparece na entrada e na aba do navegador.</div></div></div>' +
+      '<div class="actions" style="margin-top:10px"><button class="btn sec sm" data-action="logo-pick">Trocar foto</button>' + (db.org.logo ? '<button class="btn sec sm" data-action="logo-reset">Voltar ao padrão</button>' : '') + '</div></section>';
+    html += bloco('Versões', [lin('🏷', 'Versão ' + esc(VERSAO) + ' (atual)', 'Ver o histórico do que mudou em cada versão', 'data-action="versoes"')]);
+    html += '<section class="card"><div class="t">Cópia de segurança</div><p class="mut" style="margin-top:0">Baixe um arquivo com todos os dados do ministério ou restaure uma cópia.</p>' +
+      '<div class="actions" style="margin-top:8px"><button class="btn sec sm" data-action="export">Baixar cópia</button><button class="btn sec sm" data-action="import">Restaurar cópia</button></div></section>';
+    $app.innerHTML = html;
+  }
+
   function viewPerfil() {
     var m = me();
     var html = '<header class="hi pf"><div class="grow"><b>Meu perfil</b><span>As mudanças são salvas na hora</span></div></header>';
-    var a = m.avatar || {}, pc = db.perfilCols;
+    if (isAdmin()) html += '<a class="card adm-link" href="#/admin"><span class="adm-ic">🛡</span><div class="grow"><b>Painel do administrador</b><small>Membros, escalas, músicas e configurações do app</small></div><span class="chev">›</span></a>';
+    var a = m.avatar || {}, pc = true;
     html += '<section class="card center pf-top"><div class="av xl"' + avSty(m.id) + '>' + avIn(m) + '</div>' +
       (pc ? '<div class="pf-btns"><button class="btn sm" data-action="pf-foto">' + (a.foto ? 'Trocar foto' : 'Colocar foto') + '</button>' +
         (a.foto ? '<button class="btn sec sm" data-action="pf-av" data-cor="' + avCor(m.id) + '">Remover foto</button>' : '') + '</div>' : '') +
@@ -1533,18 +1989,9 @@
       '<div class="name">' + (wd.length ? 'Toda ' + esc(wd.join(', ')) : 'Nenhum dia fixo') + '</div>' +
       '<div class="sub">' + nUn + ' data(s) marcada(s)</div></div>' +
       '<button class="btn ghost sm" data-action="unav-open" data-id="' + m.id + '">Editar</button></div></section>';
-    if (isAdmin()) {
-      html += '<section class="card"><div class="t">Organização</div><div class="item"><div class="grow"><div class="name">' + esc(db.org.name) + '</div><div class="sub">Cultos: ' + esc((db.org.cultoDias || [0]).map(function (i) { return DIAS[i]; }).join(', ')) + ' · ' + esc(db.org.cultoHora || '19:30') + '</div><div class="sub">Código: ' + esc(db.org.code) + '</div></div>' +
-        '<button class="btn ghost sm" data-action="org-edit">Editar</button></div></section>';
-      html += '<section class="card"><div class="t">Foto do aplicativo</div><div class="item" style="padding:0"><img class="logoprev" src="' + esc(logoSrc()) + '" alt="Foto atual do aplicativo">' +
-        '<div class="grow"><div class="sub" style="white-space:normal">Aparece na tela de entrada e na aba do navegador para toda a equipe. Use uma imagem quadrada.</div></div></div>' +
-        '<div class="actions" style="margin-top:10px"><button class="btn sec sm" data-action="logo-pick">Trocar foto</button>' +
-        (db.org.logo ? '<button class="btn sec sm" data-action="logo-reset">Voltar ao padrão</button>' : '') + '</div></section>';
-    }
     html += '<section class="card"><div class="t">Conta</div><p class="mut" style="margin-top:0">Conectado como <b>' + esc(myName()) + '</b>. Os dados ficam no banco online e toda a equipe vê as mesmas informações.</p>' +
-      (isAdmin() ? '<div class="actions" style="margin-top:8px"><button class="btn sec sm" data-action="export">Baixar cópia</button><button class="btn sec sm" data-action="import">Restaurar cópia</button></div>' : '') +
       '<div class="actions" style="margin-top:10px"><button class="btn sec sm" data-action="pass-set">Criar ou trocar senha</button><button class="btn sec sm" data-action="logout">Sair da conta</button></div></section>';
-    html += '<p class="mut center">louvorHup · versão 0.9.8</p>';
+    html += '<p class="mut center"><a href="#" data-action="versoes" style="color:var(--mut)">louvorHup · versão ' + esc(VERSAO) + ' · ver novidades</a></p>';
     $app.innerHTML = html;
   }
 
@@ -1636,6 +2083,8 @@
         window.open('https://wa.me/?text=' + encodeURIComponent('Entre no *louvorHup*, o app do louvor da ' + db.org.name + ':\n' + link + '\n\nToque em Criar conta, use seu nome e uma senha. Depois eu aprovo sua entrada.'), '_blank');
         break;
       }
+      case 'eq-ord': ui.eq.ord = el.getAttribute('data-v'); render(); break;
+      case 'eq-team': ui.eq.team = el.getAttribute('data-v'); render(); break;
       case 'eq-tab': ui.equipeTab = el.getAttribute('data-v'); location.hash = '#/equipe/' + ui.equipeTab; break;
       case 'member-add': sheetMember(null); break;
       case 'member-edit': sheetMember(member(id)); break;
@@ -1675,11 +2124,16 @@
       }
       case 'ev-new': if (e.preventDefault) e.preventDefault(); sheetEvent(null); break;
       case 'home-pend': sheetPend(); break;
+      case 'ens-new': {
+        var ce = event(el.getAttribute('data-ev')), dd = pd(ce.date); dd.setDate(dd.getDate() - 1);
+        sheetEvent(null, { title: 'Ensaio', date: iso(dd), time: ce.time, notes: 'Ensaio para ' + ce.title + ' (' + fmtDate(ce.date) + ')' });
+        break;
+      }
+      case 'versoes': if (e.preventDefault) e.preventDefault(); sheetVersoes(); break;
       case 'pf-foto': pickFoto(); break;
       case 'pf-av': {
         var pm = me(); pm.avatar = { cor: el.getAttribute('data-cor') };
         if (el.getAttribute('data-ic')) pm.avatar.icone = el.getAttribute('data-ic');
-        if (!db.perfilCols) { if (isAdmin()) { db.org.cores = db.org.cores || {}; db.org.cores[pm.id] = pm.avatar.cor; } else { toast('Peça ao administrador para trocar sua cor'); break; } }
         save(); render(); break;
       }
       case 'pf-role': {
@@ -1691,10 +2145,10 @@
       }
       case 'pf-main': me().mainRole = id; save(); render(); toast('Função principal escolhida'); break;
       case 'cal-dia': { var cd = el.getAttribute('data-v'), cdd = pd(cd); ui.cal.sel = cd; ui.cal.y = cdd.getFullYear(); ui.cal.mo = cdd.getMonth(); render(); break; }
-      case 'cal-modo': ui.cal.modo = el.getAttribute('data-v'); if (ui.cal.modo === 'mes') { var cm = pd(ui.cal.sel); ui.cal.y = cm.getFullYear(); ui.cal.mo = cm.getMonth(); } render(); break;
+      case 'cal-modo': ui.cal.modo = el.getAttribute('data-v'); if (ui.cal.modo !== 'sem') { var cm = pd(ui.cal.sel); ui.cal.y = cm.getFullYear(); ui.cal.mo = cm.getMonth(); } render(); break;
       case 'cal-mov': {
         var dv = +el.getAttribute('data-v');
-        if (ui.cal.modo === 'mes') { var nm = new Date(ui.cal.y, ui.cal.mo + dv, 1); ui.cal.y = nm.getFullYear(); ui.cal.mo = nm.getMonth(); }
+        if (ui.cal.modo !== 'sem') { var nm = new Date(ui.cal.y, ui.cal.mo + dv, 1); ui.cal.y = nm.getFullYear(); ui.cal.mo = nm.getMonth(); }
         else { var ns = pd(ui.cal.sel); ns.setDate(ns.getDate() + 7 * dv); ui.cal.sel = iso(ns); ui.cal.y = ns.getFullYear(); ui.cal.mo = ns.getMonth(); }
         render(); break;
       }
@@ -1751,8 +2205,8 @@
       case 'sel-wa': window.open('https://wa.me/?text=' + encodeURIComponent(selText(Object.keys(ui2.sel))), '_blank'); break;
       case 'sel-print': sheetPrint('sel'); break;
       case 'print-open': sheetPrint(el.getAttribute('data-what'), id, el.getAttribute('data-ev')); break;
-      case 'song-open': ui2.semis = 0; stopScroll(); location.hash = '#/musicas/' + id; break;
-      case 'ord-open': ui2.semis = 0; stopScroll(); location.hash = '#/musicas/' + id + '/' + el.getAttribute('data-ev'); break;
+      case 'song-open': ui2.semis = 0; ui2.capoSel = null; ui2.full = false; ui2.mtab = 'cifra'; stopScroll(); location.hash = '#/musicas/' + id; break;
+      case 'ord-open': ui2.semis = 0; ui2.capoSel = null; ui2.full = false; ui2.mtab = 'cifra'; stopScroll(); location.hash = '#/musicas/' + id + '/' + el.getAttribute('data-ev'); break;
       case 'song-edit': sheetSong(song(id)); break;
       case 'song-del':
         if (confirm('Excluir esta música do acervo?')) {
@@ -1769,7 +2223,17 @@
         break;
       }
       case 'song-simple': ui2.simple = el.getAttribute('data-v') === '1'; render(); break;
-      case 'song-t': ui2.semis += +el.getAttribute('data-v'); render(); break;
+      case 'song-t': ui2.semis += +el.getAttribute('data-v'); render(); if (ui2.tomOpen) sheetTom(); break;
+      case 'tom-open': sheetTom(); break;
+      case 'ac-open': sheetAcordes(); break;
+      case 'ac-inst': acPref.inst = el.getAttribute('data-v'); ui2.vars = {}; acSave(); render(); sheetAcordes(); break;
+      case 'ac-opt': { var ko = el.getAttribute('data-v'); acPref[ko] = !acPref[ko]; if (ko === 'fix' && acPref.fix) acPref.ini = true; acSave(); render(); sheetAcordes(); break; }
+      case 'tom-set': { var ts = song(ui2.songId); ui2.semis = semisBetween(keyPlus(ts.key, tomBase(ts)), el.getAttribute('data-v')); render(); sheetTom(); break; }
+      case 'tom-reset': ui2.semis = 0; render(); sheetTom(); break;
+      case 'song-mtab': ui2.mtab = el.getAttribute('data-v'); render(); break;
+      case 'song-capo': { var cps = song((location.hash.split('/')[2] || '')); var ct = capoOf(cps ? (ui2.simple && (cps.chordsSimple || '').trim() ? cps.chordsSimple : (cps.chords || cps.chordsSimple)) : ''); var cv = (ui2.capoSel == null ? ct : ui2.capoSel) + +el.getAttribute('data-v'); ui2.capoSel = Math.max(0, Math.min(9, cv)); render(); break; }
+      case 'song-full': ui2.full = el.getAttribute('data-v') === '1'; stopScroll(); render(); window.scrollTo(0, 0); break;
+      case 'song-roll': if (ui2.scrollT) stopScroll(); else startScroll(); render(); break;
       case 'song-scroll':
         ui2.scroll = ui2.scroll >= 3 ? 0 : ui2.scroll + 1;
         if (ui2.scroll) startScroll(); else stopScroll();
@@ -1891,8 +2355,7 @@
       var mem = f.querySelector('#m-email'); if (mem && !mem.disabled) m.email = userToEmail(mem.value);
       var cor = f.querySelector('input[name=cor]:checked');
       if (cor && (id ? cor.value !== avCor(m.id) : true)) {
-        if (db.perfilCols) { m.avatar = Object.assign({}, m.avatar || {}, { cor: cor.value }); }
-        else { db.org.cores = db.org.cores || {}; db.org.cores[m.id] = cor.value; }
+        m.avatar = Object.assign({}, m.avatar || {}, { cor: cor.value });
       }
       if (!id) db.members.push(m);
       save(); closeSheet(); render(); toast(id ? 'Salvo' : 'Membro adicionado');
@@ -1933,6 +2396,7 @@
       var oev = event(f.getAttribute('data-ev')), idx = f.getAttribute('data-i');
       var type = f.querySelector('#or-t').value;
       var it = { id: uid(), type: type, songId: type === 'musica' ? f.querySelector('#or-s').value : '', key: type === 'musica' ? f.querySelector('#or-k').value : '', text: type === 'musica' ? '' : f.querySelector('#or-x').value.trim() };
+      if (type === 'musica' && f.querySelector('#or-n').value.trim()) it.note = f.querySelector('#or-n').value.trim();
       if (type === 'musica' && !it.songId) { toast('Escolha a música'); return; }
       oev.order = oev.order || [];
       if (idx === '') oev.order.push(it); else oev.order[+idx] = it;
@@ -2052,6 +2516,11 @@
       if (c !== v) { var pos = ta.selectionStart - (v.slice(0, ta.selectionStart).length - cleanChart(v.slice(0, ta.selectionStart)).length); ta.value = c; ta.setSelectionRange(pos, pos); }
       hlSync(ta);
     }
+    if (e.target.id === 'rol-speed') { ui2.speed = +e.target.value; var sp = e.target.closest('.rolbar').querySelector('.rol-h .mut b'); if (sp) sp.textContent = ui2.speed; }
+    if (e.target.id === 'eq-q') {
+      ui.eq.q = e.target.value; var p2 = e.target.selectionStart; viewEquipe();
+      var n2 = document.getElementById('eq-q'); n2.focus(); n2.setSelectionRange(p2, p2);
+    }
     if (e.target.id === 'song-q') {
       ui2.q = e.target.value;
       var pos = e.target.selectionStart;
@@ -2062,13 +2531,14 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$sheet.hidden) closeSheet(); });
 
   // ---------- rotas ----------
-  var views = { inicio: viewInicio, escalas: viewEscalas, musicas: viewMusicas, equipe: viewEquipe, perfil: viewPerfil };
+  var views = { inicio: viewInicio, escalas: viewEscalas, musicas: viewMusicas, equipe: viewEquipe, perfil: viewPerfil, admin: viewAdmin };
   function render() {
     applyLogo();
+    document.body.setAttribute('data-tab', ((location.hash.replace(/^#\/?/, '') || 'inicio').split('/')[0]) || 'inicio');
     if (!db || !cloud.user) return viewSetup();
     var parts = (location.hash.replace(/^#\/?/, '') || 'inicio').split('/');
     var tab = views[parts[0]] ? parts[0] : 'inicio';
-    if (tab !== 'musicas' || !parts[1]) stopScroll();
+    if (tab !== 'musicas' || !parts[1]) { stopScroll(); ui2.full = false; }
     if (tab !== 'musicas' || parts[1]) ui2.sel = null;
     if (tab === 'musicas' && parts[1]) {
       $nav.hidden = false;
