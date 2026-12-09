@@ -125,6 +125,12 @@
         email: m.email ? String(m.email).trim().toLowerCase() : null,
         role_ids: m.roleIds || [], weekdays: m.weekdays || [], unavail: m.unavail || [] };
       if (d.perfilCols) { r.members[m.id].avatar = m.avatar || {}; r.members[m.id].main_role = m.mainRole || null; }
+      else {
+        // Enquanto o banco não tem os campos próprios, a foto/avatar e a função principal
+        // vão guardados como um item especial dentro de "unavail" (o app esconde esse item).
+        var av = m.avatar || {};
+        if (av.foto || av.cor || av.icone || m.mainRole) r.members[m.id].unavail = (m.unavail || []).concat([{ _perfil: 1, foto: av.foto || '', cor: av.cor || '', icone: av.icone || '', main: m.mainRole || '' }]);
+      }
     });
     d.teams.forEach(function (t, i) {
       r.teams[t.id] = { id: t.id, org_id: d.org.id, name: t.name, leader_id: t.leaderId || null, roles: t.roles || [], position: i };
@@ -148,6 +154,13 @@
     });
     return r;
   }
+  function perfilDe(m) {
+    if (m.avatar && Object.keys(m.avatar).length) return m.avatar;
+    var p = (m.unavail || []).find(function (u) { return u && u._perfil; });
+    if (!p) return {};
+    var a = {}; if (p.foto) a.foto = p.foto; if (p.cor) a.cor = p.cor; if (p.icone) a.icone = p.icone;
+    return a;
+  }
   function fromRows(org, me, members, teams, events, songs, statuses) {
     var st = org.settings || {};
     var stOf = {};
@@ -160,7 +173,8 @@
       pending: members.filter(function (m) { return !m.approved; }).map(function (m) { return { id: m.id, name: m.name, user: emailToUser(m.email || '') }; }),
       members: members.filter(function (m) { return m.approved; }).map(function (m) {
         return { id: m.id, name: m.name, phone: m.phone || '', admin: m.admin, email: m.email || '', linked: !!m.user_id,
-          roleIds: m.role_ids || [], weekdays: m.weekdays || [], unavail: m.unavail || [], avatar: m.avatar || {}, mainRole: m.main_role || '' };
+          roleIds: m.role_ids || [], weekdays: m.weekdays || [], unavail: (m.unavail || []).filter(function (u) { return u && !u._perfil; }),
+          avatar: perfilDe(m), mainRole: m.main_role || ((m.unavail || []).find(function (u) { return u && u._perfil; }) || {}).main || '' };
       }),
       perfilCols: members.length > 0 && 'avatar' in members[0],
       events: events.map(function (e) {
@@ -1568,7 +1582,7 @@
   function viewPerfil() {
     var m = me();
     var html = '<header class="hi pf"><div class="grow"><b>Meu perfil</b><span>As mudanças são salvas na hora</span></div></header>';
-    var a = m.avatar || {}, pc = db.perfilCols;
+    var a = m.avatar || {}, pc = true;
     html += '<section class="card center pf-top"><div class="av xl"' + avSty(m.id) + '>' + avIn(m) + '</div>' +
       (pc ? '<div class="pf-btns"><button class="btn sm" data-action="pf-foto">' + (a.foto ? 'Trocar foto' : 'Colocar foto') + '</button>' +
         (a.foto ? '<button class="btn sec sm" data-action="pf-av" data-cor="' + avCor(m.id) + '">Remover foto</button>' : '') + '</div>' : '') +
@@ -1750,7 +1764,6 @@
       case 'pf-av': {
         var pm = me(); pm.avatar = { cor: el.getAttribute('data-cor') };
         if (el.getAttribute('data-ic')) pm.avatar.icone = el.getAttribute('data-ic');
-        if (!db.perfilCols) { if (isAdmin()) { db.org.cores = db.org.cores || {}; db.org.cores[pm.id] = pm.avatar.cor; } else { toast('Peça ao administrador para trocar sua cor'); break; } }
         save(); render(); break;
       }
       case 'pf-role': {
@@ -1966,8 +1979,7 @@
       var mem = f.querySelector('#m-email'); if (mem && !mem.disabled) m.email = userToEmail(mem.value);
       var cor = f.querySelector('input[name=cor]:checked');
       if (cor && (id ? cor.value !== avCor(m.id) : true)) {
-        if (db.perfilCols) { m.avatar = Object.assign({}, m.avatar || {}, { cor: cor.value }); }
-        else { db.org.cores = db.org.cores || {}; db.org.cores[m.id] = cor.value; }
+        m.avatar = Object.assign({}, m.avatar || {}, { cor: cor.value });
       }
       if (!id) db.members.push(m);
       save(); closeSheet(); render(); toast(id ? 'Salvo' : 'Membro adicionado');
