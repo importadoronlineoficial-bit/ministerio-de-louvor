@@ -58,6 +58,25 @@
     var p = String(name || '?').trim().split(/\s+/);
     return ((p[0] || '?')[0] + (p.length > 1 ? p[p.length - 1][0] : '')).toUpperCase();
   }
+  // Cor de cada membro (círculo com as iniciais). O admin pode trocar; fica nas configurações da organização.
+  var AV_CORES = ['#F2C14E', '#9AA5FF', '#6FD3A8', '#F28B7D', '#C69AF5', '#7CC4F5', '#F5A3C7', '#B8E07A', '#F5B97A', '#7FD6D6'];
+  var AV_ICONES = ['♪', '🎤', '🎧', '🎸', '🥁', '★'];
+  function avCor(id) {
+    var mm = db && db.members && db.members.find(function (x) { return x.id === id; });
+    if (mm && mm.avatar && mm.avatar.cor) return mm.avatar.cor;
+    var c = db && db.org && db.org.cores && db.org.cores[id];
+    if (c) return c;
+    var h = 0; String(id || '').split('').forEach(function (ch) { h = (h * 31 + ch.charCodeAt(0)) >>> 0; }); return AV_CORES[h % AV_CORES.length];
+  }
+  function avSty(id) { return ' style="background:' + avCor(id) + '"'; }
+  // Conteúdo do círculo: foto, ícone escolhido ou as iniciais.
+  function avIn(m) {
+    if (!m) return '?';
+    var a = m.avatar || {};
+    if (a.foto) return '<img src="' + esc(a.foto) + '" alt="">';
+    if (a.icone) return '<span class="ic">' + esc(a.icone) + '</span>';
+    return esc(initials(m.name));
+  }
   function me() { return db.members.find(function (m) { return m.id === db.meId; }); }
   function isAdmin() { var m = me(); return !!(m && m.admin); }
   function member(id) { return db.members.find(function (m) { return m.id === id; }); }
@@ -70,7 +89,9 @@
     return null;
   }
   function roleNames(m) {
-    return (m.roleIds || []).map(role).filter(Boolean).map(function (x) { return x.role.name; });
+    var ids = (m.roleIds || []).slice();
+    if (m.mainRole && ids.indexOf(m.mainRole) > 0) { ids.splice(ids.indexOf(m.mainRole), 1); ids.unshift(m.mainRole); }
+    return ids.map(role).filter(Boolean).map(function (x) { return x.role.name; });
   }
 
   function createOrg(orgName, myName) {
@@ -98,11 +119,12 @@
   function toRows(d) {
     var r = { orgs: {}, members: {}, teams: {}, events: {}, songs: {}, event_status: {} };
     if (!d) return r;
-    r.orgs[d.org.id] = { id: d.org.id, name: d.org.name, settings: { cultoDias: d.org.cultoDias || [0], cultoHora: d.org.cultoHora || '19:30', logo: d.org.logo || '' } };
+    r.orgs[d.org.id] = { id: d.org.id, name: d.org.name, settings: { cultoDias: d.org.cultoDias || [0], cultoHora: d.org.cultoHora || '19:30', logo: d.org.logo || '', cores: d.org.cores || {} } };
     d.members.forEach(function (m) {
       r.members[m.id] = { id: m.id, org_id: d.org.id, name: m.name || '', phone: m.phone || '', admin: !!m.admin,
         email: m.email ? String(m.email).trim().toLowerCase() : null,
         role_ids: m.roleIds || [], weekdays: m.weekdays || [], unavail: m.unavail || [] };
+      if (d.perfilCols) { r.members[m.id].avatar = m.avatar || {}; r.members[m.id].main_role = m.mainRole || null; }
     });
     d.teams.forEach(function (t, i) {
       r.teams[t.id] = { id: t.id, org_id: d.org.id, name: t.name, leader_id: t.leaderId || null, roles: t.roles || [], position: i };
@@ -132,14 +154,15 @@
     (statuses || []).forEach(function (x) { stOf[x.event_id + '|' + x.member_id] = x.status; });
     return {
       version: 2,
-      org: { id: org.id, name: org.name, code: org.code, createdAt: org.created_at, cultoDias: st.cultoDias || [0], cultoHora: st.cultoHora || '19:30', logo: st.logo || '' },
+      org: { id: org.id, name: org.name, code: org.code, createdAt: org.created_at, cultoDias: st.cultoDias || [0], cultoHora: st.cultoHora || '19:30', logo: st.logo || '', cores: st.cores || {} },
       meId: me.id,
       teams: teams.map(function (t) { return { id: t.id, name: t.name, leaderId: t.leader_id, roles: t.roles || [] }; }),
       pending: members.filter(function (m) { return !m.approved; }).map(function (m) { return { id: m.id, name: m.name, user: emailToUser(m.email || '') }; }),
       members: members.filter(function (m) { return m.approved; }).map(function (m) {
         return { id: m.id, name: m.name, phone: m.phone || '', admin: m.admin, email: m.email || '', linked: !!m.user_id,
-          roleIds: m.role_ids || [], weekdays: m.weekdays || [], unavail: m.unavail || [] };
+          roleIds: m.role_ids || [], weekdays: m.weekdays || [], unavail: m.unavail || [], avatar: m.avatar || {}, mainRole: m.main_role || '' };
       }),
+      perfilCols: members.length > 0 && 'avatar' in members[0],
       events: events.map(function (e) {
         return { id: e.id, title: e.title, date: e.date, time: e.time, notes: e.notes || '', published: e.published, v: e.updated_at,
           slots: (e.slots || []).map(function (s) { return { id: s.id, roleId: s.roleId, memberId: s.memberId || null, status: (s.memberId && stOf[e.id + '|' + s.memberId]) || 'pendente' }; }),
@@ -207,7 +230,9 @@
         // membro comum: só altera o próprio cadastro (o resto volta como está no banco)
         if (t === 'members' && up.indexOf(db.meId) >= 0) {
           var m = rows.members[db.meId];
-          jobs.push(sb.from('members').update({ name: m.name, phone: m.phone, role_ids: m.role_ids, weekdays: m.weekdays, unavail: m.unavail }).eq('id', db.meId));
+          var upd = { name: m.name, phone: m.phone, role_ids: m.role_ids, weekdays: m.weekdays, unavail: m.unavail };
+          if (db.perfilCols) { upd.avatar = m.avatar; upd.main_role = m.main_role; }
+          jobs.push(sb.from('members').update(upd).eq('id', db.meId));
           done.push([t, db.meId, now[t][db.meId]]);
         }
         return;
@@ -368,6 +393,28 @@
       applyLogo();
     });
   }
+  // Foto do membro: recorta quadrada e reduz bastante (fica leve para a equipe toda baixar).
+  function pickFoto() {
+    var inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+    inp.onchange = function () {
+      var file = inp.files && inp.files[0]; if (!file) return;
+      var rd = new FileReader();
+      rd.onload = function () {
+        var im = new Image();
+        im.onload = function () {
+          var S = 160, c = document.createElement('canvas'); c.width = c.height = S;
+          var k = Math.max(S / im.width, S / im.height), w = im.width * k, h = im.height * k;
+          c.getContext('2d').drawImage(im, (S - w) / 2, (S - h) / 2, w, h);
+          var pm = me(); pm.avatar = Object.assign({}, pm.avatar || {}, { foto: c.toDataURL('image/jpeg', 0.78) }); delete pm.avatar.icone;
+          save(); render(); toast('Foto trocada');
+        };
+        im.onerror = function () { toast('Não consegui abrir essa imagem'); };
+        im.src = rd.result;
+      };
+      rd.readAsDataURL(file);
+    };
+    inp.click();
+  }
   function pickLogo() {
     var inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
     inp.onchange = function () {
@@ -464,43 +511,6 @@
     $app.innerHTML = html;
   }
 
-  function viewInicio() {
-    var m = me();
-    var next = myNext();
-    var html = top('Olá, ' + m.name.split(' ')[0], db.org.name);
-    html += '<section class="card"><div class="t">Sua próxima escala</div>';
-    if (next) {
-      var ms = next.slots.find(function (s) { return s.memberId === db.meId; });
-      html += '<div class="big">' + fmtDate(next.date) + ' · ' + esc(next.time) + '</div>' +
-        '<div class="mut">' + esc(next.title) + ' · ' + esc(memberRolesIn(next, db.meId).join(' + ')) + '</div>' +
-        '<div class="actions" style="margin-top:12px">' +
-        (ms.status === 'confirmado'
-          ? '<span class="st st-confirmado" style="align-self:center">✓ Presença confirmada</span>'
-          : '<button class="btn sm" data-action="slot-status" data-v="confirmado" data-ev="' + next.id + '" data-id="' + ms.id + '">Confirmar presença</button>') +
-        '<a class="btn sec sm" href="#/escalas/' + next.id + '">Ver escala</a></div>';
-    } else {
-      html += '<div class="big">Nenhuma escala ainda</div><p class="mut">Quando o administrador publicar a escala, ela aparece aqui para você confirmar presença.</p>';
-    }
-    html += '</section>';
-    html += '<section class="card"><div class="t">Seu ministério</div><div class="stats">' +
-      '<div class="stat"><b>' + db.members.length + '</b><span>membros</span></div>' +
-      '<div class="stat"><b>' + db.teams.length + '</b><span>equipes</span></div>' +
-      '<div class="stat"><b>' + db.teams.reduce(function (n, t) { return n + t.roles.length; }, 0) + '</b><span>funções</span></div>' +
-      '</div></section>';
-    if (isAdmin()) {
-      var steps = [];
-      if (db.members.length < 2) steps.push('<a href="#/equipe/membros">Adicione os membros</a> da equipe');
-      if (!(m.roleIds || []).length) steps.push('<a href="#/perfil">Escolha suas funções</a> no seu perfil');
-      steps.push('Revise as <a href="#/equipe">equipes e funções</a>');
-      html += '<section class="card"><div class="t">Próximos passos</div><ol class="steps"><li>' + steps.join('</li><li>') + '</li></ol></section>';
-    }
-    if (isAdmin() && (db.pending || []).length) html += '<section class="card"><div class="t">Pedidos para entrar</div><p style="margin-top:0">' + db.pending.length + ' pessoa(s) aguardando sua aprovação.</p><a class="btn sm" href="#/equipe/membros">Ver pedidos</a></section>';
-    html += '<section class="card"><div class="t">Convidar a equipe</div>' +
-      '<p class="mut" style="margin-top:0">Mande o link do app. A pessoa cria a conta com nome e senha e você aprova aqui.</p>' +
-      '<button class="btn sec sm" data-action="invite-share">Convidar pelo WhatsApp</button></section>';
-    $app.innerHTML = html;
-  }
-
   // ---------- escalas (etapa 2) ----------
   var DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
   var DIAS_C = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
@@ -524,6 +534,142 @@
       return e.published && e.date >= t && e.slots.some(function (s) { return s.memberId === db.meId; });
     }).sort(sortEv)[0];
   }
+  // ---------- início (painel) ----------
+  function saudacao() { var h = new Date().getHours(); return h < 12 ? 'Bom dia,' : h < 18 ? 'Boa tarde,' : 'Boa noite,'; }
+  function evVisiveis() { var admin = isAdmin(); return events().filter(function (e) { return admin || e.published; }); }
+  function pessoasNo(ev) { var s = {}; ev.slots.forEach(function (x) { if (x.memberId) s[x.memberId] = 1; }); return Object.keys(s); }
+  function musicasNo(ev) { return (ev.order || []).filter(function (o) { return o.type === 'musica' && song(o.songId); }); }
+  function faltam(date) {
+    var n = Math.round((pd(date) - pd(today())) / 864e5);
+    return n <= 0 ? 'É hoje' : n === 1 ? 'Amanhã' : 'Faltam ' + n + ' dias';
+  }
+  function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function pendencias() {
+    var p = [], t = today();
+    events().filter(function (e) { return e.published && e.date >= t; }).sort(sortEv).forEach(function (e) {
+      var ms = e.slots.find(function (s) { return s.memberId === db.meId; });
+      if (ms && (!ms.status || ms.status === 'pendente')) p.push({ txt: 'Confirmar presença: ' + e.title + ' · ' + fmtDate(e.date), href: '#/escalas/' + e.id });
+    });
+    if (isAdmin()) {
+      if ((db.pending || []).length) p.push({ txt: db.pending.length + ' pedido(s) para entrar no ministério', href: '#/equipe/membros' });
+      events().filter(function (e) { return e.date >= t && e.date <= iso(new Date(Date.now() + 14 * 864e5)); }).sort(sortEv).forEach(function (e) {
+        if (!e.published) { p.push({ txt: 'Escala em rascunho: ' + e.title + ' · ' + fmtDate(e.date), href: '#/escalas/' + e.id }); return; }
+        var falta = pessoasNo(e).filter(function (mid) { var s = e.slots.find(function (x) { return x.memberId === mid; }); return !s.status || s.status === 'pendente'; }).length;
+        var troca = e.slots.filter(function (x) { return x.status === 'troca' || x.status === 'recusado'; }).length;
+        if (troca) p.push({ txt: 'Pedido de troca / não pode: ' + e.title + ' · ' + fmtDate(e.date), href: '#/escalas/' + e.id });
+        if (falta) p.push({ txt: falta + ' pessoa(s) sem confirmar: ' + e.title + ' · ' + fmtDate(e.date), href: '#/escalas/' + e.id });
+      });
+    }
+    return p;
+  }
+
+  function viewInicio() {
+    var m = me(), t = today(), now = new Date();
+    var cal = ui.cal = ui.cal || { y: now.getFullYear(), mo: now.getMonth(), modo: 'mes', sel: null };
+    var vis = evVisiveis();
+    var next = myNext();
+    var proxGeral = vis.filter(function (e) { return e.date >= t; }).sort(sortEv)[0];
+    if (!cal.sel) cal.sel = next ? next.date : (proxGeral ? proxGeral.date : t);
+    var mesAtual = t.slice(0, 7);
+    var minhasNoMes = events().filter(function (e) { return e.published && e.date.slice(0, 7) === mesAtual && e.slots.some(function (s) { return s.memberId === db.meId; }); }).length;
+    var funcs = roleNames(m);
+    var pend = pendencias();
+
+    // cabeçalho
+    var html = '<header class="hi">' +
+      '<a class="hi-av" href="#/perfil"' + avSty(m.id) + '>' + avIn(m) + '</a>' +
+      '<div class="grow"><small>' + saudacao() + '</small><b class="ell">' + esc(m.name.split(' ')[0]) + '</b>' +
+      '<span class="ell">' + esc([funcs.slice(0, 2).join(' + ') || db.org.name, minhasNoMes + (minhasNoMes === 1 ? ' escala' : ' escalas') + ' em ' + MESES[now.getMonth()]].join(' · ')) + '</span></div>' +
+      '<button class="hi-bell" data-action="home-pend" aria-label="Pendências">🔔' + (pend.length ? '<i>' + pend.length + '</i>' : '') + '</button></header>';
+
+    // seu próximo culto
+    var ev = next || (isAdmin() ? proxGeral : null);
+    html += '<section class="card prox">';
+    if (ev) {
+      var ms = ev.slots.find(function (s) { return s.memberId === db.meId; });
+      var minhas = memberRolesIn(ev, db.meId);
+      html += '<div class="prox-h"><div class="t">' + (ms ? 'Seu próximo culto' : 'Próximo culto') + '</div><span class="falta">' + faltam(ev.date) + '</span></div>' +
+        '<div class="prox-d">' + esc(fmtLong(ev.date)) + '</div>' +
+        '<div class="mut">' + esc(ev.title) + (minhas.length ? ' · você no ' + esc(minhas.join(' + ').toLowerCase()) : (ev.published ? '' : ' · rascunho')) + '</div>' +
+        '<div class="mini"><span>🕒 ' + esc(ev.time) + '</span><span>♪ ' + musicasNo(ev).length + ' músicas</span><span>👥 ' + pessoasNo(ev).length + ' na escala</span></div>' +
+        '<div class="prox-b">' +
+        (ms ? (ms.status === 'confirmado'
+          ? '<span class="btn ok-btn">✓ Presença confirmada</span>'
+          : '<button class="btn" data-action="slot-status" data-v="confirmado" data-ev="' + ev.id + '" data-id="' + ms.id + '">Confirmar presença</button>') : '') +
+        '<a class="btn sec" href="#/escalas/' + ev.id + '">Ver escala</a></div>';
+    } else {
+      html += '<div class="t">Seu próximo culto</div><div class="prox-d">Nenhuma escala ainda</div>' +
+        '<p class="mut" style="margin-bottom:0">Quando o administrador publicar a escala, ela aparece aqui para você confirmar presença.</p>';
+    }
+    html += '</section>';
+
+    // calendário
+    var porDia = {};
+    vis.forEach(function (e) { (porDia[e.date] = porDia[e.date] || []).push(e); });
+    function cel(d, fora) {
+      var k = iso(d), evs = porDia[k] || [];
+      var meu = evs.some(function (e) { return e.slots.some(function (s) { return s.memberId === db.meId; }); });
+      var cls = 'dia' + (fora ? ' fora' : '') + (meu ? ' meu' : '') + (k === t ? ' hoje' : '') + (k === cal.sel ? ' sel' : '');
+      return '<button class="' + cls + '" data-action="cal-dia" data-v="' + k + '"><span>' + d.getDate() + '</span>' + (evs.length ? '<i></i>' : '') + '</button>';
+    }
+    var dias = [];
+    if (cal.modo === 'mes') {
+      var ini = new Date(cal.y, cal.mo, 1); ini.setDate(1 - ini.getDay());
+      for (var i = 0; i < 42; i++) { var d = new Date(ini); d.setDate(ini.getDate() + i); if (i === 35 && d.getMonth() !== cal.mo) break; dias.push(cel(d, d.getMonth() !== cal.mo)); }
+    } else {
+      var w = pd(cal.sel); w.setDate(w.getDate() - w.getDay());
+      for (var j = 0; j < 7; j++) { var d2 = new Date(w); d2.setDate(w.getDate() + j); dias.push(cel(d2, false)); }
+    }
+    var titulo = cal.modo === 'mes' ? MESES[cal.mo] + ' ' + cal.y : (function () { var a = pd(cal.sel); a.setDate(a.getDate() - a.getDay()); var b = new Date(a); b.setDate(a.getDate() + 6); return a.getDate() + ' a ' + b.getDate() + ' de ' + MESES[b.getMonth()]; })();
+    html += '<section class="card calc">' +
+      '<div class="seg in"><button class="' + (cal.modo === 'mes' ? 'on' : '') + '" data-action="cal-modo" data-v="mes">Mês</button><button class="' + (cal.modo === 'sem' ? 'on' : '') + '" data-action="cal-modo" data-v="sem">Semana</button></div>' +
+      '<div class="cal-h"><button class="cal-nav" data-action="cal-mov" data-v="-1" aria-label="Anterior">‹</button><b>' + esc(titulo.charAt(0).toUpperCase() + titulo.slice(1)) + '</b><button class="cal-nav" data-action="cal-mov" data-v="1" aria-label="Próximo">›</button></div>' +
+      '<div class="cal">' + ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(function (x) { return '<em>' + x + '</em>'; }).join('') + dias.join('') + '</div>' +
+      '<div class="leg"><span><i class="l-meu"></i>Você está escalado</span><span><i class="l-ev"></i>Culto (outra escala)</span><span><i class="l-hoje"></i>Hoje</span></div></section>';
+
+    // escala do dia
+    var doDia = (porDia[cal.sel] || []).slice().sort(sortEv);
+    html += '<section class="card"><div class="t">Escala do dia</div><div class="prox-d">' + esc(fmtLong(cal.sel)) + '</div>';
+    if (!doDia.length) html += '<p class="mut" style="margin-bottom:0">Nenhum culto marcado neste dia.' + (isAdmin() ? ' <a href="#" data-action="ev-new">Criar evento</a>' : '') + '</p>';
+    doDia.forEach(function (e, n) {
+      var mine = e.slots.find(function (s) { return s.memberId === db.meId; });
+      var ppl = pessoasNo(e);
+      var semConf = 0;
+      html += (n ? '<hr class="sep">' : '') + '<div class="mini tags"><span>' + esc(e.title) + '</span><span>🕒 ' + esc(e.time) + '</span>' + (e.published ? '' : '<span class="rasc">rascunho</span>') + '</div>';
+      if (mine) html += '<div class="voce"><span>♪</span><div><b>Você está nesta escala</b><small>' + esc(memberRolesIn(e, db.meId).join(' + ')) + ' · ' + esc(mine.status === 'confirmado' ? 'presença confirmada' : mine.status && mine.status !== 'pendente' ? STATUS[mine.status].toLowerCase() : 'aguardando sua confirmação') + '</small></div></div>';
+      var linhas = ppl.map(function (mid) {
+        var p = member(mid), s = e.slots.find(function (x) { return x.memberId === mid; }), eu = mid === db.meId;
+        var st = s.status || 'pendente'; if (st === 'pendente') semConf++;
+        return '<li class="pes' + (eu ? ' eu' : '') + '"><span class="av"' + avSty(mid) + '>' + avIn(p) + '</span>' +
+          '<div class="grow"><div class="name ell">' + esc(p ? p.name : 'Removido') + '</div><div class="sub">' + esc(memberRolesIn(e, mid).join(' + ')) + '</div></div>' +
+          (eu ? '<span class="badge">VOCÊ</span>' : '') + '<span class="st st-' + st + '">' + STATUS[st] + '</span></li>';
+      });
+      html += '<div class="sub-t">Equipe · ' + ppl.length + (ppl.length === 1 ? ' pessoa' : ' pessoas') + (semConf ? ' <span class="sc">· ' + semConf + ' sem confirmar</span>' : '') + '</div>' +
+        (linhas.length ? '<ul class="list pl">' + linhas.join('') + '</ul>' : '<p class="mut">Ninguém escalado ainda.</p>');
+      var mus = musicasNo(e);
+      if (mus.length) html += '<div class="sub-t">Repertório do culto</div><ul class="list pl">' + mus.map(function (o, k) {
+        var sg = song(o.songId), tom = o.key || sg.key;
+        return '<li class="pes tap" data-action="ord-open" data-ev="' + e.id + '" data-id="' + sg.id + '"><span class="num">' + (k + 1) + '</span><div class="grow"><div class="name ell">' + esc(sg.title) + '</div>' + (sg.artist ? '<div class="sub">' + esc(sg.artist) + '</div>' : '') + '</div>' + (tom ? '<span class="key sm">Tom ' + esc(tom) + '</span>' : '') + '</li>';
+      }).join('') + '</ul>';
+      else html += '<div class="sub-t">Repertório do culto</div><p class="mut" style="margin:0">Ainda sem músicas. <a href="#/escalas/' + e.id + '">Montar repertório</a></p>';
+    });
+    html += '</section>';
+
+    if (isAdmin() && (db.pending || []).length) html += '<section class="card"><div class="t">Pedidos para entrar</div><p style="margin-top:0">' + db.pending.length + ' pessoa(s) aguardando sua aprovação.</p><a class="btn sm" href="#/equipe/membros">Ver pedidos</a></section>';
+    html += '<section class="card"><div class="t">Convidar a equipe</div>' +
+      '<p class="mut" style="margin-top:0">Mande o link do app. A pessoa cria a conta com nome e senha e você aprova aqui.</p>' +
+      '<button class="btn sec sm" data-action="invite-share">Convidar pelo WhatsApp</button></section>';
+    $app.innerHTML = html;
+  }
+  function sheetPend() {
+    var p = pendencias();
+    $box.innerHTML = '<h2>Pendências</h2>' + (p.length ? '<ul class="list">' + p.map(function (x) {
+      return '<li class="item"><div class="grow"><a href="' + x.href + '" data-action="close" style="color:var(--tx);text-decoration:none">' + esc(x.txt) + '</a></div><span style="color:var(--a)">›</span></li>';
+    }).join('') + '</ul>' : '<p class="mut">Tudo em dia. Nenhuma pendência agora 🙌</p>') +
+      '<button class="btn sec full" data-action="close" style="margin-top:14px">Fechar</button>';
+    openSheet($box.innerHTML);
+  }
+
   function memberRolesIn(ev, mid) {
     return ev.slots.filter(function (x) { return x.memberId === mid; }).map(function (x) { var r = role(x.roleId); return r ? r.role.name : '?'; });
   }
@@ -656,7 +802,7 @@
         var warn = m && unavailableOn(m, e.date);
         var rolesTxt = m ? memberRolesIn(e, m.id).join(' + ') : (r ? r.role.name : 'Função removida');
         html += '<li class="item' + (admin ? ' tap' : '') + '"' + (admin ? ' data-action="slot-edit" data-ev="' + e.id + '" data-id="' + s.id + '"' : '') + '>' +
-          '<div class="av' + (isMe ? ' me' : '') + '">' + (m ? esc(initials(m.name)) : '?') + '</div>' +
+          '<div class="av"' + (m ? avSty(m.id) : '') + '>' + avIn(m) + '</div>' +
           '<div class="grow"><div class="name">' + (m ? esc(m.name) : '<span class="mut">A definir</span>') + '</div>' +
           '<div class="sub">' + esc(rolesTxt) + (warn ? ' · <span style="color:var(--bad)">indisponível nesta data</span>' : '') + '</div></div>' +
           (m ? '<span class="st st-' + s.status + '">' + STATUS[s.status] + '</span>' : '') + '</li>';
@@ -1329,14 +1475,14 @@
     } else {
       if (admin && (db.pending || []).length) {
         html += '<section class="card"><div class="t">Pedidos para entrar</div><ul class="list">' + db.pending.map(function (p) {
-          return '<li class="item"><div class="av">' + esc(initials(p.name)) + '</div><div class="grow"><div class="name">' + esc(p.name) + '</div><div class="sub">Aguardando sua aprovação</div></div>' +
+          return '<li class="item"><div class="av"' + avSty(p.id) + '>' + esc(initials(p.name)) + '</div><div class="grow"><div class="name">' + esc(p.name) + '</div><div class="sub">Aguardando sua aprovação</div></div>' +
             '<button class="btn sm" data-action="m-approve" data-id="' + p.id + '">Aprovar</button><button class="btn ghost sm" data-action="m-reject" data-id="' + p.id + '">✕</button></li>';
         }).join('') + '</ul></section>';
       }
       html += '<section class="card"><ul class="list">';
       db.members.slice().sort(function (a, b) { return a.name.localeCompare(b.name); }).forEach(function (m) {
         var rn = roleNames(m);
-        html += '<li class="item tap" data-action="member-edit" data-id="' + m.id + '"><div class="av' + (m.id === db.meId ? ' me' : '') + '">' + esc(initials(m.name)) + '</div>' +
+        html += '<li class="item tap" data-action="member-edit" data-id="' + m.id + '"><div class="av"' + avSty(m.id) + '>' + avIn(m) + '</div>' +
           '<div class="grow"><div class="name">' + esc(m.name) + (m.admin ? '<span class="badge">ADMIN</span>' : '') + '</div>' +
           '<div class="sub">' + (rn.length ? esc(rn.join(' · ')) : 'Sem função definida') + '</div></div></li>';
       });
@@ -1352,12 +1498,35 @@
 
   function viewPerfil() {
     var m = me();
-    var rn = roleNames(m);
-    var html = top(db.org.name, 'Perfil');
-    html += '<section class="card"><div class="item" style="padding:0"><div class="av me">' + esc(initials(m.name)) + '</div><div class="grow">' +
-      '<div class="big">' + esc(m.name) + (m.admin ? '<span class="badge">ADMIN</span>' : '') + '</div><div class="sub">' + (m.phone ? esc(m.phone) : 'Sem WhatsApp cadastrado') + '</div></div>' +
-      '<button class="btn ghost sm" data-action="member-edit" data-id="' + m.id + '">Editar</button></div>' +
-      '<div class="chips">' + (rn.length ? rn.map(function (n) { return '<span class="chip">' + esc(n) + '</span>'; }).join('') : '<span class="mut">Nenhuma função escolhida</span>') + '</div></section>';
+    var html = '<header class="hi pf"><div class="grow"><b>Meu perfil</b><span>As mudanças são salvas na hora</span></div></header>';
+    var a = m.avatar || {}, pc = db.perfilCols;
+    html += '<section class="card center pf-top"><div class="av xl"' + avSty(m.id) + '>' + avIn(m) + '</div>' +
+      (pc ? '<div class="pf-btns"><button class="btn sm" data-action="pf-foto">' + (a.foto ? 'Trocar foto' : 'Colocar foto') + '</button>' +
+        (a.foto ? '<button class="btn sec sm" data-action="pf-av" data-cor="' + avCor(m.id) + '">Remover foto</button>' : '') + '</div>' : '') +
+      '<p class="mut" style="margin:14px 0 8px">' + (a.foto ? 'Ou use um avatar:' : 'Sem foto? Escolha um avatar:') + '</p><div class="cores pf-av">' +
+      AV_CORES.slice(0, 6).map(function (c) {
+        var on = !a.foto && !a.icone && avCor(m.id) === c;
+        return '<button class="avopt' + (on ? ' on' : '') + '" style="background:' + c + '" data-action="pf-av" data-cor="' + c + '" aria-label="Cor">' + esc(initials(m.name)) + '</button>';
+      }).join('') +
+      (pc ? AV_ICONES.map(function (ic, i) {
+        var c = AV_CORES[(i + 6) % AV_CORES.length], on = !a.foto && a.icone === ic;
+        return '<button class="avopt' + (on ? ' on' : '') + '" style="background:' + c + '" data-action="pf-av" data-cor="' + c + '" data-ic="' + esc(ic) + '" aria-label="Ícone">' + esc(ic) + '</button>';
+      }).join('') : '') + '</div></section>';
+    var eqs = db.teams.filter(function (t) { return t.roles.some(function (r) { return (m.roleIds || []).indexOf(r.id) >= 0; }); }).map(function (t) { return t.name; });
+    html += '<section class="card"><div class="t">Nome</div><input type="text" id="pf-nome" data-save="name" value="' + esc(m.name) + '" autocomplete="name">' +
+      '<div class="t" style="margin-top:14px">WhatsApp</div><input type="tel" id="pf-tel" data-save="phone" placeholder="(00) 00000-0000" value="' + esc(m.phone || '') + '">' +
+      '<div class="pf-l"><span class="mut">Equipe</span><span><b>' + esc(eqs.join(', ') || 'Nenhuma') + '</b>' + (m.admin ? '<span class="badge">ADMIN</span>' : '') + '</span></div></section>';
+    html += '<section class="card"><div class="t">Minhas funções</div><p class="mut" style="margin-top:0">Ligue tudo o que você sabe fazer' + (pc ? ' e escolha a função principal' : '') + '. O líder pode te escalar em qualquer uma delas.</p>';
+    db.teams.forEach(function (t) {
+      if (db.teams.length > 1) html += '<div class="sub-t">' + esc(t.name) + '</div>';
+      t.roles.forEach(function (r) {
+        var on = (m.roleIds || []).indexOf(r.id) >= 0, main = on && m.mainRole === r.id;
+        html += '<div class="fn' + (on ? ' on' : '') + '"><span class="grow">' + esc(r.name) + '</span>' +
+          (on && pc ? (main ? '<span class="princ">★ Principal</span>' : '<button class="mkp" data-action="pf-main" data-id="' + r.id + '">Tornar principal</button>') : '') +
+          '<button class="sw' + (on ? ' on' : '') + '" role="switch" aria-checked="' + on + '" aria-label="' + esc(r.name) + '" data-action="pf-role" data-id="' + r.id + '"><i></i></button></div>';
+      });
+    });
+    html += '</section>';
     var nUn = (m.unavail || []).filter(function (u) { return (u.to || u.from) >= today(); }).length;
     var wd = (m.weekdays || []).map(function (i) { return DIAS[i]; });
     html += '<section class="card"><div class="t">Quando não posso servir</div><div class="item" style="padding:0"><div class="grow">' +
@@ -1375,7 +1544,7 @@
     html += '<section class="card"><div class="t">Conta</div><p class="mut" style="margin-top:0">Conectado como <b>' + esc(myName()) + '</b>. Os dados ficam no banco online e toda a equipe vê as mesmas informações.</p>' +
       (isAdmin() ? '<div class="actions" style="margin-top:8px"><button class="btn sec sm" data-action="export">Baixar cópia</button><button class="btn sec sm" data-action="import">Restaurar cópia</button></div>' : '') +
       '<div class="actions" style="margin-top:10px"><button class="btn sec sm" data-action="pass-set">Criar ou trocar senha</button><button class="btn sec sm" data-action="logout">Sair da conta</button></div></section>';
-    html += '<p class="mut center">louvorHup · versão 0.9.7</p>';
+    html += '<p class="mut center">louvorHup · versão 0.9.8</p>';
     $app.innerHTML = html;
   }
 
@@ -1398,6 +1567,10 @@
       });
     });
     if (admin) {
+      var corAtual = m.id ? avCor(m.id) : '';
+      html += '<label>Cor do membro</label><div class="cores">' + AV_CORES.map(function (c, i) {
+        return '<label class="cor"><input type="radio" name="cor" value="' + c + '"' + (corAtual === c || (!corAtual && i === 0) ? ' checked' : '') + '><span style="background:' + c + '">' + esc(initials(m.name || '?')) + '</span></label>';
+      }).join('') + '</div>';
       var lastAdmin = m.admin && db.members.filter(function (x) { return x.admin; }).length === 1;
       html += '<label>Permissões</label><label class="check"><input type="checkbox" id="m-admin"' + (m.admin ? ' checked' : '') + (lastAdmin ? ' disabled' : '') + '>Administrador (monta equipes e escalas)</label>';
     }
@@ -1500,7 +1673,31 @@
         save(); closeSheet(); render(); toast('Função excluída');
         break;
       }
-      case 'ev-new': sheetEvent(null); break;
+      case 'ev-new': if (e.preventDefault) e.preventDefault(); sheetEvent(null); break;
+      case 'home-pend': sheetPend(); break;
+      case 'pf-foto': pickFoto(); break;
+      case 'pf-av': {
+        var pm = me(); pm.avatar = { cor: el.getAttribute('data-cor') };
+        if (el.getAttribute('data-ic')) pm.avatar.icone = el.getAttribute('data-ic');
+        if (!db.perfilCols) { if (isAdmin()) { db.org.cores = db.org.cores || {}; db.org.cores[pm.id] = pm.avatar.cor; } else { toast('Peça ao administrador para trocar sua cor'); break; } }
+        save(); render(); break;
+      }
+      case 'pf-role': {
+        var rm = me(); rm.roleIds = rm.roleIds || [];
+        var ri = rm.roleIds.indexOf(id);
+        if (ri >= 0) { rm.roleIds.splice(ri, 1); if (rm.mainRole === id) rm.mainRole = rm.roleIds[0] || ''; }
+        else { rm.roleIds.push(id); if (!rm.mainRole) rm.mainRole = id; }
+        save(); render(); break;
+      }
+      case 'pf-main': me().mainRole = id; save(); render(); toast('Função principal escolhida'); break;
+      case 'cal-dia': { var cd = el.getAttribute('data-v'), cdd = pd(cd); ui.cal.sel = cd; ui.cal.y = cdd.getFullYear(); ui.cal.mo = cdd.getMonth(); render(); break; }
+      case 'cal-modo': ui.cal.modo = el.getAttribute('data-v'); if (ui.cal.modo === 'mes') { var cm = pd(ui.cal.sel); ui.cal.y = cm.getFullYear(); ui.cal.mo = cm.getMonth(); } render(); break;
+      case 'cal-mov': {
+        var dv = +el.getAttribute('data-v');
+        if (ui.cal.modo === 'mes') { var nm = new Date(ui.cal.y, ui.cal.mo + dv, 1); ui.cal.y = nm.getFullYear(); ui.cal.mo = nm.getMonth(); }
+        else { var ns = pd(ui.cal.sel); ns.setDate(ns.getDate() + 7 * dv); ui.cal.sel = iso(ns); ui.cal.y = ns.getFullYear(); ui.cal.mo = ns.getMonth(); }
+        render(); break;
+      }
       case 'ev-month': sheetMonth(); break;
       case 'ev-open': location.hash = '#/escalas/' + id; break;
       case 'ev-edit': sheetEvent(event(id)); break;
@@ -1692,6 +1889,11 @@
       m.roleIds = Array.prototype.map.call(f.querySelectorAll('input[name=role]:checked'), function (x) { return x.value; });
       var adm = f.querySelector('#m-admin'); if (adm && !adm.disabled) m.admin = adm.checked;
       var mem = f.querySelector('#m-email'); if (mem && !mem.disabled) m.email = userToEmail(mem.value);
+      var cor = f.querySelector('input[name=cor]:checked');
+      if (cor && (id ? cor.value !== avCor(m.id) : true)) {
+        if (db.perfilCols) { m.avatar = Object.assign({}, m.avatar || {}, { cor: cor.value }); }
+        else { db.org.cores = db.org.cores || {}; db.org.cores[m.id] = cor.value; }
+      }
       if (!id) db.members.push(m);
       save(); closeSheet(); render(); toast(id ? 'Salvo' : 'Membro adicionado');
       return;
@@ -1836,6 +2038,14 @@
     }
   });
 
+  document.addEventListener('change', function (e) {
+    var k = e.target.getAttribute && e.target.getAttribute('data-save');
+    if (!k || !db) return;
+    var v = e.target.value.trim(), sm = me();
+    if (k === 'name' && !v) { e.target.value = sm.name; return; }
+    if (sm[k] === v) return;
+    sm[k] = v; save(); toast('Salvo');
+  });
   document.addEventListener('input', function (e) {
     if (e.target.classList && e.target.classList.contains('hlta')) {
       var ta = e.target, v = ta.value, c = cleanChart(v);
