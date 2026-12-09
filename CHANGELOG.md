@@ -1,0 +1,64 @@
+# Versões do louvorHup
+
+A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOES` no `app/app.js`, que aparece no app em Perfil → ver novidades).
+
+## 1.0.0 — 09/12/2026
+- Painel do administrador (🛡 no Início e no Perfil): pedidos, escalas, membros, equipes, músicas, dados do ministério, foto do app e cópia de segurança num lugar só
+- Histórico de versões dentro do app
+
+## 0.9.9 — 09/12/2026
+- Layout no estilo do 2º vídeo: Confirmar presença e Pedir troca na escala do dia, dias indisponíveis no calendário, músicas do culto com categoria e tom
+- Música: "Música 1 de N", abas Cifra/Áudio/Vídeo, Tom e Capotraste, tela cheia com rolagem automática
+- Equipe: busca, ordem alfabética ou por função, filtro por equipe
+- Perfil: colocar foto, escolher ícone e função principal
+
+## 0.9.8 — 09/12/2026
+- Novo Início: próximo culto, calendário Mês/Semana, escala do dia e sino de pendências
+- Cor própria para cada membro (o admin pode trocar)
+- Novo Meu perfil com foto/avatar, nome e funções com interruptor
+
+## 0.9.7 — 09/12/2026
+- Abas Músicas e Harpa Cristã
+- Selecionar todas para imprimir
+
+## 0.9.6 — 09/12/2026
+- Escolher várias músicas e enviar pelo WhatsApp com playlist do YouTube
+
+## 0.9.5 — 09/12/2026
+- Botão de imprimir em cada música da lista
+
+## 0.9.4 — 09/12/2026
+- Músicas numeradas
+- Imprimir cifras: música, culto ou caderno com índice
+
+## 0.9.3 — 08/12/2026
+- Confirmação de presença não some quando o admin edita a escala
+- Nome louvorHup nas mensagens
+
+## 0.9.2 — 08/12/2026
+- Nome do app: louvorHup
+
+## 0.9.1 — 08/12/2026
+- Cores da logo do Marcelo
+- Admin troca a foto do aplicativo
+
+## 0.9.0 — 08/12/2026
+- Cifras: simplificada e original separadas
+- Desenho do acorde ao tocar
+
+## 0.8.0 — 07/12/2026
+- Banco online: toda a equipe vê as mesmas informações
+- Login por nome e senha
+
+## 0.5.0 — 07/12/2026
+- Site oficial na Cloudflare (workers.dev)
+- Escala: trocar a função da pessoa com botões
+
+## 0.4.0 — 07/12/2026
+- Instrumentista que também canta: mesma pessoa em duas funções
+
+## 0.3.0 — 07/12/2026
+- Escalas, músicas e ordem do culto
+
+## 0.1.0 — 07/12/2026
+- Começo do app novo: organização, equipes, funções e membros

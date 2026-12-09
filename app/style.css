@@ -341,3 +341,20 @@ a.cal-nav{display:inline-flex;align-items:center;justify-content:center;text-dec
 .tc-row .grow{flex:1;min-width:0}
 .ch-h .btn{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-transform:none;letter-spacing:0}
 .voce .prox-b .btn{white-space:nowrap;padding-left:10px;padding-right:10px}
+
+/* painel do admin */
+.hi.pf .cal-nav{flex:none}
+.adm-link{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--tx);border:1px solid #DCF82733}
+.adm-link .grow{flex:1;display:flex;flex-direction:column}
+.adm-link small,.adm-row small{color:var(--mut);font-size:12px;font-weight:500}
+.adm-ic{width:38px;height:38px;flex:none;border-radius:12px;background:var(--soft);display:flex;align-items:center;justify-content:center;font-size:17px;color:var(--a)}
+.adm-list{display:flex;flex-direction:column;gap:6px}
+.adm-row{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;background:#ffffff08;color:var(--tx);border-radius:12px;padding:10px;text-decoration:none;font:inherit}
+.adm-row .grow{flex:1;min-width:0;display:flex;flex-direction:column}
+.adm-row b{font-size:15px}
+.adm-stats .stat{text-decoration:none;color:var(--tx)}
+a.hi-bell{display:flex;align-items:center;justify-content:center;text-decoration:none}
+.ver{background:#ffffff08;border-radius:12px;padding:10px 12px;margin-bottom:8px}
+.ver-h{display:flex;align-items:center;gap:8px}
+.ver-h .mut{margin-left:auto;font-size:12px}
+.ver ul{margin:6px 0 0;padding-left:18px;color:var(--mut);font-size:14px;line-height:1.5}
