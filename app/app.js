@@ -379,8 +379,8 @@
     $toast.textContent = msg; $toast.hidden = false;
     clearTimeout(toast.t); toast.t = setTimeout(function () { $toast.hidden = true; }, 2200);
   }
-  function openSheet(html) { $box.innerHTML = html; $sheet.hidden = false; var f = $box.querySelector('input,select'); if (f) setTimeout(function () { f.focus(); }, 60); }
-  function closeSheet() { $sheet.hidden = true; $box.innerHTML = ''; }
+  function openSheet(html) { ui2.tomOpen = false; $box.innerHTML = html; $sheet.hidden = false; var f = $box.querySelector('input,select'); if (f) setTimeout(function () { f.focus(); }, 60); }
+  function closeSheet() { $sheet.hidden = true; $box.innerHTML = ''; ui2.tomOpen = false; }
   // ---------- foto (logo) do aplicativo, trocada pelo admin ----------
   var LOGO_KEY = 'ml.logo';
   function logoSrc() {
@@ -993,7 +993,10 @@
   function keyPlus(key, semis) {
     if (!key) return '';
     var m = /^([A-G](?:#|b)?)(.*)$/.exec(key); if (!m) return key;
-    return tNote(m[1], semis, useFlats(key)) + m[2];
+    if (!semis) return key;
+    // grafia mais comum do tom: Bb, Eb e Ab (G#m no menor); o resto com sustenido
+    var r = (NOTE_IX[m[1]] + semis + 1200) % 12, menor = /^m(?!aj)/.test(m[2]);
+    return tNote(m[1], semis, r === 10 || r === 3 || (r === 8 && !menor) || (r === 5)) + m[2];
   }
   function semisBetween(from, to) {
     var a = /^([A-G](?:#|b)?)/.exec(from || ''), b = /^([A-G](?:#|b)?)/.exec(to || '');
@@ -1272,6 +1275,7 @@
     var semis = base + ui2.semis;
     var curKey = keyPlus(s.key, semis);
     var vid = ytId(s.youtube), aud = s.audioUrl;
+    ui2.songId = s.id; ui2.evId = ev ? ev.id : null;
     var hasS = !!(s.chordsSimple || '').trim(), txt = ui2.simple && hasS ? s.chordsSimple : (s.chords || s.chordsSimple);
     var autoSimple = ui2.simple && !hasS;
     var capoTxt = capoOf(txt);
@@ -1282,7 +1286,7 @@
 
     if (ui2.full) {
       $nav.hidden = true;
-      $app.innerHTML = '<div class="full-top"><button class="cal-nav" data-action="song-full" data-v="0" aria-label="Sair da tela cheia">✕</button><b class="ell">' + esc(s.title) + '</b><span class="key sm">Tom ' + esc(curKey || '?') + '</span></div>' +
+      $app.innerHTML = '<div class="full-top"><button class="cal-nav" data-action="song-full" data-v="0" aria-label="Sair da tela cheia">✕</button><b class="ell">' + esc(s.title) + '</b><button class="key sm" data-action="tom-open" style="border:0">Tom ' + esc(curKey || '?') + ' ▾</button></div>' +
         '<section class="chart full-chart">' + chartHtml + '</section><div style="height:45vh"></div>' +
         '<div class="rolbar"><button class="rol-play' + (ui2.scrollT ? ' on' : '') + '" data-action="song-roll" aria-label="' + (ui2.scrollT ? 'Pausar' : 'Rolar') + '">' + (ui2.scrollT ? '❚❚' : '▶') + '</button>' +
         '<div class="grow"><div class="rol-h"><b>Rolagem automática</b><span class="mut">velocidade <b>' + ui2.speed + '</b></span></div>' +
@@ -1303,7 +1307,7 @@
       (ev ? '<div class="t" style="margin:14px 0 2px">' + esc((fmtLong(ev.date) + ' · ' + ev.time).toUpperCase()) + '</div>' : '<div class="t" style="margin:14px 0 2px">' + (isHarpa(s) ? 'Hino ' : 'Nº ') + songNums()[s.id] + '</div>') +
       '<div class="row"><h1>' + esc(s.title) + '</h1>' + (isAdmin() ? '<button class="btn ghost sm" data-action="song-edit" data-id="' + s.id + '">Editar</button>' : '') + '</div>' +
       (s.artist ? '<div class="mut">' + esc(s.artist) + '</div>' : '') +
-      '<div class="mini"><span>Tom ' + esc(curKey || '?') + '</span>' + (s.bpm ? '<span>' + esc(s.bpm) + ' BPM</span>' : '') + (s.category ? '<span>' + esc(s.category) + '</span>' : '') + '</div></header>';
+      '<div class="mini"><button class="mini-b" data-action="tom-open">Tom ' + esc(curKey || '?') + ' ▾</button>' + (s.bpm ? '<span>' + esc(s.bpm) + ' BPM</span>' : '') + (s.category ? '<span>' + esc(s.category) + '</span>' : '') + '</div></header>';
 
     var tabs = [['cifra', 'Cifra'], ['audio', 'Áudio'], ['video', 'Vídeo']];
     var tab = ui2.mtab || 'cifra';
@@ -1321,7 +1325,7 @@
         : '<section class="card center"><p class="mut">Esta música ainda não tem áudio.' + (isAdmin() ? ' Em Editar você envia um MP3.' : '') + '</p></section>';
     } else {
       html += '<section class="card tc">' +
-        '<div class="tc-row"><div class="grow"><small>Tom</small><b>' + esc(curKey || '?') + '</b></div><button class="cal-nav" data-action="song-t" data-v="-1" aria-label="Baixar tom">−</button><button class="cal-nav" data-action="song-t" data-v="1" aria-label="Subir tom">+</button></div>' +
+        '<div class="tc-row"><button class="grow tom-open" data-action="tom-open"><small>Tom · toque para escolher</small><b>' + esc(curKey || '?') + ' ▾</b></button><button class="cal-nav" data-action="song-t" data-v="-1" aria-label="Baixar tom">−</button><button class="cal-nav" data-action="song-t" data-v="1" aria-label="Subir tom">+</button></div>' +
         '<div class="tc-row"><div class="grow"><small>Capotraste</small><b>' + (capo ? 'Casa ' + capo + ' <span class="mut" style="font-weight:600">· forma de ' + esc(keyPlus(s.key, shapeSemis) || '?') + '</span>' : 'Sem capo') + '</b></div><button class="cal-nav" data-action="song-capo" data-v="-1" aria-label="Diminuir capotraste"' + (capo ? '' : ' disabled') + '>−</button><button class="cal-nav" data-action="song-capo" data-v="1" aria-label="Aumentar capotraste"' + (capo >= 9 ? ' disabled' : '') + '>+</button></div></section>';
       html += '<div class="seg"><button data-action="song-simple" data-v="1" class="' + (ui2.simple ? 'on' : '') + '">Simplificada</button>' +
         '<button data-action="song-simple" data-v="0" class="' + (ui2.simple ? '' : 'on') + '">Original</button></div>';
@@ -1333,6 +1337,24 @@
     }
     $app.innerHTML = html;
     if (tab === 'cifra') chordStrip();
+  }
+  // Janela de tom: meio tom para baixo/cima, escolher o tom direto ou restaurar o original.
+  var TONS = ['A', 'Bb', 'B', 'C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab'];
+  var TONS_M = ['Am', 'Bbm', 'Bm', 'Cm', 'C#m', 'Dm', 'Ebm', 'Em', 'Fm', 'F#m', 'Gm', 'G#m'];
+  function tomBase(s) { var ev = ui2.evId ? event(ui2.evId) : null; var it = ev && (ev.order || []).find(function (o) { return o.songId === s.id; }); return semisBetween(s.key, it && it.key); }
+  function sheetTom() {
+    var s = song(ui2.songId); if (!s || !s.key) { toast('Esta música ainda não tem tom cadastrado'); return; }
+    var cur = keyPlus(s.key, tomBase(s) + ui2.semis), menor = /m(?!aj)/.test(s.key.replace(/^[A-G][#b]?/, ''));
+    var lista = menor ? TONS_M : TONS, curIx = NOTE_IX[(/^[A-G][#b]?/.exec(cur) || [''])[0]];
+    var curNome = lista.filter(function (k) { return NOTE_IX[(/^[A-G][#b]?/.exec(k))[0]] === curIx; })[0] || cur;
+    $box.innerHTML = '<h2>Tom: <span style="color:var(--a)">' + esc(curNome) + '</span></h2>' +
+      '<div class="tom-box"><div class="tom-meio"><button class="tom-b" data-action="song-t" data-v="-1">−1/2 tom</button><button class="tom-b" data-action="song-t" data-v="1">+1/2 tom</button></div>' +
+      '<div class="tom-grid">' + lista.map(function (k) {
+        var on = NOTE_IX[(/^[A-G][#b]?/.exec(k))[0]] === curIx;
+        return '<button class="tom-k' + (on ? ' on' : '') + '" data-action="tom-set" data-v="' + k + '">' + k + '</button>';
+      }).join('') + '</div></div>' +
+      '<button class="tom-rest" data-action="tom-reset"' + (ui2.semis ? '' : ' disabled') + '>↺ Restaurar' + (ui2.semis ? ' (' + esc(keyPlus(s.key, tomBase(s))) + ')' : '') + '</button>';
+    $sheet.hidden = false; ui2.tomOpen = true;
   }
   function stopScroll() { clearInterval(ui2.scrollT); ui2.scrollT = null; ui2.scroll = 0; ui2.acc = 0; }
   function startScroll() {
@@ -1582,6 +1604,13 @@
 
   // Histórico de versões (a primeira é a atual). A cada mudança, adicione uma versão no topo e no CHANGELOG.md.
   var VERSOES = [
+   {
+    "v": "1.0.1",
+    "d": "09/12/2026",
+    "itens": [
+     "Tocar no tom da música abre a janela de tom: meio tom para baixo ou para cima, escolher o tom direto e restaurar o original"
+    ]
+   },
    {
     "v": "1.0.0",
     "d": "09/12/2026",
@@ -2026,7 +2055,10 @@
         break;
       }
       case 'song-simple': ui2.simple = el.getAttribute('data-v') === '1'; render(); break;
-      case 'song-t': ui2.semis += +el.getAttribute('data-v'); render(); break;
+      case 'song-t': ui2.semis += +el.getAttribute('data-v'); render(); if (ui2.tomOpen) sheetTom(); break;
+      case 'tom-open': sheetTom(); break;
+      case 'tom-set': { var ts = song(ui2.songId); ui2.semis = semisBetween(keyPlus(ts.key, tomBase(ts)), el.getAttribute('data-v')); render(); sheetTom(); break; }
+      case 'tom-reset': ui2.semis = 0; render(); sheetTom(); break;
       case 'song-mtab': ui2.mtab = el.getAttribute('data-v'); render(); break;
       case 'song-capo': { var cps = song((location.hash.split('/')[2] || '')); var ct = capoOf(cps ? (ui2.simple && (cps.chordsSimple || '').trim() ? cps.chordsSimple : (cps.chords || cps.chordsSimple)) : ''); var cv = (ui2.capoSel == null ? ct : ui2.capoSel) + +el.getAttribute('data-v'); ui2.capoSel = Math.max(0, Math.min(9, cv)); render(); break; }
       case 'song-full': ui2.full = el.getAttribute('data-v') === '1'; stopScroll(); render(); window.scrollTo(0, 0); break;

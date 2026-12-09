@@ -358,3 +358,17 @@ a.hi-bell{display:flex;align-items:center;justify-content:center;text-decoration
 .ver-h{display:flex;align-items:center;gap:8px}
 .ver-h .mut{margin-left:auto;font-size:12px}
 .ver ul{margin:6px 0 0;padding-left:18px;color:var(--mut);font-size:14px;line-height:1.5}
+
+/* janela de tom */
+.tom-open{border:0;background:transparent;color:var(--tx);text-align:left;padding:0;font:inherit}
+.tom-open b{color:var(--a)}
+.mini-b{font:inherit;font-size:12px;font-weight:700;padding:5px 10px;border-radius:999px;background:var(--a);color:var(--on-a);border:0}
+.tom-box{background:#ffffff08;border:1px solid #ffffff12;border-radius:16px;padding:12px;margin-top:12px}
+.tom-meio{display:flex;gap:10px;margin-bottom:12px}
+.tom-b{flex:1;border:0;border-radius:12px;background:var(--soft);color:var(--tx);font-weight:700;font-size:16px;padding:14px 8px}
+.tom-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.tom-k{border:0;border-radius:12px;background:var(--soft);color:var(--mut);font-size:15px;font-weight:600;padding:14px 0}
+.tom-k.on{background:var(--a);color:var(--on-a);font-weight:800}
+.tom-rest{width:100%;margin-top:12px;border:1px solid #ffffff14;border-radius:14px;background:transparent;color:var(--tx);font-weight:700;font-size:15px;padding:14px}
+.tom-rest[disabled]{opacity:.4}
+@media (max-width:360px){.tom-grid{grid-template-columns:repeat(4,1fr)}}
