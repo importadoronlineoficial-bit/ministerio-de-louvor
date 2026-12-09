@@ -415,3 +415,12 @@ a.hi-bell{display:flex;align-items:center;justify-content:center;text-decoration
 .ori-box small{display:block;font-size:11px;letter-spacing:1.2px;color:var(--a);font-weight:800;margin-bottom:2px}
 .date.meu{background:var(--a);color:var(--on-a)}.date.meu span{color:var(--on-a)}
 @media (min-width:900px){#app{max-width:620px}}
+
+/* barra de baixo v1.0.5: ícones finos + destaque em pílula no item ativo */
+.nav{background:var(--bg);border-top:1px solid #ffffff12;padding:10px 6px calc(10px + var(--safe-b))}
+.nav a{gap:6px;font-size:13px;font-weight:500;letter-spacing:.1px;color:var(--mut)}
+.nav .ico{width:60px;height:34px;border-radius:999px;transition:background .2s}
+.nav .ico svg{width:24px;height:24px}
+.nav a.on{color:var(--a)}
+.nav a.on .ico{background:#DCF8271F}
+body{padding-bottom:calc(90px + var(--safe-b))}

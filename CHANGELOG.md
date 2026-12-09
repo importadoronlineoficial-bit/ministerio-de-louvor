@@ -2,6 +2,10 @@
 
 A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOES` no `app/app.js`, que aparece no app em Perfil → ver novidades).
 
+## 1.0.5 — 09/12/2026
+- Barra de baixo com ícones novos e mais finos, todos no mesmo estilo
+- Item aberto fica destacado numa pílula verde-limão
+
 ## 1.0.4 — 09/12/2026
 - Início no estilo do novo print: ícones nos detalhes do culto, ensaio do culto, aviso de confirmação
 - Calendário com Mês, Semana e Lista
