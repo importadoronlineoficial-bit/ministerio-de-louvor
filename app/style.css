@@ -118,7 +118,7 @@ textarea{resize:vertical}
 .chip.on{background:var(--a);color:var(--on-a)}
 .key{width:40px;height:40px;flex:none;border-radius:12px;background:var(--soft);color:var(--a);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px}
 .key.sm{width:auto;height:auto;padding:4px 9px;border-radius:999px;font-size:12px}
-.num{width:26px;height:26px;flex:none;border-radius:50%;background:var(--soft);color:var(--mut);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800}
+.num{min-width:26px;padding:0 5px;box-sizing:border-box;height:26px;flex:none;border-radius:50%;background:var(--soft);color:var(--mut);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800}
 .ordbtn{display:flex;gap:4px}
 .ordbtn button{border:0;background:var(--soft);color:var(--mut);width:30px;height:30px;border-radius:8px;font-size:12px}
 .video{margin:14px;border-radius:var(--r);overflow:hidden;aspect-ratio:16/9;background:#000}
@@ -201,7 +201,7 @@ textarea{resize:vertical}
   #print-area .p-notes{font-family:system-ui,sans-serif;font-style:italic;color:#444;margin-top:1em}
   #print-area .p-cover{font-family:system-ui,sans-serif}
   #print-area .p-org{color:#E8590C;font-weight:800;text-transform:uppercase;letter-spacing:1.5px;font-size:.8em}
-  #print-area .p-ord,#print-area .p-idx{margin:16px 0 0;padding-left:1.8em;line-height:1.7}
+  #print-area .p-ord,#print-area .p-idx{margin:16px 0 0;padding-left:2.8em;line-height:1.7}
   #print-area .p-idx li::marker,#print-area .p-ord li::marker{color:#E8590C;font-weight:800}
   #print-area .p-pg{color:#888;font-size:.8em}
   #print-area .p-cover+.p-song{break-before:page;page-break-before:always}
