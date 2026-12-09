@@ -1,4 +1,4 @@
-/* Ministério de Louvor — app web
+/* louvorHup — app web do ministério de louvor
    Os dados ficam no banco online (Supabase), para toda a equipe ver as mesmas
    informações. Uma cópia fica guardada no aparelho para abrir rápido e funcionar
    sem internet; o que for alterado offline é enviado quando a internet voltar. */
@@ -564,7 +564,7 @@
     return filled;
   }
   function waText(ev) {
-    var lines = ['*' + ev.title + '*', fmtLong(ev.date) + ' às ' + ev.time, ''];
+    var lines = ['🎶 *louvorHup* · ' + db.org.name, '', '*' + ev.title + '*', fmtLong(ev.date) + ' às ' + ev.time, ''];
     var seen = {};
     ev.slots.forEach(function (s) {
       var r = role(s.roleId), m = member(s.memberId);
@@ -579,7 +579,7 @@
       ord.forEach(function (o, i) { var sg = song(o.songId); lines.push((i + 1) + '. ' + sg.title + (o.key || sg.key ? ' (' + (o.key || sg.key) + ')' : '')); });
     }
     if (ev.notes) lines.push('', ev.notes);
-    lines.push('', 'Confirme sua presença no app 🙏');
+    lines.push('', 'Confirme sua presença no *louvorHup* 🙏', location.origin + location.pathname);
     return lines.join('\n');
   }
 
@@ -1233,7 +1233,7 @@
     html += '<section class="card"><div class="t">Conta</div><p class="mut" style="margin-top:0">Conectado como <b>' + esc(myName()) + '</b>. Os dados ficam no banco online e toda a equipe vê as mesmas informações.</p>' +
       (isAdmin() ? '<div class="actions" style="margin-top:8px"><button class="btn sec sm" data-action="export">Baixar cópia</button><button class="btn sec sm" data-action="import">Restaurar cópia</button></div>' : '') +
       '<div class="actions" style="margin-top:10px"><button class="btn sec sm" data-action="pass-set">Criar ou trocar senha</button><button class="btn sec sm" data-action="logout">Sair da conta</button></div></section>';
-    html += '<p class="mut center">louvorHup · versão 0.9.2</p>';
+    html += '<p class="mut center">louvorHup · versão 0.9.3</p>';
     $app.innerHTML = html;
   }
 
@@ -1318,7 +1318,7 @@
       }
       case 'invite-share': {
         var link = location.origin + location.pathname;
-        window.open('https://wa.me/?text=' + encodeURIComponent('Entre no app do ' + db.org.name + ':\n' + link + '\n\nToque em Criar conta, use seu nome e uma senha. Depois eu aprovo sua entrada.'), '_blank');
+        window.open('https://wa.me/?text=' + encodeURIComponent('Entre no *louvorHup*, o app do louvor da ' + db.org.name + ':\n' + link + '\n\nToque em Criar conta, use seu nome e uma senha. Depois eu aprovo sua entrada.'), '_blank');
         break;
       }
       case 'eq-tab': ui.equipeTab = el.getAttribute('data-v'); location.hash = '#/equipe/' + ui.equipeTab; break;
@@ -1450,7 +1450,7 @@
         var blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
         var link = document.createElement('a');
         link.href = URL.createObjectURL(blob);
-        link.download = 'ministerio-de-louvor-' + new Date().toISOString().slice(0, 10) + '.json';
+        link.download = 'louvorhup-' + new Date().toISOString().slice(0, 10) + '.json';
         link.click(); setTimeout(function () { URL.revokeObjectURL(link.href); }, 1000);
         break;
       }
