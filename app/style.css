@@ -49,7 +49,7 @@ button{font:inherit;cursor:pointer}
 .item .name{font-weight:600}
 .item .sub{color:var(--mut);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tap{cursor:pointer}
-.av{width:38px;height:38px;flex:none;border-radius:50%;background:var(--s);color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700}
+.av{width:38px;height:38px;flex:none;border-radius:50%;background:var(--s);color:#0B2530;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700}
 .av.me{background:var(--a);color:var(--on-a)}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .chip{font-size:12px;padding:4px 10px;border-radius:999px;background:var(--soft);color:var(--tag);font-weight:700;border:0}
@@ -219,7 +219,7 @@ textarea{resize:vertical}
 .hi small{color:var(--mut);font-size:12px}
 .hi b{font-size:20px;line-height:1.15}
 .hi span{color:var(--mut);font-size:12px}
-.hi-av{width:46px;height:46px;flex:none;border-radius:50%;background:var(--a);color:var(--on-a);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:17px;text-decoration:none;box-shadow:0 0 0 3px var(--bg),0 0 0 5px #DCF82755}
+.hi-av{width:46px;height:46px;flex:none;border-radius:50%;background:var(--a);color:#0B2530;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:17px;text-decoration:none;box-shadow:0 0 0 3px var(--bg),0 0 0 5px #DCF82755}
 .hi-bell{position:relative;width:42px;height:42px;flex:none;border-radius:12px;border:1px solid #ffffff14;background:var(--card);color:var(--tx);font-size:17px}
 .hi-bell i{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--a);color:var(--on-a);font-size:11px;font-style:normal;font-weight:800;line-height:18px}
 .card.prox{background:linear-gradient(160deg,#0F3E4C,var(--card) 70%);border:1px solid #DCF8271c}
@@ -268,3 +268,10 @@ textarea{resize:vertical}
 .pl .pes .st{font-size:10px;padding:3px 7px}
 .num{width:26px;height:26px;flex:none;border-radius:8px;background:var(--soft);color:var(--mut);font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center}
 hr.sep{border:0;border-top:1px solid #ffffff12;margin:16px 0 4px}
+
+.cores{display:flex;flex-wrap:wrap;gap:8px}
+.cor{margin:0;cursor:pointer}
+.cor input{position:absolute;opacity:0;pointer-events:none}
+.cor span{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#0B2530;font-weight:800;font-size:13px;border:3px solid transparent}
+.cor input:checked+span{border-color:var(--tx);box-shadow:0 0 0 2px var(--a)}
+.cor input:focus-visible+span{outline:2px solid var(--a)}
