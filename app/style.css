@@ -385,3 +385,7 @@ a.hi-bell{display:flex;align-items:center;justify-content:center;text-decoration
 .chordtip .on,.chord-strip .on{fill:var(--a)}
 .chordtip .kb.on,.chord-strip .kb.on{fill:#B8D400}
 .chordtip .bs,.chord-strip .bs{fill:#7CC4F5}
+
+/* barra de baixo: mesmo visual, ícones alinhados (todos do mesmo tamanho e na mesma linha) */
+.nav .ico{width:26px;height:26px;display:flex;align-items:center;justify-content:center;font-size:0;line-height:0}
+.nav a{gap:3px}

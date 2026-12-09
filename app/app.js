@@ -1699,6 +1699,13 @@
   // Histórico de versões (a primeira é a atual). A cada mudança, adicione uma versão no topo e no CHANGELOG.md.
   var VERSOES = [
    {
+    "v": "1.0.3",
+    "d": "09/12/2026",
+    "itens": [
+     "Barra de baixo com os mesmos ícones e cores, agora todos do mesmo tamanho e alinhados"
+    ]
+   },
+   {
     "v": "1.0.2",
     "d": "09/12/2026",
     "itens": [

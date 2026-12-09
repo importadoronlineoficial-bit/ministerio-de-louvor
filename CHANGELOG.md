@@ -2,6 +2,9 @@
 
 A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOES` no `app/app.js`, que aparece no app em Perfil → ver novidades).
 
+## 1.0.3 — 09/12/2026
+- Barra de baixo com os mesmos ícones e cores, agora todos do mesmo tamanho e alinhados
+
 ## 1.0.2 — 09/12/2026
 - Acordes para: Violão e guitarra, Teclado, Ukulele, Cavaco e Viola caipira
 - Escolher onde os acordes aparecem: no início, no fim ou fixos no topo
