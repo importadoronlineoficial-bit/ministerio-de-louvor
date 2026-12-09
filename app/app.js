@@ -583,6 +583,20 @@
     return lines.join('\n');
   }
 
+  function selText(ids) {
+    var nums = songNums();
+    var list = ids.map(song).filter(Boolean).sort(function (a, b) { return nums[a.id] - nums[b.id]; });
+    var lines = ['🎶 *louvorHup* · ' + db.org.name, '', '*Músicas para ouvir e escolher*', ''];
+    list.forEach(function (sg) {
+      lines.push(nums[sg.id] + '. *' + sg.title + '*' + (sg.artist ? ' – ' + sg.artist : '') + (sg.key ? ' (' + sg.key + ')' : ''));
+      var v = ytId(sg.youtube); if (v) lines.push('   https://youtu.be/' + v);
+    });
+    var vids = list.map(function (sg) { return ytId(sg.youtube); }).filter(Boolean);
+    if (vids.length > 1) lines.push('', '▶ *Playlist com todas:*', 'https://www.youtube.com/watch_videos?video_ids=' + vids.join(','));
+    lines.push('', 'Responda com os números das músicas que você prefere 🙏', 'Cifras no *louvorHup*: ' + location.origin + location.pathname);
+    return lines.join('\n');
+  }
+
   function evCard(e) {
     var filled = e.slots.filter(function (s) { return s.memberId; }).length;
     var mine = e.slots.find(function (s) { return s.memberId === db.meId; });
@@ -787,7 +801,7 @@
   var NOTE_IX = { C: 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3, E: 4, Fb: 4, 'E#': 5, F: 5, 'F#': 6, Gb: 6, G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11, Cb: 11, 'B#': 0 };
   var CHORD_RE = /^([A-G](?:#|b)?)([^\s\/]*)(?:\/([A-G](?:#|b)?))?$/;
   var QUAL_RE = /^(m|maj|min|dim|aug|sus|add|M|º|°|\+|-|[0-9]|\(|\)|b|#|\/|,|7M|9|11|13)*$/;
-  var ui2 = { q: '', cat: '', semis: 0, simple: true, scroll: 0, scrollT: null };
+  var ui2 = { sel: null, q: '', cat: '', semis: 0, simple: true, scroll: 0, scrollT: null };
 
   function songs() { db.songs = db.songs || []; return db.songs; }
   function song(id) { return songs().find(function (s) { return s.id === id; }); }
@@ -1047,7 +1061,8 @@
       return (!ui2.cat || s.category === ui2.cat) && (!q || (s.title + ' ' + (s.artist || '')).toLowerCase().indexOf(q) >= 0);
     }).sort(function (a, b) { return a.title.localeCompare(b.title); });
     var nums = songNums();
-    var html = top(db.org.name, 'Músicas', '<div class="actions" style="margin:0;gap:6px">' + (songs().length ? '<button class="btn sec sm" data-action="print-open" data-what="lista" aria-label="Imprimir">🖨</button>' : '') +
+    var sel = ui2.sel;
+    var html = top(db.org.name, 'Músicas', '<div class="actions" style="margin:0;gap:6px">' + (songs().length ? '<button class="btn sec sm" data-action="sel-toggle" style="white-space:nowrap">' + (sel ? '✕ Cancelar' : '☑ Escolher') + '</button><button class="btn sec sm" data-action="print-open" data-what="lista" aria-label="Imprimir">🖨</button>' : '') +
       (admin ? '<button class="btn sm" style="white-space:nowrap" data-action="song-new">+ Música</button>' : '') + '</div>');
     html += '<div class="card" style="padding:10px 12px"><input type="text" id="song-q" placeholder="Buscar por nome ou cantor" value="' + esc(ui2.q) + '">' +
       '<div class="chips" style="margin-top:10px"><button class="chip' + (ui2.cat ? '' : ' on') + '" data-action="song-cat" data-v="">Todas</button>' +
@@ -1059,12 +1074,21 @@
     } else {
       html += '<section class="card"><ul class="list">' + (list.length ? list.map(function (s) {
         var used = events().filter(function (e) { return (e.order || []).some(function (o) { return o.songId === s.id; }); }).length;
+        if (sel) return '<li class="item tap" data-action="sel-song" data-id="' + s.id + '"><div class="selbox' + (sel[s.id] ? ' on' : '') + '">' + (sel[s.id] ? '✓' : '') + '</div><div class="num">' + nums[s.id] + '</div><div class="key">' + esc(s.key || '–') + '</div>' +
+          '<div class="grow"><div class="name ell">' + esc(s.title) + '</div><div class="sub">' + esc(s.artist || 'Sem cantor') + (ytId(s.youtube) ? ' · ▶ vídeo' : '') + '</div></div></li>';
         return '<li class="item tap" data-action="song-open" data-id="' + s.id + '"><div class="num">' + nums[s.id] + '</div><div class="key">' + esc(s.key || '–') + '</div>' +
           '<div class="grow"><div class="name ell">' + esc(s.title) + '</div><div class="sub">' + esc(s.artist || 'Sem cantor') +
           (s.category ? ' · ' + esc(s.category) : '') + (used ? ' · tocada ' + used + 'x' : '') + '</div></div>' +
           '<button class="rowprint" data-action="print-open" data-what="song" data-id="' + s.id + '" aria-label="Imprimir ' + esc(s.title) + '">🖨</button>' +
           (ytId(s.youtube) ? '<span class="mut">▶</span>' : '') + '</li>';
       }).join('') : '<li class="item mut">Nada encontrado.</li>') + '</ul></section>';
+    }
+    if (sel) {
+      var nSel = Object.keys(sel).length;
+      html = html.replace('</header>', '</header><p class="selhint">Toque nas músicas para marcar e depois envie a lista para os músicos e cantores.</p>');
+      html += '<div style="height:70px"></div><div class="toolbar"><span class="mut" style="font-size:13px;font-weight:700">' + nSel + ' escolhida' + (nSel === 1 ? '' : 's') + '</span>' +
+        '<button class="tb' + (nSel ? ' on' : '') + '" data-action="sel-wa"' + (nSel ? '' : ' disabled') + '>Enviar no WhatsApp</button>' +
+        '<button class="tb" data-action="sel-print"' + (nSel ? '' : ' disabled') + ' aria-label="Imprimir escolhidas">🖨</button></div>';
     }
     $app.innerHTML = html;
   }
@@ -1141,7 +1165,7 @@
   // ---------- impressão (folha branca, acordes em laranja) ----------
   function sheetPrint(what, id, evId) {
     var ev = evId ? event(evId) : null;
-    var title = what === 'song' ? 'Imprimir esta música' : what === 'culto' ? 'Imprimir cifras do culto' : 'Imprimir músicas';
+    var title = what === 'song' ? 'Imprimir esta música' : what === 'culto' ? 'Imprimir cifras do culto' : what === 'sel' ? 'Imprimir as escolhidas' : 'Imprimir músicas';
     var html = '<h2>' + title + '</h2><form id="f-print" data-what="' + what + '" data-id="' + (id || '') + '" data-ev="' + (evId || '') + '">';
     if (what === 'lista') {
       var q = ui2.q || ui2.cat;
@@ -1194,6 +1218,7 @@
     } else {
       var q = ui2.q.toLowerCase();
       var list = songs().filter(function (s) {
+        if (what === 'sel') return !!(ui2.sel && ui2.sel[s.id]);
         return which !== 'filtro' || ((!ui2.cat || s.category === ui2.cat) && (!q || (s.title + ' ' + (s.artist || '')).toLowerCase().indexOf(q) >= 0));
       }).sort(function (a, b) { return a.title.localeCompare(b.title); });
       list.forEach(function (s) { items.push({ s: s, semis: 0, num: nums[s.id] }); });
@@ -1320,7 +1345,7 @@
     html += '<section class="card"><div class="t">Conta</div><p class="mut" style="margin-top:0">Conectado como <b>' + esc(myName()) + '</b>. Os dados ficam no banco online e toda a equipe vê as mesmas informações.</p>' +
       (isAdmin() ? '<div class="actions" style="margin-top:8px"><button class="btn sec sm" data-action="export">Baixar cópia</button><button class="btn sec sm" data-action="import">Restaurar cópia</button></div>' : '') +
       '<div class="actions" style="margin-top:10px"><button class="btn sec sm" data-action="pass-set">Criar ou trocar senha</button><button class="btn sec sm" data-action="logout">Sair da conta</button></div></section>';
-    html += '<p class="mut center">louvorHup · versão 0.9.5</p>';
+    html += '<p class="mut center">louvorHup · versão 0.9.6</p>';
     $app.innerHTML = html;
   }
 
@@ -1488,6 +1513,10 @@
         save(); sheetUnavail(um); render(); break;
       }
       case 'song-new': sheetSong(null); break;
+      case 'sel-toggle': ui2.sel = ui2.sel ? null : {}; render(); break;
+      case 'sel-song': if (ui2.sel[id]) delete ui2.sel[id]; else ui2.sel[id] = 1; render(); break;
+      case 'sel-wa': window.open('https://wa.me/?text=' + encodeURIComponent(selText(Object.keys(ui2.sel))), '_blank'); break;
+      case 'sel-print': sheetPrint('sel'); break;
       case 'print-open': sheetPrint(el.getAttribute('data-what'), id, el.getAttribute('data-ev')); break;
       case 'song-open': ui2.semis = 0; stopScroll(); location.hash = '#/musicas/' + id; break;
       case 'ord-open': ui2.semis = 0; stopScroll(); location.hash = '#/musicas/' + id + '/' + el.getAttribute('data-ev'); break;
@@ -1788,6 +1817,7 @@
     var parts = (location.hash.replace(/^#\/?/, '') || 'inicio').split('/');
     var tab = views[parts[0]] ? parts[0] : 'inicio';
     if (tab !== 'musicas' || !parts[1]) stopScroll();
+    if (tab !== 'musicas' || parts[1]) ui2.sel = null;
     if (tab === 'musicas' && parts[1]) {
       $nav.hidden = false;
       Array.prototype.forEach.call($nav.querySelectorAll('a'), function (a) { a.classList.toggle('on', a.getAttribute('data-tab') === tab); });
