@@ -585,10 +585,10 @@
 
   function selText(ids) {
     var nums = songNums();
-    var list = ids.map(song).filter(Boolean).sort(function (a, b) { return nums[a.id] - nums[b.id]; });
+    var list = ids.map(song).filter(Boolean).sort(sortTab);
     var lines = ['🎶 *louvorHup* · ' + db.org.name, '', '*Músicas para ouvir e escolher*', ''];
     list.forEach(function (sg) {
-      lines.push(nums[sg.id] + '. *' + sg.title + '*' + (sg.artist ? ' – ' + sg.artist : '') + (sg.key ? ' (' + sg.key + ')' : ''));
+      lines.push((isHarpa(sg) ? 'Harpa ' : '') + nums[sg.id] + '. *' + sg.title + '*' + (sg.artist ? ' – ' + sg.artist : '') + (sg.key ? ' (' + sg.key + ')' : ''));
       var v = ytId(sg.youtube); if (v) lines.push('   https://youtu.be/' + v);
     });
     var vids = list.map(function (sg) { return ytId(sg.youtube); }).filter(Boolean);
@@ -801,7 +801,7 @@
   var NOTE_IX = { C: 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3, E: 4, Fb: 4, 'E#': 5, F: 5, 'F#': 6, Gb: 6, G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11, Cb: 11, 'B#': 0 };
   var CHORD_RE = /^([A-G](?:#|b)?)([^\s\/]*)(?:\/([A-G](?:#|b)?))?$/;
   var QUAL_RE = /^(m|maj|min|dim|aug|sus|add|M|º|°|\+|-|[0-9]|\(|\)|b|#|\/|,|7M|9|11|13)*$/;
-  var ui2 = { sel: null, q: '', cat: '', semis: 0, simple: true, scroll: 0, scrollT: null };
+  var ui2 = { tab: 'musicas', sel: null, q: '', cat: '', semis: 0, simple: true, scroll: 0, scrollT: null };
 
   function songs() { db.songs = db.songs || []; return db.songs; }
   function song(id) { return songs().find(function (s) { return s.id === id; }); }
@@ -1057,17 +1057,22 @@
   function viewMusicas() {
     var admin = isAdmin();
     var q = ui2.q.toLowerCase();
-    var list = songs().filter(function (s) {
-      return (!ui2.cat || s.category === ui2.cat) && (!q || (s.title + ' ' + (s.artist || '')).toLowerCase().indexOf(q) >= 0);
-    }).sort(function (a, b) { return a.title.localeCompare(b.title); });
+    var harpa = ui2.tab === 'harpa';
+    var tabSongs = songs().filter(inTab);
+    var list = songs().filter(songMatches).sort(sortTab);
     var nums = songNums();
     var sel = ui2.sel;
-    var html = top(db.org.name, 'Músicas', '<div class="actions" style="margin:0;gap:6px">' + (songs().length ? '<button class="btn sec sm" data-action="sel-toggle" style="white-space:nowrap">' + (sel ? '✕ Cancelar' : '☑ Escolher') + '</button><button class="btn sec sm" data-action="print-open" data-what="lista" aria-label="Imprimir">🖨</button>' : '') +
+    var html = top(db.org.name, 'Músicas', '<div class="actions" style="margin:0;gap:6px">' + (tabSongs.length ? '<button class="btn sec sm" data-action="sel-toggle" style="white-space:nowrap">' + (sel ? '✕ Cancelar' : '☑ Escolher') + '</button><button class="btn sec sm" data-action="print-open" data-what="lista" aria-label="Imprimir">🖨</button>' : '') +
       (admin ? '<button class="btn sm" style="white-space:nowrap" data-action="song-new">+ Música</button>' : '') + '</div>');
-    html += '<div class="card" style="padding:10px 12px"><input type="text" id="song-q" placeholder="Buscar por nome ou cantor" value="' + esc(ui2.q) + '">' +
+    html += '<div class="seg"><button data-action="song-tab" data-v="musicas" class="' + (harpa ? '' : 'on') + '">♪ Músicas</button><button data-action="song-tab" data-v="harpa" class="' + (harpa ? 'on' : '') + '">📖 Harpa Cristã</button></div>';
+    html += '<div class="card" style="padding:10px 12px"><input type="text" id="song-q" placeholder="' + (harpa ? 'Buscar hino por nome ou número' : 'Buscar por nome ou cantor') + '" value="' + esc(ui2.q) + '">' + (harpa ? '' :
       '<div class="chips" style="margin-top:10px"><button class="chip' + (ui2.cat ? '' : ' on') + '" data-action="song-cat" data-v="">Todas</button>' +
-      CATS.map(function (c) { return '<button class="chip' + (ui2.cat === c ? ' on' : '') + '" data-action="song-cat" data-v="' + c + '">' + c + '</button>'; }).join('') + '</div></div>';
-    if (!songs().length) {
+      CATS.map(function (c) { return '<button class="chip' + (ui2.cat === c ? ' on' : '') + '" data-action="song-cat" data-v="' + c + '">' + c + '</button>'; }).join('') + '</div>') + '</div>';
+    if (harpa && !tabSongs.length) {
+      html += '<section class="card center"><div class="big">Nenhum hino da Harpa ainda</div><p class="mut">' +
+        (admin ? 'Ao cadastrar uma música, marque "Hino da Harpa Cristã" e coloque o número do hino. Ele aparece aqui.' : 'O administrador ainda não cadastrou hinos.') + '</p>' +
+        (admin ? '<button class="btn" data-action="song-new">Cadastrar hino</button>' : '') + '</section>';
+    } else if (!tabSongs.length) {
       html += '<section class="card center"><div class="big">Nenhuma música ainda</div><p class="mut">' +
         (admin ? 'Cadastre as músicas do ministério com tom, link do YouTube e cifra.' : 'O administrador ainda não cadastrou músicas.') + '</p>' +
         (admin ? '<button class="btn" data-action="song-new">Cadastrar primeira música</button>' : '') + '</section>';
@@ -1075,9 +1080,9 @@
       html += '<section class="card"><ul class="list">' + (list.length ? list.map(function (s) {
         var used = events().filter(function (e) { return (e.order || []).some(function (o) { return o.songId === s.id; }); }).length;
         if (sel) return '<li class="item tap" data-action="sel-song" data-id="' + s.id + '"><div class="selbox' + (sel[s.id] ? ' on' : '') + '">' + (sel[s.id] ? '✓' : '') + '</div><div class="num">' + nums[s.id] + '</div><div class="key">' + esc(s.key || '–') + '</div>' +
-          '<div class="grow"><div class="name ell">' + esc(s.title) + '</div><div class="sub">' + esc(s.artist || 'Sem cantor') + (ytId(s.youtube) ? ' · ▶ vídeo' : '') + '</div></div></li>';
+          '<div class="grow"><div class="name ell">' + esc(s.title) + '</div><div class="sub">' + esc(s.artist || (isHarpa(s) ? 'Harpa Cristã' : 'Sem cantor')) + (ytId(s.youtube) ? ' · ▶ vídeo' : '') + '</div></div></li>';
         return '<li class="item tap" data-action="song-open" data-id="' + s.id + '"><div class="num">' + nums[s.id] + '</div><div class="key">' + esc(s.key || '–') + '</div>' +
-          '<div class="grow"><div class="name ell">' + esc(s.title) + '</div><div class="sub">' + esc(s.artist || 'Sem cantor') +
+          '<div class="grow"><div class="name ell">' + esc(s.title) + '</div><div class="sub">' + esc(s.artist || (isHarpa(s) ? 'Harpa Cristã' : 'Sem cantor')) +
           (s.category ? ' · ' + esc(s.category) : '') + (used ? ' · tocada ' + used + 'x' : '') + '</div></div>' +
           '<button class="rowprint" data-action="print-open" data-what="song" data-id="' + s.id + '" aria-label="Imprimir ' + esc(s.title) + '">🖨</button>' +
           (ytId(s.youtube) ? '<span class="mut">▶</span>' : '') + '</li>';
@@ -1087,7 +1092,8 @@
       var nSel = Object.keys(sel).length;
       html = html.replace('</header>', '</header><p class="selhint">Toque nas músicas para marcar e depois envie a lista para os músicos e cantores.</p>');
       html += '<div style="height:70px"></div><div class="toolbar"><span class="mut" style="font-size:13px;font-weight:700">' + nSel + ' escolhida' + (nSel === 1 ? '' : 's') + '</span>' +
-        '<button class="tb' + (nSel ? ' on' : '') + '" data-action="sel-wa"' + (nSel ? '' : ' disabled') + '>Enviar no WhatsApp</button>' +
+        '<button class="tb" data-action="sel-all">' + (list.length && list.every(function (x) { return sel[x.id]; }) ? 'Desmarcar' : 'Todas') + '</button>' +
+        '<button class="tb' + (nSel ? ' on' : '') + '" data-action="sel-wa"' + (nSel ? '' : ' disabled') + '>WhatsApp</button>' +
         '<button class="tb" data-action="sel-print"' + (nSel ? '' : ' disabled') + ' aria-label="Imprimir escolhidas">🖨</button></div>';
     }
     $app.innerHTML = html;
@@ -1102,8 +1108,8 @@
     var semis = base + ui2.semis;
     var curKey = keyPlus(s.key, semis);
     var vid = ytId(s.youtube);
-    var html = '<header class="top"><a class="back" href="' + (ev ? '#/escalas/' + ev.id : '#/musicas') + '">‹ ' + (ev ? esc(ev.title) : 'Músicas') + '</a>' +
-      '<div class="row"><h1><span class="mut" style="font-size:.7em">' + songNums()[s.id] + '.</span> ' + esc(s.title) + '</h1>' + (isAdmin() ? '<button class="btn ghost sm" data-action="song-edit" data-id="' + s.id + '">Editar</button>' : '') + '</div>' +
+    var html = '<header class="top"><a class="back" href="' + (ev ? '#/escalas/' + ev.id : '#/musicas') + '">‹ ' + (ev ? esc(ev.title) : isHarpa(s) ? 'Harpa Cristã' : 'Músicas') + '</a>' +
+      '<div class="row"><h1><span class="mut" style="font-size:.7em">' + (isHarpa(s) ? 'Harpa ' : '') + songNums()[s.id] + '.</span> ' + esc(s.title) + '</h1>' + (isAdmin() ? '<button class="btn ghost sm" data-action="song-edit" data-id="' + s.id + '">Editar</button>' : '') + '</div>' +
       '<small>' + esc(s.artist || '') + (s.bpm ? ' · ' + esc(s.bpm) + ' BPM' : '') + '</small></header>';
     if (vid) html += '<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/' + vid + '" title="Vídeo" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>';
     html += '<div class="seg"><button data-action="song-simple" data-v="1" class="' + (ui2.simple ? 'on' : '') + '">Simplificada</button>' +
@@ -1130,8 +1136,9 @@
     ui2.scrollT = setInterval(function () { window.scrollBy(0, ui2.scroll); }, 60);
   }
 
-  function sheetSong(s) {
+  function sheetSong(s, harpaNew) {
     var isNew = !s;
+    var hNum = s ? harpaOf(s) : (harpaNew ? 0 : null);
     s = s || { title: '', artist: '', key: '', bpm: '', youtube: '', category: '', chords: '', chordsSimple: '', notes: '' };
     var keys = SHARP.concat(['Db', 'Eb', 'Gb', 'Ab', 'Bb']);
     var opts = '<option value="">—</option>' + keys.map(function (k) { return '<option' + (s.key === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') +
@@ -1140,6 +1147,8 @@
     openSheet('<h2>' + (isNew ? 'Nova música' : 'Editar música') + '</h2><form id="f-song" data-id="' + (s.id || '') + '">' +
       '<label for="so-yt">Link do YouTube</label><input type="text" id="so-yt" inputmode="url" placeholder="https://youtube.com/watch?v=..." value="' + esc(s.youtube) + '">' +
       '<label for="so-t">Nome da música</label><input type="text" id="so-t" required value="' + esc(s.title) + '">' +
+      '<label class="check" style="margin-top:14px"><input type="checkbox" id="so-h"' + (hNum != null ? ' checked' : '') + '> 📖 Hino da Harpa Cristã</label>' +
+      '<div id="so-hbox"' + (hNum != null ? '' : ' hidden') + '><label for="so-hn">Número do hino</label><input type="text" id="so-hn" inputmode="numeric" placeholder="Ex.: 15" value="' + (hNum ? hNum : '') + '"></div>' +
       '<label for="so-a">Cantor / banda</label><input type="text" id="so-a" value="' + esc(s.artist) + '">' +
       '<div class="actions" style="margin:0"><div style="flex:1"><label for="so-k">Tom original</label><select id="so-k">' + opts + '</select></div>' +
       '<div style="flex:1"><label for="so-b">BPM</label><input type="text" id="so-b" inputmode="numeric" value="' + esc(s.bpm) + '"></div></div>' +
@@ -1153,25 +1162,47 @@
       '<div class="actions"><button type="button" class="btn sec" data-action="close">Cancelar</button><button class="btn" type="submit">Salvar</button></div>' +
       (isNew ? '' : '<div class="actions"><button type="button" class="btn danger" data-action="song-del" data-id="' + s.id + '">Excluir música</button></div>') + '</form>');
     Array.prototype.forEach.call($box.querySelectorAll('.hlta'), hlSync);
+    var hcb = $box.querySelector('#so-h');
+    hcb.addEventListener('change', function () { $box.querySelector('#so-hbox').hidden = !hcb.checked; if (hcb.checked) $box.querySelector('#so-hn').focus(); });
   }
 
   // número fixo de cada música = posição na ordem A-Z do acervo inteiro
+  // Hino da Harpa Cristã: guardado nas tags como 'harpa' + 'harpa:<número>'
+  function harpaOf(s) {
+    var t = (s && s.tags) || [];
+    if (t.indexOf('harpa') < 0) return null;
+    var m = t.map(function (x) { return /^harpa:(\d+)$/.exec(x); }).filter(Boolean)[0];
+    return m ? +m[1] : 0;
+  }
+  function isHarpa(s) { return harpaOf(s) != null; }
+  function inTab(s) { return ui2.tab === 'harpa' ? isHarpa(s) : !isHarpa(s); }
+  function sortTab(a, b) {
+    if (ui2.tab === 'harpa') return (harpaOf(a) || 9999) - (harpaOf(b) || 9999) || a.title.localeCompare(b.title);
+    return a.title.localeCompare(b.title);
+  }
+  function songMatches(s) {
+    var q = ui2.q.toLowerCase();
+    return inTab(s) && (ui2.tab === 'harpa' || !ui2.cat || s.category === ui2.cat) &&
+      (!q || (s.title + ' ' + (s.artist || '') + ' ' + (harpaOf(s) || '')).toLowerCase().indexOf(q) >= 0);
+  }
+  // número fixo: hino da Harpa = número do hino; demais = posição A-Z entre as músicas (sem os hinos)
   function songNums() {
     var n = {};
-    songs().slice().sort(function (a, b) { return a.title.localeCompare(b.title); }).forEach(function (s, i) { n[s.id] = i + 1; });
+    songs().filter(function (s) { return !isHarpa(s); }).sort(function (a, b) { return a.title.localeCompare(b.title); }).forEach(function (s, i) { n[s.id] = i + 1; });
+    songs().forEach(function (s) { var h = harpaOf(s); if (h != null) n[s.id] = h || '–'; });
     return n;
   }
 
   // ---------- impressão (folha branca, acordes em laranja) ----------
   function sheetPrint(what, id, evId) {
     var ev = evId ? event(evId) : null;
-    var title = what === 'song' ? 'Imprimir esta música' : what === 'culto' ? 'Imprimir cifras do culto' : what === 'sel' ? 'Imprimir as escolhidas' : 'Imprimir músicas';
+    var title = what === 'song' ? 'Imprimir esta música' : what === 'culto' ? 'Imprimir cifras do culto' : what === 'sel' ? 'Imprimir as escolhidas' : ui2.tab === 'harpa' ? 'Imprimir hinos da Harpa' : 'Imprimir músicas';
     var html = '<h2>' + title + '</h2><form id="f-print" data-what="' + what + '" data-id="' + (id || '') + '" data-ev="' + (evId || '') + '">';
     if (what === 'lista') {
       var q = ui2.q || ui2.cat;
       html += '<label>Quais músicas</label>' +
         (q ? '<label class="check"><input type="radio" name="pw" value="filtro" checked> Só as que aparecem na busca/filtro</label>' : '') +
-        '<label class="check"><input type="radio" name="pw" value="todas"' + (q ? '' : ' checked') + '> Todas (' + songs().length + ' músicas, com índice)</label>';
+        '<label class="check"><input type="radio" name="pw" value="todas"' + (q ? '' : ' checked') + '> Todas (' + songs().filter(inTab).length + (ui2.tab === 'harpa' ? ' hinos' : ' músicas') + ', com índice)</label>';
     }
     if (what === 'culto') html += '<p class="mut">' + esc(ev.title) + ' · ' + fmtLong(ev.date) + '. Cada música sai no tom escolhido para o culto, com a ordem do culto na primeira folha.</p>';
     html += '<label>Versão da cifra</label>' +
@@ -1216,13 +1247,12 @@
           return '<li>' + esc(o.text || OTYPES[o.type].replace(/^\S+\s/, '')) + '</li>';
         }).join('') + '</ol></section>';
     } else {
-      var q = ui2.q.toLowerCase();
       var list = songs().filter(function (s) {
         if (what === 'sel') return !!(ui2.sel && ui2.sel[s.id]);
-        return which !== 'filtro' || ((!ui2.cat || s.category === ui2.cat) && (!q || (s.title + ' ' + (s.artist || '')).toLowerCase().indexOf(q) >= 0));
-      }).sort(function (a, b) { return a.title.localeCompare(b.title); });
+        return which === 'filtro' ? songMatches(s) : inTab(s);
+      }).sort(sortTab);
       list.forEach(function (s) { items.push({ s: s, semis: 0, num: nums[s.id] }); });
-      if (list.length > 1) head = '<section class="p-cover"><div class="p-org">' + org + '</div><h1>Músicas</h1><ol class="p-idx">' +
+      if (list.length > 1) head = '<section class="p-cover"><div class="p-org">' + org + '</div><h1>' + (ui2.tab === 'harpa' ? 'Harpa Cristã' : 'Músicas') + '</h1><ol class="p-idx">' +
         list.map(function (s) { return '<li value="' + nums[s.id] + '"><b>' + esc(s.title) + '</b>' + (s.artist ? ' · ' + esc(s.artist) : '') + (s.key && mode !== 'l' ? ' <span class="p-k">(' + esc(s.key) + ')</span>' : '') + '</li>'; }).join('') + '</ol></section>';
     }
     items.forEach(function (x) { if (x.num == null) x.num = nums[x.s.id]; });
@@ -1264,7 +1294,7 @@
   function sheetOrder(e, i) {
     var isNew = i == null, o = isNew ? { type: 'musica', songId: '', key: '', text: '' } : e.order[i];
     var sOpts = '<option value="">Escolha a música</option>' + songs().slice().sort(function (a, b) { return a.title.localeCompare(b.title); }).map(function (s) {
-      return '<option value="' + s.id + '"' + (o.songId === s.id ? ' selected' : '') + '>' + esc(s.title) + (s.key ? ' (' + esc(s.key) + ')' : '') + '</option>';
+      return '<option value="' + s.id + '"' + (o.songId === s.id ? ' selected' : '') + '>' + (isHarpa(s) ? '📖 ' + (harpaOf(s) ? harpaOf(s) + '. ' : '') : '') + esc(s.title) + (s.key ? ' (' + esc(s.key) + ')' : '') + '</option>';
     }).join('');
     var keys = SHARP.concat(SHARP.map(function (k) { return k + 'm'; }));
     openSheet('<h2>' + (isNew ? 'Adicionar à ordem do culto' : 'Editar item') + '</h2><form id="f-ord" data-ev="' + e.id + '" data-i="' + (isNew ? '' : i) + '">' +
@@ -1345,7 +1375,7 @@
     html += '<section class="card"><div class="t">Conta</div><p class="mut" style="margin-top:0">Conectado como <b>' + esc(myName()) + '</b>. Os dados ficam no banco online e toda a equipe vê as mesmas informações.</p>' +
       (isAdmin() ? '<div class="actions" style="margin-top:8px"><button class="btn sec sm" data-action="export">Baixar cópia</button><button class="btn sec sm" data-action="import">Restaurar cópia</button></div>' : '') +
       '<div class="actions" style="margin-top:10px"><button class="btn sec sm" data-action="pass-set">Criar ou trocar senha</button><button class="btn sec sm" data-action="logout">Sair da conta</button></div></section>';
-    html += '<p class="mut center">louvorHup · versão 0.9.6</p>';
+    html += '<p class="mut center">louvorHup · versão 0.9.7</p>';
     $app.innerHTML = html;
   }
 
@@ -1512,7 +1542,13 @@
         um.unavail = (um.unavail || []).filter(function (u) { return u.id !== id; });
         save(); sheetUnavail(um); render(); break;
       }
-      case 'song-new': sheetSong(null); break;
+      case 'song-new': sheetSong(null, ui2.tab === 'harpa'); break;
+      case 'sel-all': {
+        var vis = songs().filter(songMatches), allOn = vis.length && vis.every(function (x) { return ui2.sel[x.id]; });
+        vis.forEach(function (x) { if (allOn) delete ui2.sel[x.id]; else ui2.sel[x.id] = 1; });
+        render(); break;
+      }
+      case 'song-tab': ui2.tab = el.getAttribute('data-v'); ui2.q = ''; ui2.sel = ui2.sel ? {} : null; render(); break;
       case 'sel-toggle': ui2.sel = ui2.sel ? null : {}; render(); break;
       case 'sel-song': if (ui2.sel[id]) delete ui2.sel[id]; else ui2.sel[id] = 1; render(); break;
       case 'sel-wa': window.open('https://wa.me/?text=' + encodeURIComponent(selText(Object.keys(ui2.sel))), '_blank'); break;
@@ -1679,6 +1715,12 @@
       sg.chords = cleanChart(f.querySelector('#so-ch').value).replace(/\s+$/, '');
       sg.chordsSimple = cleanChart(f.querySelector('#so-cs').value).replace(/\s+$/, '');
       sg.notes = f.querySelector('#so-n').value.trim();
+      sg.tags = (sg.tags || []).filter(function (t) { return !/^harpa(:\d+)?$/.test(t); });
+      if (f.querySelector('#so-h').checked) {
+        var hn = parseInt(f.querySelector('#so-hn').value, 10);
+        sg.tags.push('harpa'); if (hn > 0) sg.tags.push('harpa:' + hn);
+      }
+      ui2.tab = isHarpa(sg) ? 'harpa' : 'musicas';
       if (!sid) songs().push(sg);
       save(); closeSheet();
       if (sid) render(); else { ui2.semis = 0; location.hash = '#/musicas/' + sg.id; }
