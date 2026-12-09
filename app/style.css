@@ -430,7 +430,7 @@ a.hi-bell{display:flex;align-items:center;justify-content:center;text-decoration
   #app{max-width:1080px;padding:8px 24px 0}
   /* menu na lateral */
   .nav{top:0;right:auto;width:232px;flex-direction:column;justify-content:flex-start;gap:4px;padding:28px 14px;border-top:0;border-right:1px solid #ffffff10}
-  .nav::before{content:"louvorHup";display:block;font-size:22px;font-weight:800;color:var(--a);padding:0 12px 22px;letter-spacing:-.3px}
+  .nav::before{content:"louvorHup";display:block;font-size:22px;font-weight:800;color:var(--a);padding:4px 12px 4px 54px;margin-bottom:18px;line-height:34px;letter-spacing:-.3px;background:url(icon.svg) 12px center/34px 34px no-repeat}
   .nav a{flex:none;flex-direction:row;gap:12px;font-size:15px;padding:10px 12px;border-radius:12px}
   .nav a:hover{background:#ffffff08;color:var(--tx)}
   .nav a.on{background:var(--soft);color:var(--a)}

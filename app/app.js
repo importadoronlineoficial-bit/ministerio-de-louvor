@@ -393,7 +393,7 @@
     try { if (db && db.org) { if (db.org.logo) localStorage.setItem(LOGO_KEY, db.org.logo); else localStorage.removeItem(LOGO_KEY); } } catch (e) {}
     ['icon', 'apple-touch-icon'].forEach(function (rel) {
       var l = document.querySelector('link[rel="' + rel + '"]'); if (!l) return;
-      var want = src === 'app/icon.svg' ? (rel === 'icon' ? 'app/icon.svg' : 'app/icon-192.png') : src;
+      var want = src === 'app/icon.svg' ? (rel === 'icon' ? 'app/icon.svg' : 'app/apple-touch-icon.png') : src;
       if (l.getAttribute('href') !== want) l.setAttribute('href', want);
     });
   }
@@ -1732,6 +1732,11 @@
 
   // Histórico de versões (a primeira é a atual). A cada mudança, adicione uma versão no topo e no CHANGELOG.md.
   var VERSOES = [
+   {
+    "v": "1.0.6",
+    "d": "09/12/2026",
+    "itens": ["Logo nova do louvorHup em todo o app: ícone do celular, aba do navegador e janela \"Instale o app\""]
+   },
    {
     "v": "1.0.5",
     "d": "09/12/2026",
