@@ -2,6 +2,10 @@
 
 A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOES` no `app/app.js`, que aparece no app em Perfil → ver novidades).
 
+## 1.0.2 — 09/12/2026
+- Acordes para: Violão e guitarra, Teclado, Ukulele, Cavaco e Viola caipira
+- Escolher onde os acordes aparecem: no início, no fim ou fixos no topo
+
 ## 1.0.1 — 09/12/2026
 - Tocar no tom da música abre a janela de tom: meio tom para baixo ou para cima, escolher o tom direto e restaurar o original
 

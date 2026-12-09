@@ -1063,7 +1063,96 @@
     if (/4|sus/.test(q)) return 'sus4';
     return minor ? 'm' : '';
   }
+  // ---------- acordes para vários instrumentos ----------
+  var INSTS = [
+    { id: 'violao', nome: 'Violão e guitarra', ic: '🎸' },
+    { id: 'teclado', nome: 'Teclado', ic: '🎹' },
+    { id: 'ukulele', nome: 'Ukulele', ic: '🪕', af: [7, 0, 4, 9] },
+    { id: 'cavaco', nome: 'Cavaco', ic: '🪕', af: [2, 7, 11, 2] },
+    { id: 'viola', nome: 'Viola caipira', ic: '🪕', af: [9, 2, 6, 9, 2] }
+  ];
+  var QUAL_IV = { '': [0, 4, 7], m: [0, 3, 7], '7': [0, 4, 7, 10], m7: [0, 3, 7, 10], maj7: [0, 4, 7, 11], sus4: [0, 5, 7], sus2: [0, 2, 7], add9: [0, 4, 7, 2], madd9: [0, 3, 7, 2],
+    '6': [0, 4, 7, 9], m6: [0, 3, 7, 9], dim: [0, 3, 6], m7b5: [0, 3, 6, 10], aug: [0, 4, 8], '7sus4': [0, 5, 7, 10] };
+  var acPref = (function () { try { return JSON.parse(localStorage.getItem('ml.acordes')) || {}; } catch (e) { return {}; } })();
+  if (!acPref.inst) acPref.inst = 'violao';
+  if (acPref.ini == null) acPref.ini = true;
+  function acSave() { localStorage.setItem('ml.acordes', JSON.stringify(acPref)); }
+  function instAtual() { return INSTS.find(function (x) { return x.id === acPref.inst; }) || INSTS[0]; }
+  function chordNotes(name) {
+    var m = CHORD_RE.exec(name || ''); if (!m) return null;
+    var ri = NOTE_IX[m[1]]; if (ri == null) return null;
+    var iv = QUAL_IV[chordQual(m[2])] || QUAL_IV[''];
+    return { root: ri, iv: iv, tones: iv.map(function (x) { return (ri + x) % 12; }), bass: m[3] != null ? NOTE_IX[m[3]] : null };
+  }
+  var genCache = {};
+  // Procura posições tocáveis em instrumento de 4 ou 5 cordas (cada corda toca uma nota do acorde).
+  function genShapes(af, name) {
+    var key = af.join('.') + '|' + name; if (genCache[key]) return genCache[key];
+    var cn = chordNotes(name); if (!cn) return (genCache[key] = []);
+    var need = [cn.tones[0], cn.tones[1]]; if (cn.iv.length > 3) need.push(cn.tones[3]);
+    var res = [], seen = {};
+    for (var base = 1; base <= 10; base++) {
+      var opts = af.map(function (s) {
+        var o = [];
+        for (var f = 0; f <= base + 3; f++) if ((f === 0 || f >= base) && cn.tones.indexOf((s + f) % 12) >= 0) o.push(f);
+        return o;
+      });
+      (function walk(i, cur) {
+        if (i === af.length) {
+          var pcs = cur.map(function (f, k) { return (af[k] + f) % 12; });
+          if (!need.every(function (t) { return pcs.indexOf(t) >= 0; })) return;
+          var fr = cur.filter(function (f) { return f > 0; });
+          var span = fr.length ? Math.max.apply(null, fr) - Math.min.apply(null, fr) : 0; if (span > 3) return;
+          var k = cur.join(','); if (seen[k]) return; seen[k] = 1;
+          var score = (fr.length ? Math.max.apply(null, fr) : 0) * 2 + span + fr.length * 0.5 - cur.filter(function (f) { return f === 0; }).length * 0.3 +
+            (pcs[0] === cn.root ? -0.6 : 0) + (new Set(pcs).size < Math.min(cn.tones.length, af.length) ? 1 : 0);
+          res.push({ sh: cur.slice(), s: score });
+          return;
+        }
+        opts[i].forEach(function (f) { cur.push(f); walk(i + 1, cur); cur.pop(); });
+      })(0, []);
+    }
+    res.sort(function (a, b) { return a.s - b.s; });
+    return (genCache[key] = res.slice(0, 4).map(function (x) { return x.sh; }));
+  }
+  function kbSvg(name, inv, small) {
+    var cn = chordNotes(name); if (!cn) return '';
+    var notes = cn.tones.slice(0, 4), n = notes.length; inv = (inv || 0) % n;
+    var ord = notes.slice(inv).concat(notes.slice(0, inv)), abs = [], last = -1;
+    ord.forEach(function (pc) { var a = pc; while (a <= last) a += 12; abs.push(a); last = a; });
+    var lo = abs[0] >= 12 ? 12 : 0; abs = abs.map(function (a) { return a - lo; });
+    var bass = cn.bass != null ? cn.bass : null;
+    var WH = [0, 2, 4, 5, 7, 9, 11], BL = { 1: 0, 3: 1, 6: 3, 8: 4, 10: 5 };
+    var ww = 14, wh = 58, W = ww * 14, o = '<svg viewBox="-2 -2 ' + (W + 4) + ' ' + (wh + 4) + '" width="' + (small ? 150 : 196) + '" role="img" aria-label="Acorde ' + esc(name) + ' no teclado">';
+    for (var i = 0; i < 14; i++) {
+      var semi = WH[i % 7] + 12 * Math.floor(i / 7), on = abs.indexOf(semi) >= 0, isB = bass != null && i < 7 && WH[i % 7] === bass;
+      o += '<rect x="' + (i * ww) + '" y="0" width="' + ww + '" height="' + wh + '" rx="2" class="kw' + (on ? ' on' : '') + (isB ? ' bs' : '') + '"/>';
+    }
+    for (var j = 0; j < 14; j++) {
+      var oc = Math.floor(j / 7), w = j % 7, bk = [1, 3, 6, 8, 10].filter(function (b) { return BL[b] === w; })[0];
+      if (bk == null) continue;
+      var s2 = bk + 12 * oc, on2 = abs.indexOf(s2) >= 0, isB2 = bass != null && oc === 0 && bk === bass;
+      o += '<rect x="' + (j * ww + ww * 0.65) + '" y="0" width="' + (ww * 0.7) + '" height="' + (wh * 0.6) + '" rx="2" class="kb' + (on2 ? ' on' : '') + (isB2 ? ' bs' : '') + '"/>';
+    }
+    return o + '</svg>';
+  }
+  function sheetAcordes() {
+    var cur = acPref.inst;
+    openSheet('<h2>Acordes para</h2><div class="inst-grid">' + INSTS.map(function (x) {
+      return '<button class="inst' + (cur === x.id ? ' on' : '') + '" data-action="ac-inst" data-v="' + x.id + '"><span>' + x.ic + '</span>' + esc(x.nome) + '</button>';
+    }).join('') + '</div><hr class="sep"><div class="t" style="margin-top:12px">Configurações de exibição</div>' +
+      [['ini', 'No início'], ['fim', 'No fim'], ['fix', 'Fixar no topo']].map(function (o) {
+        var on = !!acPref[o[0]];
+        return '<div class="fn on"><span class="grow">' + o[1] + '</span><button class="sw' + (on ? ' on' : '') + '" role="switch" aria-checked="' + on + '" aria-label="' + o[1] + '" data-action="ac-opt" data-v="' + o[0] + '"><i></i></button></div>';
+      }).join('') + '<button class="btn sec full" data-action="close" style="margin-top:12px">Fechar</button>');
+  }
   function chordShapes(name) {
+    var ins = instAtual();
+    if (ins.id === 'teclado') { var cnk = chordNotes(name); return cnk ? cnk.tones.slice(0, 4).map(function (_, i) { return ['kb', i]; }) : []; }
+    if (ins.af) return genShapes(ins.af, name);
+    return guitarShapes(name);
+  }
+  function guitarShapes(name) {
     var m = CHORD_RE.exec(name || ''); if (!m) return [];
     var root = m[1], q = chordQual(m[2]), ri = NOTE_IX[root]; if (ri == null) return [];
     var out = [], seen = {};
@@ -1077,14 +1166,14 @@
       if (f === 0) add(c.t.map(function (v) { return v == null ? -1 : v + 12; }));
     });
     out.sort(function (a, b) { return Math.max.apply(null, a) - Math.max.apply(null, b); });
-    if (!out.length && q) return chordShapes(root + (/^m/.test(q) ? 'm' : ''));
+    if (!out.length && q) return guitarShapes(root + (/^m/.test(q) ? 'm' : ''));
     return out;
   }
   function chordShape(name) { return chordShapes(name)[0] || null; }
   function barreOf(sh) {
     var fr = sh.filter(function (v) { return v > 0; }); if (!fr.length) return null;
     var min = Math.min.apply(null, fr);
-    if (sh[5] !== min || sh.filter(function (v) { return v === min; }).length < 2) return null;
+    if (sh[sh.length - 1] !== min || sh.filter(function (v) { return v === min; }).length < 2) return null;
     var first = sh.indexOf(min);
     return sh.slice(first).every(function (v) { return v < 0 || v >= min; }) ? { fret: min, from: first } : null;
   }
@@ -1099,22 +1188,25 @@
   function chordSvg(name, sh, small, capo) {
     sh = sh || chordShape(name);
     if (!sh) return '';
+    if (sh[0] === 'kb') return kbSvg(name, sh[1], small);
+    var NS = sh.length, L = NS - 1;
+    if (acPref.inst !== 'violao') capo = 0;
     var fr = sh.filter(function (v) { return v > 0; });
     var max = Math.max.apply(null, fr.concat([0])), min = Math.min.apply(null, fr.length ? fr : [1]);
     var start = max <= 4 ? 1 : min, N = 5, fing = fingersOf(sh), bar = barreOf(sh);
-    var sx = 16, sy = 20, x0 = 26, y0 = 14, W = x0 + 5 * sx + 20, H = y0 + N * sy + 22;
+    var sx = NS > 5 ? 16 : 20, sy = 20, x0 = 26, y0 = 14, W = x0 + L * sx + 20, H = y0 + N * sy + 22;
     var o = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + (small ? W * 0.72 : W) + '" height="' + (small ? H * 0.72 : H) + '" role="img" aria-label="Acorde ' + esc(name) + '">';
-    for (var i = 0; i < 6; i++) o += '<line x1="' + (x0 + i * sx) + '" y1="' + y0 + '" x2="' + (x0 + i * sx) + '" y2="' + (y0 + N * sy) + '" class="st"/>';
-    for (var j = 0; j <= N; j++) o += '<line x1="' + x0 + '" y1="' + (y0 + j * sy) + '" x2="' + (x0 + 5 * sx) + '" y2="' + (y0 + j * sy) + '" class="fr"/>';
+    for (var i = 0; i < NS; i++) o += '<line x1="' + (x0 + i * sx) + '" y1="' + y0 + '" x2="' + (x0 + i * sx) + '" y2="' + (y0 + N * sy) + '" class="st"/>';
+    for (var j = 0; j <= N; j++) o += '<line x1="' + x0 + '" y1="' + (y0 + j * sy) + '" x2="' + (x0 + L * sx) + '" y2="' + (y0 + j * sy) + '" class="fr"/>';
     if (capo && start === 1) {
-      o += '<rect x="' + (x0 - 4) + '" y="' + (y0 - 7) + '" width="' + (5 * sx + 8) + '" height="10" rx="3" class="capo"/>' +
-        '<text x="' + (x0 + 2.5 * sx) + '" y="' + (y0 + 1) + '" text-anchor="middle" class="capot">CAPO</text>' +
+      o += '<rect x="' + (x0 - 4) + '" y="' + (y0 - 7) + '" width="' + (L * sx + 8) + '" height="10" rx="3" class="capo"/>' +
+        '<text x="' + (x0 + L / 2 * sx) + '" y="' + (y0 + 1) + '" text-anchor="middle" class="capot">CAPO</text>' +
         '<text x="' + (x0 - 9) + '" y="' + (y0 + 2) + '" text-anchor="end" class="fn">' + capo + '</text>';
-    } else if (start === 1) o += '<line x1="' + x0 + '" y1="' + y0 + '" x2="' + (x0 + 5 * sx) + '" y2="' + y0 + '" class="nut"/>';
+    } else if (start === 1) o += '<line x1="' + x0 + '" y1="' + y0 + '" x2="' + (x0 + L * sx) + '" y2="' + y0 + '" class="nut"/>';
     if (start > 1) o += '<text x="' + (x0 - 8) + '" y="' + (y0 + sy * 0.68) + '" text-anchor="end" class="fn">' + start + 'ª</text>';
     if (bar) {
       var by = y0 + (bar.fret - start + 0.5) * sy;
-      o += '<rect x="' + (x0 + bar.from * sx - 7) + '" y="' + (by - 7) + '" width="' + ((5 - bar.from) * sx + 14) + '" height="14" rx="7" class="dot"/>' +
+      o += '<rect x="' + (x0 + bar.from * sx - 7) + '" y="' + (by - 7) + '" width="' + ((L - bar.from) * sx + 14) + '" height="14" rx="7" class="dot"/>' +
         '<text x="' + (x0 + bar.from * sx) + '" y="' + (by + 4) + '" text-anchor="middle" class="fg">1</text>';
     }
     sh.forEach(function (v, k) {
@@ -1139,14 +1231,14 @@
     return tNote(m[1], capo, false) + m[2];
   }
   function chordStrip() {
-    var box = document.getElementById('chord-strip'); if (!box) return;
+    var boxes = $app.querySelectorAll('.chord-strip'); if (!boxes.length) return;
     var names = [];
     Array.prototype.forEach.call($app.querySelectorAll('.chart b[data-c]'), function (b) { var c = b.getAttribute('data-c'); if (names.indexOf(c) < 0) names.push(c); });
     names = names.filter(function (c) { return chordShape(c); });
-    box.hidden = !names.length;
-    box.innerHTML = names.map(function (c) {
+    var html = names.map(function (c) {
       return '<button type="button" class="cs-item" data-chord="' + esc(c) + '"><span>' + esc(c) + '</span>' + chordSvg(c, chordVar(c).sh, true, ui2.capo) + '</button>';
     }).join('');
+    Array.prototype.forEach.call(boxes, function (box) { box.hidden = !names.length; box.innerHTML = html; });
   }
   var $tip = null, tipFor = null, tipName = '', tipPinned = false;
   function tipHtml(name) {
@@ -1331,8 +1423,10 @@
         '<button data-action="song-simple" data-v="0" class="' + (ui2.simple ? '' : 'on') + '">Original</button></div>';
       if (ui2.simple && !hasS && s.chords) html += '<p class="mut" style="margin:-6px 16px 8px;font-size:12px">Simplificada gerada automaticamente da original.' + (isAdmin() ? ' Em Editar você pode colar a sua.' : '') + '</p>';
       if (!ui2.simple && !s.chords && hasS) html += '<p class="mut" style="margin:-6px 16px 8px;font-size:12px">Versão original ainda não cadastrada; mostrando a simplificada.</p>';
-      if (txt) html += '<div id="chord-strip" class="chord-strip" hidden></div>';
+      html += '<div class="ac-bar"><button class="btn sec sm" data-action="ac-open">' + instAtual().ic + ' Acordes: ' + esc(instAtual().nome) + ' ▾</button></div>';
+      if (txt && acPref.ini) html += '<div id="chord-strip" class="chord-strip' + (acPref.fix ? ' fix' : '') + '" hidden></div>';
       html += '<section class="card chart"><div class="ch-h"><div class="t" style="margin:0">Cifra</div>' + (txt ? '<button class="btn sec sm" data-action="song-full" data-v="1">⛶ Tela cheia e rolagem</button>' : '') + '</div>' + chartHtml + '</section>';
+      if (txt && acPref.fim) html += '<div class="t" style="margin:4px 16px 6px">Acordes da música</div><div class="chord-strip" hidden></div>';
       if (s.notes) html += '<section class="card"><div class="t">Observações</div><div style="white-space:pre-wrap">' + esc(s.notes) + '</div></section>';
     }
     $app.innerHTML = html;
@@ -1604,6 +1698,14 @@
 
   // Histórico de versões (a primeira é a atual). A cada mudança, adicione uma versão no topo e no CHANGELOG.md.
   var VERSOES = [
+   {
+    "v": "1.0.2",
+    "d": "09/12/2026",
+    "itens": [
+     "Acordes para: Violão e guitarra, Teclado, Ukulele, Cavaco e Viola caipira",
+     "Escolher onde os acordes aparecem: no início, no fim ou fixos no topo"
+    ]
+   },
    {
     "v": "1.0.1",
     "d": "09/12/2026",
@@ -2057,6 +2159,9 @@
       case 'song-simple': ui2.simple = el.getAttribute('data-v') === '1'; render(); break;
       case 'song-t': ui2.semis += +el.getAttribute('data-v'); render(); if (ui2.tomOpen) sheetTom(); break;
       case 'tom-open': sheetTom(); break;
+      case 'ac-open': sheetAcordes(); break;
+      case 'ac-inst': acPref.inst = el.getAttribute('data-v'); ui2.vars = {}; acSave(); render(); sheetAcordes(); break;
+      case 'ac-opt': { var ko = el.getAttribute('data-v'); acPref[ko] = !acPref[ko]; if (ko === 'fix' && acPref.fix) acPref.ini = true; acSave(); render(); sheetAcordes(); break; }
       case 'tom-set': { var ts = song(ui2.songId); ui2.semis = semisBetween(keyPlus(ts.key, tomBase(ts)), el.getAttribute('data-v')); render(); sheetTom(); break; }
       case 'tom-reset': ui2.semis = 0; render(); sheetTom(); break;
       case 'song-mtab': ui2.mtab = el.getAttribute('data-v'); render(); break;

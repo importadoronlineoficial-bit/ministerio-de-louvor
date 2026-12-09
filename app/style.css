@@ -372,3 +372,16 @@ a.hi-bell{display:flex;align-items:center;justify-content:center;text-decoration
 .tom-rest{width:100%;margin-top:12px;border:1px solid #ffffff14;border-radius:14px;background:transparent;color:var(--tx);font-weight:700;font-size:15px;padding:14px}
 .tom-rest[disabled]{opacity:.4}
 @media (max-width:360px){.tom-grid{grid-template-columns:repeat(4,1fr)}}
+
+/* acordes por instrumento */
+.ac-bar{margin:0 14px 8px}
+.chord-strip.fix{position:sticky;top:0;z-index:6;background:var(--bg);margin:0;padding:6px 14px 8px;border-bottom:1px solid #ffffff10}
+.inst-grid{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.inst{display:flex;align-items:center;gap:8px;border:1.5px solid #ffffff1c;background:transparent;color:var(--tx);border-radius:14px;padding:10px 14px;font-weight:700;font-size:15px}
+.inst span{font-size:18px}
+.inst.on{border-color:var(--a);background:#DCF82714;color:var(--a)}
+.chordtip .kw,.chord-strip .kw{fill:#E9F1F2;stroke:#5b7d85;stroke-width:1}
+.chordtip .kb,.chord-strip .kb{fill:#0B2530;stroke:#0B2530}
+.chordtip .on,.chord-strip .on{fill:var(--a)}
+.chordtip .kb.on,.chord-strip .kb.on{fill:#B8D400}
+.chordtip .bs,.chord-strip .bs{fill:#7CC4F5}
