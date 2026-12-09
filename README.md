@@ -1,4 +1,4 @@
-# Ministério de Louvor
+# louvorHup
 
 App web (abre no navegador do celular e pode ser instalado na tela inicial) para organizar o ministério de louvor da igreja: equipes, escalas e músicas.
 

@@ -1,7 +1,7 @@
 {
   "name": "louvorHup",
   "short_name": "louvorHup",
-  "description": "Organize equipes, escalas e músicas do ministério de louvor.",
+  "description": "louvorHup: equipes, escalas e músicas do ministério de louvor.",
   "lang": "pt-BR",
   "start_url": "./#/inicio",
   "scope": "./",
