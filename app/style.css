@@ -414,4 +414,41 @@ a.hi-bell{display:flex;align-items:center;justify-content:center;text-decoration
 .ori-box{margin-top:10px;padding:10px 12px;border-radius:12px;background:#DCF82712;border:1px solid #DCF82733;font-size:14px}
 .ori-box small{display:block;font-size:11px;letter-spacing:1.2px;color:var(--a);font-weight:800;margin-bottom:2px}
 .date.meu{background:var(--a);color:var(--on-a)}.date.meu span{color:var(--on-a)}
-@media (min-width:900px){#app{max-width:620px}}
+
+/* ===== v1.0.5 responsivo: celular (como está), tablet e computador ===== */
+@media (min-width:700px){
+  #app{max-width:760px;padding:0 8px}
+  .list.c2{display:grid;grid-template-columns:1fr 1fr;column-gap:24px}
+  .list.c2>.item:nth-last-child(2):nth-child(odd){border-bottom:0}
+  .sheet{align-items:center}
+  .sheet-box{border-radius:22px;max-height:86vh;padding-bottom:22px;margin:0 16px}
+  .nav{justify-content:center}
+  .nav a{flex:0 1 120px}
+}
+@media (min-width:1000px){
+  body{padding-bottom:24px;padding-left:232px}
+  #app{max-width:1080px;padding:8px 24px 0}
+  /* menu na lateral */
+  .nav{top:0;right:auto;width:232px;flex-direction:column;justify-content:flex-start;gap:4px;padding:28px 14px;border-top:0;border-right:1px solid #ffffff10}
+  .nav::before{content:"louvorHup";display:block;font-size:22px;font-weight:800;color:var(--a);padding:0 12px 22px;letter-spacing:-.3px}
+  .nav a{flex:none;flex-direction:row;gap:12px;font-size:15px;padding:10px 12px;border-radius:12px}
+  .nav a:hover{background:#ffffff08;color:var(--tx)}
+  .nav a.on{background:var(--soft);color:var(--a)}
+  /* Início em duas colunas */
+  body[data-tab=inicio] #app{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto auto auto 1fr;grid-template-areas:"h h" "a c" "b c" "x c" ". c";align-items:start}
+  body[data-tab=inicio] .hi{grid-area:h;padding-top:18px}
+  body[data-tab=inicio] .card.prox{grid-area:a}
+  body[data-tab=inicio] .card.calc{grid-area:b}
+  body[data-tab=inicio] .card.dia-esc{grid-area:c}
+  body[data-tab=inicio] .ini-x{grid-area:x}
+  .top{border-radius:0 0 var(--r) var(--r)}
+  body:has(#nav[hidden]){padding-left:0}
+  .toolbar{left:232px;bottom:0}
+  .toast{bottom:40px;left:calc(50% + 116px)}
+  .rolbar{left:0}
+  body:not(:has(#nav[hidden])) .rolbar{left:232px}
+}
+@media (min-width:1400px){
+  .list.c2{grid-template-columns:1fr 1fr 1fr}
+  .list.c2>.item:nth-last-child(3):nth-child(3n+1),.list.c2>.item:nth-last-child(2):nth-child(3n+2){border-bottom:0}
+}

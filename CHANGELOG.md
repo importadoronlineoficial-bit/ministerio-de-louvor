@@ -2,6 +2,11 @@
 
 A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOES` no `app/app.js`, que aparece no app em Perfil → ver novidades).
 
+## 1.0.5 — 09/12/2026
+- Versão responsiva: o app se ajusta ao celular, tablet e computador
+- No computador, o menu fica na lateral esquerda e o Início mostra o calendário e a escala do dia lado a lado
+- No tablet e no computador, listas de músicas e equipe aparecem em duas colunas e as janelas abrem no meio da tela
+
 ## 1.0.4 — 09/12/2026
 - Início no estilo do novo print: ícones nos detalhes do culto, ensaio do culto, aviso de confirmação
 - Calendário com Mês, Semana e Lista

@@ -669,7 +669,7 @@
 
     // escala do dia
     var doDia = (porDia[cal.sel] || []).slice().sort(sortEv);
-    html += '<section class="card"><div class="t">Escala do dia</div><div class="prox-d">' + esc(fmtLong(cal.sel)) + '</div>';
+    html += '<section class="card dia-esc"><div class="t">Escala do dia</div><div class="prox-d">' + esc(fmtLong(cal.sel)) + '</div>';
     if (!doDia.length) html += '<p class="mut" style="margin-bottom:0">Nenhum culto marcado neste dia.' + (isAdmin() ? ' <a href="#" data-action="ev-new">Criar evento</a>' : '') + '</p>';
     doDia.forEach(function (e, n) {
       var mine = e.slots.find(function (s) { return s.memberId === db.meId; });
@@ -705,10 +705,11 @@
     });
     html += '</section>';
 
+    html += '<div class="ini-x">';
     if (isAdmin() && (db.pending || []).length) html += '<section class="card"><div class="t">Pedidos para entrar</div><p style="margin-top:0">' + db.pending.length + ' pessoa(s) aguardando sua aprovação.</p><a class="btn sm" href="#/equipe/membros">Ver pedidos</a></section>';
     html += '<section class="card"><div class="t">Convidar a equipe</div>' +
       '<p class="mut" style="margin-top:0">Mande o link do app. A pessoa cria a conta com nome e senha e você aprova aqui.</p>' +
-      '<button class="btn sec sm" data-action="invite-share">Convidar pelo WhatsApp</button></section>';
+      '<button class="btn sec sm" data-action="invite-share">Convidar pelo WhatsApp</button></section></div>';
     $app.innerHTML = html;
   }
   function sheetPend() {
@@ -1368,7 +1369,7 @@
         (admin ? 'Cadastre as músicas do ministério com tom, link do YouTube e cifra.' : 'O administrador ainda não cadastrou músicas.') + '</p>' +
         (admin ? '<button class="btn" data-action="song-new">Cadastrar primeira música</button>' : '') + '</section>';
     } else {
-      html += '<section class="card"><ul class="list">' + (list.length ? list.map(function (s) {
+      html += '<section class="card"><ul class="list c2">' + (list.length ? list.map(function (s) {
         var used = events().filter(function (e) { return (e.order || []).some(function (o) { return o.songId === s.id; }); }).length;
         if (sel) return '<li class="item tap" data-action="sel-song" data-id="' + s.id + '"><div class="selbox' + (sel[s.id] ? ' on' : '') + '">' + (sel[s.id] ? '✓' : '') + '</div><div class="num">' + nums[s.id] + '</div><div class="key">' + esc(s.key || '–') + '</div>' +
           '<div class="grow"><div class="name ell">' + esc(s.title) + '</div><div class="sub">' + esc(s.artist || (isHarpa(s) ? 'Harpa Cristã' : 'Sem cantor')) + (ytId(s.youtube) ? ' · ▶ vídeo' : '') + '</div></div></li>';
@@ -1708,17 +1709,17 @@
         '<div class="seg in" style="margin:10px 0 0"><button data-action="eq-ord" data-v="alfa" class="' + (eq.ord === 'alfa' ? 'on' : '') + '">Ordem alfabética</button><button data-action="eq-ord" data-v="func" class="' + (eq.ord === 'func' ? 'on' : '') + '">Por função</button></div>' +
         (db.teams.length > 1 ? '<div class="chips" style="margin-top:10px"><button class="chip' + (eq.team ? '' : ' on') + '" data-action="eq-team" data-v="">Todas</button>' + db.teams.map(function (t) { return '<button class="chip' + (eq.team === t.id ? ' on' : '') + '" data-action="eq-team" data-v="' + t.id + '">' + esc(t.name) + '</button>'; }).join('') + '</div>' : '') + '</div>';
       if (!lista.length) html += '<section class="card"><p class="mut" style="margin:0">Ninguém encontrado.</p></section>';
-      else if (eq.ord === 'alfa') html += '<section class="card"><ul class="list">' + lista.map(linha).join('') + '</ul></section>';
+      else if (eq.ord === 'alfa') html += '<section class="card"><ul class="list c2">' + lista.map(linha).join('') + '</ul></section>';
       else {
         db.teams.forEach(function (t) {
           if (eq.team && eq.team !== t.id) return;
           t.roles.forEach(function (r) {
             var quem = lista.filter(function (m) { return (m.roleIds || []).indexOf(r.id) >= 0; });
-            if (quem.length) html += '<section class="card"><div class="t">' + esc(r.name) + ' · ' + quem.length + '</div><ul class="list">' + quem.map(linha).join('') + '</ul></section>';
+            if (quem.length) html += '<section class="card"><div class="t">' + esc(r.name) + ' · ' + quem.length + '</div><ul class="list c2">' + quem.map(linha).join('') + '</ul></section>';
           });
         });
         var sem = lista.filter(function (m) { return !(m.roleIds || []).length; });
-        if (sem.length) html += '<section class="card"><div class="t">Sem função · ' + sem.length + '</div><ul class="list">' + sem.map(linha).join('') + '</ul></section>';
+        if (sem.length) html += '<section class="card"><div class="t">Sem função · ' + sem.length + '</div><ul class="list c2">' + sem.map(linha).join('') + '</ul></section>';
       }
       if (admin) html += '<div class="card center" style="background:transparent;padding:0"><button class="btn" data-action="member-add">+ Adicionar membro</button></div>';
     }
@@ -1731,6 +1732,11 @@
 
   // Histórico de versões (a primeira é a atual). A cada mudança, adicione uma versão no topo e no CHANGELOG.md.
   var VERSOES = [
+   {
+    "v": "1.0.5",
+    "d": "09/12/2026",
+    "itens": ["Versão responsiva: o app se ajusta ao celular, tablet e computador", "No computador, o menu fica na lateral esquerda e o Início mostra o calendário e a escala do dia lado a lado", "No tablet e no computador, listas de músicas e equipe aparecem em duas colunas e as janelas abrem no meio da tela"]
+   },
    {
     "v": "1.0.4",
     "d": "09/12/2026",
@@ -2523,6 +2529,7 @@
   var views = { inicio: viewInicio, escalas: viewEscalas, musicas: viewMusicas, equipe: viewEquipe, perfil: viewPerfil, admin: viewAdmin };
   function render() {
     applyLogo();
+    document.body.setAttribute('data-tab', ((location.hash.replace(/^#\/?/, '') || 'inicio').split('/')[0]) || 'inicio');
     if (!db || !cloud.user) return viewSetup();
     var parts = (location.hash.replace(/^#\/?/, '') || 'inicio').split('/');
     var tab = views[parts[0]] ? parts[0] : 'inicio';
