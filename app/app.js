@@ -1062,6 +1062,7 @@
         return '<li class="item tap" data-action="song-open" data-id="' + s.id + '"><div class="num">' + nums[s.id] + '</div><div class="key">' + esc(s.key || '–') + '</div>' +
           '<div class="grow"><div class="name ell">' + esc(s.title) + '</div><div class="sub">' + esc(s.artist || 'Sem cantor') +
           (s.category ? ' · ' + esc(s.category) : '') + (used ? ' · tocada ' + used + 'x' : '') + '</div></div>' +
+          '<button class="rowprint" data-action="print-open" data-what="song" data-id="' + s.id + '" aria-label="Imprimir ' + esc(s.title) + '">🖨</button>' +
           (ytId(s.youtube) ? '<span class="mut">▶</span>' : '') + '</li>';
       }).join('') : '<li class="item mut">Nada encontrado.</li>') + '</ul></section>';
     }
@@ -1319,7 +1320,7 @@
     html += '<section class="card"><div class="t">Conta</div><p class="mut" style="margin-top:0">Conectado como <b>' + esc(myName()) + '</b>. Os dados ficam no banco online e toda a equipe vê as mesmas informações.</p>' +
       (isAdmin() ? '<div class="actions" style="margin-top:8px"><button class="btn sec sm" data-action="export">Baixar cópia</button><button class="btn sec sm" data-action="import">Restaurar cópia</button></div>' : '') +
       '<div class="actions" style="margin-top:10px"><button class="btn sec sm" data-action="pass-set">Criar ou trocar senha</button><button class="btn sec sm" data-action="logout">Sair da conta</button></div></section>';
-    html += '<p class="mut center">louvorHup · versão 0.9.4</p>';
+    html += '<p class="mut center">louvorHup · versão 0.9.5</p>';
     $app.innerHTML = html;
   }
 

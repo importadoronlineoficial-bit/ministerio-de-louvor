@@ -207,3 +207,4 @@ textarea{resize:vertical}
   #print-area .p-cover+.p-song{break-before:page;page-break-before:always}
   #print-area .p-foot{font:600 .7em system-ui,sans-serif;color:#999;margin-top:2em;text-align:center}
 }
+.rowprint{border:0;background:var(--soft);color:var(--tx);width:34px;height:34px;flex:none;border-radius:10px;font-size:15px;cursor:pointer}
