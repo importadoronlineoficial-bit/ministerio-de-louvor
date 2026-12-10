@@ -1741,7 +1741,7 @@
    {
     "v": "1.0.7",
     "d": "10/12/2026",
-    "itens": ["Painel do admin organizado em seções: Resumo, Escalas, Pessoas, Repertório, Ministério e Sistema", "Resumo mostra o que precisa de atenção (pedidos, rascunhos, trocas, confirmações) ou \"Tudo em dia\"", "Escalas: lista dos próximos cultos com rascunho, quem falta confirmar e trocas", "Pessoas: aprovar ou recusar pedidos direto no painel e ver quem é administrador", "Repertório: quantas músicas estão sem cifra ou sem vídeo", "Tudo que altera o app (escalas, ensaios, cultos, músicas, membros, foto, dados) fica bloqueado para quem não é administrador", "Nova equipe já nasce como Grupo 1, Grupo 2, Grupo 3... e os grupos aparecem em botões pequenos na tela Equipe"]
+    "itens": ["Painel do admin organizado em seções: Resumo, Escalas, Pessoas, Repertório, Ministério e Sistema", "Resumo mostra o que precisa de atenção (pedidos, rascunhos, trocas, confirmações) ou \"Tudo em dia\"", "Escalas: lista dos próximos cultos com rascunho, quem falta confirmar e trocas", "Pessoas: aprovar ou recusar pedidos direto no painel e ver quem é administrador", "Repertório: quantas músicas estão sem cifra ou sem vídeo", "Tudo que altera o app (escalas, ensaios, cultos, músicas, membros, foto, dados) fica bloqueado para quem não é administrador", "Nova equipe já nasce como Grupo 1, Grupo 2, Grupo 3... e os grupos aparecem em botões pequenos na tela Equipe", "Acompanhamento dos membros (Painel → Acompanhamento): gráficos de quantas escalas cada um participou, quantas confirmou, recusou ou pediu troca, e as funções que exerceu, com filtro por período"]
    },
    {
     "v": "1.0.6",
@@ -1917,17 +1917,91 @@
       return '<div class="ver"><div class="ver-h"><b>Versão ' + esc(x.v) + '</b>' + (i === 0 ? '<span class="badge">ATUAL</span>' : '') + '<span class="mut">' + esc(x.d) + '</span></div><ul>' + x.itens.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul></div>';
     }).join('') + '<button class="btn sec full" data-action="close" style="margin-top:10px">Fechar</button>');
   }
+  // ---------- acompanhamento dos membros (gráficos no painel do admin) ----------
+  // Conta só escalas PUBLICADAS a partir do início do período (inclui as próximas já publicadas).
+  var ACOMP_P = [{ v: 1, t: '1 mês' }, { v: 3, t: '3 meses' }, { v: 6, t: '6 meses' }, { v: 12, t: '12 meses' }, { v: 0, t: 'Tudo' }];
+  function acompDados() {
+    var meses = ui.acompP == null ? 3 : ui.acompP, ini = '';
+    if (meses) { var d = new Date(); d.setMonth(d.getMonth() - meses); ini = iso(d); }
+    var evs = events().filter(function (e) { return e.published && (!ini || e.date >= ini); }).sort(sortEv);
+    var por = {}, funcoes = {};
+    db.members.forEach(function (m) { por[m.id] = { m: m, total: 0, conf: 0, sem: 0, rec: 0, troca: 0, funcoes: {}, lista: [] }; });
+    evs.forEach(function (e) {
+      pessoasNo(e).forEach(function (mid) {
+        var p = por[mid]; if (!p) return;
+        var meus = e.slots.filter(function (x) { return x.memberId === mid; });
+        var st = meus[0].status || 'pendente';
+        p.total++;
+        if (st === 'confirmado') p.conf++; else if (st === 'recusado') p.rec++; else if (st === 'troca') p.troca++; else p.sem++;
+        var nomes = meus.map(function (x) { var r = role(x.roleId); return r ? r.role.name : 'Outra'; });
+        nomes.forEach(function (n) { p.funcoes[n] = (p.funcoes[n] || 0) + 1; funcoes[n] = (funcoes[n] || 0) + 1; });
+        p.lista.push({ e: e, funcoes: nomes, st: st });
+      });
+    });
+    return { ini: ini, evs: evs, por: por, funcoes: funcoes };
+  }
+  function acompBarras(obj, cls) {
+    var ks = Object.keys(obj).sort(function (a, b) { return obj[b] - obj[a] || a.localeCompare(b); });
+    if (!ks.length) return '<p class="mut" style="margin:0">Nada no período.</p>';
+    var max = obj[ks[0]];
+    return '<div class="ac-bars">' + ks.map(function (k) {
+      return '<div class="ac-fn" title="' + esc(k) + ': ' + obj[k] + ' vez(es)"><span class="ac-nm ell">' + esc(k) + '</span><span class="ac-trk"><i class="' + (cls || 'f') + '" style="width:' + Math.max(4, obj[k] / max * 100) + '%"></i></span><b>' + obj[k] + '</b></div>';
+    }).join('') + '</div>';
+  }
+  function acompSecao() {
+    var D = acompDados(), lista = Object.keys(D.por).map(function (k) { return D.por[k]; });
+    var ativos = lista.filter(function (p) { return p.total; }).sort(function (a, b) { return b.total - a.total || a.m.name.localeCompare(b.m.name); });
+    var fora = lista.filter(function (p) { return !p.total; });
+    var max = ativos.length ? ativos[0].total : 1;
+    var tot = ativos.reduce(function (n, p) { return n + p.total; }, 0), rec = ativos.reduce(function (n, p) { return n + p.rec + p.troca; }, 0);
+    var html = '<div class="grupos">' + ACOMP_P.map(function (x) {
+      return '<button class="chip' + ((ui.acompP == null ? 3 : ui.acompP) === x.v ? ' on' : '') + '" data-action="acomp-p" data-v="' + x.v + '">' + x.t + '</button>';
+    }).join('') + '</div>';
+    html += '<section class="card"><div class="stats adm-stats">' +
+      '<div class="stat"><b>' + D.evs.length + '</b><span>escalas publicadas</span></div>' +
+      '<div class="stat"><b>' + tot + '</b><span>participações</span></div>' +
+      '<div class="stat"><b>' + rec + '</b><span>recusas / trocas</span></div></div>' +
+      '<p class="mut" style="margin:10px 0 0;font-size:12px">' + (D.ini ? 'Desde ' + esc(fmtDate(D.ini)) : 'Desde o começo') + ', contando as próximas escalas já publicadas. Rascunhos não entram.</p></section>';
+    html += '<section class="card"><div class="t">Escalas por membro</div>' +
+      '<div class="ac-leg"><span><i class="c"></i>Confirmou</span><span><i class="s"></i>Sem resposta</span><span><i class="r"></i>Recusou / troca</span></div>';
+    if (!ativos.length) html += '<p class="mut" style="margin:0">Ninguém foi escalado neste período.</p>';
+    else html += '<div class="ac-list">' + ativos.map(function (p) {
+      function seg(n, c, t) { return n ? '<i class="' + c + '" style="width:' + (n / max * 100) + '%" title="' + t + ': ' + n + '"></i>' : ''; }
+      return '<button class="ac-row" data-action="acomp-m" data-id="' + p.m.id + '"><span class="av"' + avSty(p.m.id) + '>' + avIn(p.m) + '</span>' +
+        '<span class="grow"><span class="ac-top"><b class="ell">' + esc(p.m.name) + '</b><span>' + p.total + (p.total === 1 ? ' escala' : ' escalas') + '</span></span>' +
+        '<span class="ac-trk">' + seg(p.conf, 'c', 'Confirmou') + seg(p.sem, 's', 'Sem resposta') + seg(p.rec + p.troca, 'r', 'Recusou / troca') + '</span>' +
+        '<small>✓ ' + p.conf + ' · ? ' + p.sem + ' · ✕ ' + (p.rec + p.troca) + '</small></span><span class="chev">›</span></button>';
+    }).join('') + '</div><p class="mut" style="margin:10px 0 0;font-size:12px">Toque num membro para ver as funções e cada escala.</p>';
+    if (fora.length) html += '<p class="mut" style="margin:12px 0 0"><b style="color:var(--tx)">Não escalados no período:</b> ' + esc(fora.map(function (p) { return p.m.name; }).join(', ')) + '</p>';
+    html += '</section>';
+    html += '<section class="card"><div class="t">Funções exercidas</div><p class="mut" style="margin-top:0">Quantas vezes cada função foi feita nas escalas do período.</p>' + acompBarras(D.funcoes) + '</section>';
+    return html;
+  }
+  function sheetAcompMembro(id) {
+    var D = acompDados(), p = D.por[id]; if (!p) return;
+    var html = '<div class="row" style="gap:12px;align-items:center"><span class="av"' + avSty(id) + '>' + avIn(p.m) + '</span><h2 style="margin:0">' + esc(p.m.name) + '</h2></div>' +
+      '<p class="mut">' + (D.ini ? 'Desde ' + esc(fmtDate(D.ini)) : 'Desde o começo') + '</p>' +
+      '<div class="stats adm-stats" style="margin-bottom:14px"><div class="stat"><b>' + p.total + '</b><span>escalas</span></div><div class="stat"><b>' + p.conf + '</b><span>confirmou</span></div>' +
+      '<div class="stat"><b>' + p.rec + '</b><span>não pôde</span></div><div class="stat"><b>' + p.troca + '</b><span>pediu troca</span></div></div>' +
+      '<div class="t">Funções que exerceu</div>' + acompBarras(p.funcoes) +
+      '<div class="t" style="margin-top:16px">Escalas</div>' + (p.lista.length ? '<div class="adm-list">' + p.lista.slice().reverse().map(function (x) {
+        return '<a class="adm-row" href="#/escalas/' + x.e.id + '"><span class="grow"><b>' + esc(x.e.title) + ' · ' + esc(fmtDate(x.e.date)) + '</b><small>' + esc(x.funcoes.join(' + ')) + '</small></span><span class="adm-n' + (x.st === 'confirmado' ? ' ok' : x.st === 'recusado' || x.st === 'troca' ? ' warn' : '') + '">' + esc(STATUS[x.st] || 'Aguardando') + '</span></a>';
+      }).join('') + '</div>' : '<p class="mut">Não foi escalado neste período.</p>') +
+      '<button class="btn sec full" data-action="close" style="margin-top:14px">Fechar</button>';
+    openSheet(html);
+  }
   // ---------- painel do administrador ----------
   // Organizado em seções (abas): Resumo, Escalas, Pessoas, Repertório, Ministério e Sistema.
   // Endereço: #/admin/<seção>. Só administradores entram.
   // Ações que mudam o app: só o administrador pode usar (o banco também bloqueia).
   var ADMIN_ACOES = ['ev-new', 'ev-edit', 'ev-del', 'ev-pub', 'ev-unpub', 'ev-auto', 'ev-month', 'ens-new', 'slot-add', 'slot-del', 'slot-edit',
     'ord-add', 'ord-edit', 'ord-del', 'ord-up', 'ord-down', 'song-new', 'song-edit', 'song-del', 'team-add', 'team-edit', 'team-del',
-    'role-add', 'role-edit', 'role-del', 'member-add', 'member-del', 'm-approve', 'm-reject', 'logo-pick', 'logo-reset', 'org-edit', 'import', 'adm-harpa'];
+    'role-add', 'role-edit', 'role-del', 'member-add', 'member-del', 'm-approve', 'm-reject', 'logo-pick', 'logo-reset', 'org-edit', 'import', 'adm-harpa', 'acomp-p', 'acomp-m'];
   var ADM_SECOES = [
     { id: 'resumo', ic: '◉', nome: 'Resumo' },
     { id: 'escalas', ic: '📅', nome: 'Escalas' },
     { id: 'pessoas', ic: '☺', nome: 'Pessoas' },
+    { id: 'acomp', ic: '📊', nome: 'Acompanhamento' },
     { id: 'repertorio', ic: '♪', nome: 'Repertório' },
     { id: 'ministerio', ic: '⛪', nome: 'Ministério' },
     { id: 'sistema', ic: '⚙', nome: 'Sistema' }
@@ -2005,7 +2079,8 @@
       html += bloco('Membros', [
         lin('＋', 'Adicionar membro', '', 'data-action="member-add"'),
         lin('☺', 'Todos os membros (' + db.members.length + ')', 'Funções, cor, permissão de admin, remover', 'href="#/equipe/membros"'),
-        lin('💬', 'Convidar pelo WhatsApp', 'Mandar o link do app', 'data-action="invite-share"')]);
+        lin('💬', 'Convidar pelo WhatsApp', 'Mandar o link do app', 'data-action="invite-share"'),
+        lin('📊', 'Acompanhamento dos membros', 'Escalas, recusas e funções em gráficos', 'href="#/admin/acomp"')]);
       html += bloco('Equipes e funções', [
         lin('◎', db.teams.length + ' equipe(s)', esc(db.teams.map(function (x) { return x.name; }).join(', ') || 'Nenhuma ainda'), 'href="#/equipe/equipes"'),
         lin('＋', 'Novo grupo', 'Cria o próximo: Grupo 1, Grupo 2, Grupo 3...', 'data-action="team-add"')]);
@@ -2013,6 +2088,8 @@
         admins.map(function (m) { return '<button class="adm-row" data-action="member-edit" data-id="' + m.id + '"><span class="av"' + avSty(m.id) + '>' + avIn(m) + '</span><span class="grow"><b>' + esc(m.name) + (m.id === db.meId ? ' (você)' : '') + '</b><small>Administrador</small></span><span class="chev">›</span></button>'; }).join('') +
         '</div></section>';
     }
+
+    if (sec === 'acomp') html += acompSecao();
 
     if (sec === 'repertorio') {
       html += bloco('Músicas', [
@@ -2201,6 +2278,8 @@
         db.teams.push(gt); ui.grupo = gt.id; save(); render(); toast('Grupo ' + gn + ' criado. Toque em Editar para trocar o nome.');
         break;
       }
+      case 'acomp-p': ui.acompP = +el.getAttribute('data-v'); render(); break;
+      case 'acomp-m': sheetAcompMembro(id); break;
       case 'eq-grupo': ui.grupo = el.getAttribute('data-v') || ''; render(); break;
       case 'team-edit': sheetTeam(team(id)); break;
       case 'team-del':
