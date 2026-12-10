@@ -1674,7 +1674,13 @@
       '<button data-action="eq-tab" data-v="membros" class="' + (ui.equipeTab === 'membros' ? 'on' : '') + '">Membros (' + db.members.length + ')</button></div>';
 
     if (ui.equipeTab === 'equipes') {
-      db.teams.forEach(function (t) {
+      if (ui.grupo && !team(ui.grupo)) ui.grupo = '';
+      if (db.teams.length > 1 || admin) {
+        html += '<div class="grupos">' + (db.teams.length > 1 ? '<button class="chip' + (!ui.grupo ? ' on' : '') + '" data-action="eq-grupo" data-v="">Todos</button>' : '') +
+          db.teams.map(function (t) { return '<button class="chip' + (ui.grupo === t.id ? ' on' : '') + '" data-action="eq-grupo" data-v="' + t.id + '">' + esc(t.name) + '</button>'; }).join('') +
+          (admin ? '<button class="chip add" data-action="team-add">+ Grupo</button>' : '') + '</div>';
+      }
+      db.teams.filter(function (t) { return !ui.grupo || t.id === ui.grupo; }).forEach(function (t) {
         var leader = member(t.leaderId);
         html += '<section class="card"><div class="item" style="padding-top:0"><div class="grow"><div class="big">' + esc(t.name) + '</div>' +
           '<div class="sub">Líder: ' + (leader ? esc(leader.name) : 'sem líder') + ' · ' + countIn(t) + ' membro(s)</div></div>' +
@@ -1683,7 +1689,7 @@
             return '<button class="chip" ' + (admin ? 'data-action="role-edit" data-team="' + t.id + '" data-id="' + r.id + '"' : '') + '>' + esc(r.name) + '</button>';
           }).join('') + (admin ? '<button class="chip add" data-action="role-add" data-team="' + t.id + '">+ função</button>' : '') + '</div></section>';
       });
-      if (admin) html += '<div class="card center" style="background:transparent;padding:0"><button class="btn sec" data-action="team-add">+ Nova equipe</button></div>';
+
     } else {
       if (admin && (db.pending || []).length) {
         html += '<section class="card"><div class="t">Pedidos para entrar</div><ul class="list">' + db.pending.map(function (p) {
@@ -1735,7 +1741,7 @@
    {
     "v": "1.0.7",
     "d": "10/12/2026",
-    "itens": ["Painel do admin organizado em seções: Resumo, Escalas, Pessoas, Repertório, Ministério e Sistema", "Resumo mostra o que precisa de atenção (pedidos, rascunhos, trocas, confirmações) ou \"Tudo em dia\"", "Escalas: lista dos próximos cultos com rascunho, quem falta confirmar e trocas", "Pessoas: aprovar ou recusar pedidos direto no painel e ver quem é administrador", "Repertório: quantas músicas estão sem cifra ou sem vídeo", "Tudo que altera o app (escalas, músicas, membros, foto, dados) fica bloqueado para quem não é administrador"]
+    "itens": ["Painel do admin organizado em seções: Resumo, Escalas, Pessoas, Repertório, Ministério e Sistema", "Resumo mostra o que precisa de atenção (pedidos, rascunhos, trocas, confirmações) ou \"Tudo em dia\"", "Escalas: lista dos próximos cultos com rascunho, quem falta confirmar e trocas", "Pessoas: aprovar ou recusar pedidos direto no painel e ver quem é administrador", "Repertório: quantas músicas estão sem cifra ou sem vídeo", "Tudo que altera o app (escalas, ensaios, cultos, músicas, membros, foto, dados) fica bloqueado para quem não é administrador", "Nova equipe já nasce como Grupo 1, Grupo 2, Grupo 3... e os grupos aparecem em botões pequenos na tela Equipe"]
    },
    {
     "v": "1.0.6",
@@ -2002,7 +2008,7 @@
         lin('💬', 'Convidar pelo WhatsApp', 'Mandar o link do app', 'data-action="invite-share"')]);
       html += bloco('Equipes e funções', [
         lin('◎', db.teams.length + ' equipe(s)', esc(db.teams.map(function (x) { return x.name; }).join(', ') || 'Nenhuma ainda'), 'href="#/equipe/equipes"'),
-        lin('＋', 'Nova equipe', '', 'data-action="team-add"')]);
+        lin('＋', 'Novo grupo', 'Cria o próximo: Grupo 1, Grupo 2, Grupo 3...', 'data-action="team-add"')]);
       html += '<section class="card"><div class="t">Administradores</div><p class="mut" style="margin-top:0">Só eles mudam escalas, músicas, membros e a aparência do app. Para dar ou tirar a permissão, toque no membro.</p><div class="adm-list">' +
         admins.map(function (m) { return '<button class="adm-row" data-action="member-edit" data-id="' + m.id + '"><span class="av"' + avSty(m.id) + '>' + avIn(m) + '</span><span class="grow"><b>' + esc(m.name) + (m.id === db.meId ? ' (você)' : '') + '</b><small>Administrador</small></span><span class="chev">›</span></button>'; }).join('') +
         '</div></section>';
@@ -2186,7 +2192,16 @@
           save(); closeSheet(); render(); toast('Membro removido');
         }
         break;
-      case 'team-add': sheetName('Nova equipe', 'Nome da equipe', '', 'team-new'); break;
+      case 'team-add': {
+        // Nova equipe já nasce como "Grupo N" (o próximo número livre), com as mesmas funções da primeira equipe.
+        var gn = 1, gnames = db.teams.map(function (x) { return x.name; });
+        while (gnames.indexOf('Grupo ' + gn) >= 0) gn++;
+        var gbase = db.teams[0] ? db.teams[0].roles : [];
+        var gt = { id: uid(), name: 'Grupo ' + gn, leaderId: null, roles: gbase.map(function (r) { return { id: uid(), name: r.name }; }) };
+        db.teams.push(gt); ui.grupo = gt.id; save(); render(); toast('Grupo ' + gn + ' criado. Toque em Editar para trocar o nome.');
+        break;
+      }
+      case 'eq-grupo': ui.grupo = el.getAttribute('data-v') || ''; render(); break;
       case 'team-edit': sheetTeam(team(id)); break;
       case 'team-del':
         if (confirm('Excluir esta equipe e as funções dela?')) {

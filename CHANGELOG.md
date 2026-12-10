@@ -8,7 +8,8 @@ A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOE
 - Escalas: lista dos próximos cultos com rascunho, quem falta confirmar e trocas
 - Pessoas: aprovar ou recusar pedidos direto no painel e ver quem é administrador
 - Repertório: quantas músicas estão sem cifra ou sem vídeo
-- Tudo que altera o app (escalas, músicas, membros, foto, dados) fica bloqueado para quem não é administrador
+- Tudo que altera o app (escalas, ensaios, cultos, músicas, membros, foto, dados) fica bloqueado para quem não é administrador
+- Nova equipe já nasce como Grupo 1, Grupo 2, Grupo 3... e os grupos aparecem em botões pequenos na tela Equipe
 
 ## 1.0.6 — 09/12/2026
 - Logo nova do louvorHup em todo o app: ícone do celular, aba do navegador e janela "Instale o app"
