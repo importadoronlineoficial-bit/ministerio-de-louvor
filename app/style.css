@@ -116,6 +116,7 @@ textarea{resize:vertical}
 
 /* músicas */
 .chip.on{background:var(--a);color:var(--on-a)}
+.grupos{display:flex;flex-wrap:wrap;gap:6px;margin:0 14px 12px}
 .key{width:40px;height:40px;flex:none;border-radius:12px;background:var(--soft);color:var(--a);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px}
 .key.sm{width:auto;height:auto;padding:4px 9px;border-radius:999px;font-size:12px}
 .num{min-width:26px;padding:0 5px;box-sizing:border-box;height:26px;flex:none;border-radius:50%;background:var(--soft);color:var(--mut);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800}
@@ -354,6 +355,24 @@ a.cal-nav{display:inline-flex;align-items:center;justify-content:center;text-dec
 .adm-row b{font-size:15px}
 .adm-stats .stat{text-decoration:none;color:var(--tx)}
 a.hi-bell{display:flex;align-items:center;justify-content:center;text-decoration:none}
+.adm-tabs{position:sticky;top:0;z-index:5;display:flex;gap:8px;overflow-x:auto;padding:10px 14px;margin:4px 0 2px;background:var(--bg);scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.adm-tabs::-webkit-scrollbar{display:none}
+.adm-tab{flex:none;display:flex;align-items:center;gap:6px;padding:9px 14px;border-radius:999px;background:var(--card);color:var(--mut);text-decoration:none;font-weight:700;font-size:14px;border:1px solid #ffffff10}
+.adm-tab span{font-size:14px}
+.adm-tab.on{background:var(--a);color:var(--on-a);border-color:transparent}
+.adm-tab i{font-style:normal;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#ff8a65;color:#08303B;font-size:11px;font-weight:800;line-height:18px;text-align:center}
+.adm-tab.on i{background:var(--on-a);color:var(--a)}
+.adm-n{flex:none;font-size:11px;font-weight:800;padding:2px 8px;border-radius:999px;background:var(--soft);color:var(--mut)}
+.adm-n.warn{background:#ff8a65;color:#08303B}
+.adm-n.ok{background:var(--a);color:var(--on-a)}
+.adm-row .btn{flex:none}
+.adm-row .av{width:38px;height:38px}
+.adm-ok{display:flex;align-items:center;gap:12px}
+.adm-ok>span{width:38px;height:38px;flex:none;border-radius:50%;background:var(--a);color:var(--on-a);display:flex;align-items:center;justify-content:center;font-weight:800}
+.adm-ok div{display:flex;flex-direction:column}
+.adm-ok small{color:var(--mut);font-size:12px}
+.adm-vlist{margin:10px 0 0;padding-left:18px;color:var(--mut);font-size:13px}
+@media (min-width:1000px){.adm-tabs{padding:12px 0}}
 .ver{background:#ffffff08;border-radius:12px;padding:10px 12px;margin-bottom:8px}
 .ver-h{display:flex;align-items:center;gap:8px}
 .ver-h .mut{margin-left:auto;font-size:12px}
@@ -452,3 +471,21 @@ a.hi-bell{display:flex;align-items:center;justify-content:center;text-decoration
   .list.c2{grid-template-columns:1fr 1fr 1fr}
   .list.c2>.item:nth-last-child(3):nth-child(3n+1),.list.c2>.item:nth-last-child(2):nth-child(3n+2){border-bottom:0}
 }
+.ac-leg{display:flex;flex-wrap:wrap;gap:12px;margin:0 0 10px;font-size:12px;color:var(--mut)}
+.ac-leg span{display:flex;align-items:center;gap:6px}
+.ac-leg i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.ac-leg i.c,.ac-trk i.c{background:#DCF827}
+.ac-leg i.s,.ac-trk i.s{background:#3FA9C9}
+.ac-leg i.r,.ac-trk i.r{background:#FF8A65}
+.ac-list{display:flex;flex-direction:column;gap:6px}
+.ac-row{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;background:#ffffff08;color:var(--tx);border-radius:12px;padding:10px;font:inherit}
+.ac-row .grow{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+.ac-row small{color:var(--mut);font-size:12px}
+.ac-top{display:flex;justify-content:space-between;gap:8px;font-size:14px}
+.ac-top span{color:var(--mut);font-size:12px;flex:none}
+.ac-trk{display:flex;gap:2px;height:10px;border-radius:4px;background:#ffffff0d;overflow:hidden}
+.ac-trk i{display:block;height:100%;border-radius:4px;min-width:4px}
+.ac-bars{display:flex;flex-direction:column;gap:8px}
+.ac-fn{display:grid;grid-template-columns:96px 1fr 28px;align-items:center;gap:10px;font-size:13px}
+.ac-fn b{text-align:right}
+.ac-fn .ac-trk i.f{background:#3FA9C9}
