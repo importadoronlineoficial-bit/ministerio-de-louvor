@@ -2,6 +2,14 @@
 
 A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOES` no `app/app.js`, que aparece no app em Perfil → ver novidades).
 
+## 1.0.7 — 10/12/2026
+- Painel do admin organizado em seções: Resumo, Escalas, Pessoas, Repertório, Ministério e Sistema
+- Resumo mostra o que precisa de atenção (pedidos, rascunhos, trocas, confirmações) ou "Tudo em dia"
+- Escalas: lista dos próximos cultos com rascunho, quem falta confirmar e trocas
+- Pessoas: aprovar ou recusar pedidos direto no painel e ver quem é administrador
+- Repertório: quantas músicas estão sem cifra ou sem vídeo
+- Tudo que altera o app (escalas, músicas, membros, foto, dados) fica bloqueado para quem não é administrador
+
 ## 1.0.6 — 09/12/2026
 - Logo nova do louvorHup em todo o app: ícone do celular, aba do navegador e janela "Instale o app"
 

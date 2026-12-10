@@ -1733,6 +1733,11 @@
   // Histórico de versões (a primeira é a atual). A cada mudança, adicione uma versão no topo e no CHANGELOG.md.
   var VERSOES = [
    {
+    "v": "1.0.7",
+    "d": "10/12/2026",
+    "itens": ["Painel do admin organizado em seções: Resumo, Escalas, Pessoas, Repertório, Ministério e Sistema", "Resumo mostra o que precisa de atenção (pedidos, rascunhos, trocas, confirmações) ou \"Tudo em dia\"", "Escalas: lista dos próximos cultos com rascunho, quem falta confirmar e trocas", "Pessoas: aprovar ou recusar pedidos direto no painel e ver quem é administrador", "Repertório: quantas músicas estão sem cifra ou sem vídeo", "Tudo que altera o app (escalas, músicas, membros, foto, dados) fica bloqueado para quem não é administrador"]
+   },
+   {
     "v": "1.0.6",
     "d": "09/12/2026",
     "itens": ["Logo nova do louvorHup em todo o app: ícone do celular, aba do navegador e janela \"Instale o app\""]
@@ -1907,47 +1912,130 @@
     }).join('') + '<button class="btn sec full" data-action="close" style="margin-top:10px">Fechar</button>');
   }
   // ---------- painel do administrador ----------
+  // Organizado em seções (abas): Resumo, Escalas, Pessoas, Repertório, Ministério e Sistema.
+  // Endereço: #/admin/<seção>. Só administradores entram.
+  // Ações que mudam o app: só o administrador pode usar (o banco também bloqueia).
+  var ADMIN_ACOES = ['ev-new', 'ev-edit', 'ev-del', 'ev-pub', 'ev-unpub', 'ev-auto', 'ev-month', 'ens-new', 'slot-add', 'slot-del', 'slot-edit',
+    'ord-add', 'ord-edit', 'ord-del', 'ord-up', 'ord-down', 'song-new', 'song-edit', 'song-del', 'team-add', 'team-edit', 'team-del',
+    'role-add', 'role-edit', 'role-del', 'member-add', 'member-del', 'm-approve', 'm-reject', 'logo-pick', 'logo-reset', 'org-edit', 'import', 'adm-harpa'];
+  var ADM_SECOES = [
+    { id: 'resumo', ic: '◉', nome: 'Resumo' },
+    { id: 'escalas', ic: '📅', nome: 'Escalas' },
+    { id: 'pessoas', ic: '☺', nome: 'Pessoas' },
+    { id: 'repertorio', ic: '♪', nome: 'Repertório' },
+    { id: 'ministerio', ic: '⛪', nome: 'Ministério' },
+    { id: 'sistema', ic: '⚙', nome: 'Sistema' }
+  ];
   function viewAdmin() {
     if (!isAdmin()) { location.hash = '#/inicio'; return; }
+    var sec = (location.hash.split('/')[2] || 'resumo');
+    if (!ADM_SECOES.some(function (s) { return s.id === sec; })) sec = 'resumo';
     var t = today();
-    var futuros = events().filter(function (e) { return e.date >= t; });
-    var rasc = futuros.filter(function (e) { return !e.published; }).length;
-    var semConf = futuros.filter(function (e) { return e.published; }).reduce(function (n, e) {
-      return n + pessoasNo(e).filter(function (mid) { var x = e.slots.find(function (y) { return y.memberId === mid; }); return !x.status || x.status === 'pendente'; }).length;
-    }, 0);
-    var trocas = futuros.reduce(function (n, e) { return n + e.slots.filter(function (x) { return x.status === 'troca' || x.status === 'recusado'; }).length; }, 0);
-    function bloco(titulo, linhas) { return '<section class="card"><div class="t">' + titulo + '</div><div class="adm-list">' + linhas.join('') + '</div></section>'; }
-    function lin(ic, txt, sub, attr) { return '<' + (attr.indexOf('href') === 0 ? 'a ' : 'button ') + attr + ' class="adm-row"><span class="adm-ic">' + ic + '</span><span class="grow"><b>' + txt + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</span><span class="chev">›</span></' + (attr.indexOf('href') === 0 ? 'a' : 'button') + '>'; }
+    var futuros = events().filter(function (e) { return e.date >= t; }).sort(sortEv);
+    var rasc = futuros.filter(function (e) { return !e.published; });
+    function faltam(e) { return pessoasNo(e).filter(function (mid) { var x = e.slots.find(function (y) { return y.memberId === mid; }); return !x.status || x.status === 'pendente'; }).length; }
+    function trocasDe(e) { return e.slots.filter(function (x) { return x.status === 'troca' || x.status === 'recusado'; }).length; }
+    var semConf = futuros.filter(function (e) { return e.published; }).reduce(function (n, e) { return n + faltam(e); }, 0);
+    var trocas = futuros.reduce(function (n, e) { return n + trocasDe(e); }, 0);
+    var pend = (db.pending || []).length;
+    var alertas = pend + (rasc.length ? 1 : 0) + (trocas ? 1 : 0) + (semConf ? 1 : 0);
+    var lista = songs(), harpa = lista.filter(isHarpa).length;
+    var semCifra = lista.filter(function (s) { return !(s.chords || '').trim() && !(s.chordsSimple || '').trim(); }).length;
+    var semVideo = lista.filter(function (s) { return !s.youtube; }).length;
+    var admins = db.members.filter(function (m) { return m.admin; });
+
+    function bloco(titulo, linhas, extra) { return '<section class="card"><div class="t">' + titulo + '</div>' + (extra || '') + '<div class="adm-list">' + linhas.join('') + '</div></section>'; }
+    function lin(ic, txt, sub, attr, tag) {
+      var el = attr.indexOf('href') === 0 ? 'a' : 'button';
+      return '<' + el + ' ' + attr + ' class="adm-row"><span class="adm-ic">' + ic + '</span><span class="grow"><b>' + txt + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</span>' + (tag || '') + '<span class="chev">›</span></' + el + '>';
+    }
+    function tagN(n, warn) { return n ? '<span class="adm-n' + (warn ? ' warn' : '') + '">' + n + '</span>' : ''; }
+
     var html = '<header class="hi pf"><a class="cal-nav" href="#/perfil" aria-label="Voltar">‹</a><div class="grow"><b>Painel do admin</b><span>Só administradores veem esta tela</span></div></header>';
-    html += '<section class="card"><div class="stats adm-stats">' +
-      '<a class="stat" href="#/equipe/membros"><b>' + db.members.length + '</b><span>membros</span></a>' +
-      '<a class="stat" href="#/escalas"><b>' + futuros.length + '</b><span>próximos cultos</span></a>' +
-      '<a class="stat" href="#/musicas"><b>' + songs().length + '</b><span>músicas</span></a></div></section>';
-    var al = [];
-    if ((db.pending || []).length) al.push(lin('🙋', db.pending.length + ' pedido(s) para entrar', 'Aprovar ou recusar', 'href="#/equipe/membros"'));
-    if (rasc) al.push(lin('📝', rasc + ' escala(s) em rascunho', 'Ainda não publicadas para a equipe', 'href="#/escalas"'));
-    if (trocas) al.push(lin('⇄', trocas + ' pedido(s) de troca / não pode', 'Achar substituto', 'href="#/escalas"'));
-    if (semConf) al.push(lin('⏳', semConf + ' confirmação(ões) pendente(s)', 'Nas escalas publicadas', 'data-action="home-pend"'));
-    if (al.length) html += bloco('Precisa de atenção', al);
-    html += bloco('Escalas', [
-      lin('＋', 'Novo culto ou evento', 'Criar e montar a escala', 'data-action="ev-new"'),
-      lin('📅', 'Gerar cultos do mês', 'Cria os cultos dos dias marcados', 'data-action="ev-month"'),
-      lin('▦', 'Ver todas as escalas', 'Editar, escalar automático, publicar', 'href="#/escalas"')]);
-    html += bloco('Pessoas', [
-      lin('＋', 'Adicionar membro', '', 'data-action="member-add"'),
-      lin('☺', 'Membros', 'Funções, cor, permissão de admin, remover', 'href="#/equipe/membros"'),
-      lin('◎', 'Equipes e funções', 'Criar equipes, funções e líderes', 'href="#/equipe/equipes"'),
-      lin('💬', 'Convidar pelo WhatsApp', 'Mandar o link do app', 'data-action="invite-share"')]);
-    html += bloco('Músicas', [
-      lin('＋', 'Cadastrar música', 'Com tom, cifra, vídeo e áudio', 'data-action="song-new"'),
-      lin('♪', 'Acervo de músicas', 'Editar, imprimir, Harpa Cristã', 'href="#/musicas"')]);
-    html += '<section class="card"><div class="t">Aplicativo</div><div class="adm-list">' +
-      lin('⛪', esc(db.org.name), 'Cultos: ' + esc((db.org.cultoDias || [0]).map(function (i) { return DIAS[i]; }).join(', ')) + ' · ' + esc(db.org.cultoHora || '19:30') + ' · código ' + esc(db.org.code || ''), 'data-action="org-edit"') + '</div>' +
-      '<div class="item" style="padding:12px 0 0"><img class="logoprev" src="' + esc(logoSrc()) + '" alt="Foto atual do aplicativo"><div class="grow"><div class="name">Foto do aplicativo</div><div class="sub" style="white-space:normal">Aparece na entrada e na aba do navegador.</div></div></div>' +
-      '<div class="actions" style="margin-top:10px"><button class="btn sec sm" data-action="logo-pick">Trocar foto</button>' + (db.org.logo ? '<button class="btn sec sm" data-action="logo-reset">Voltar ao padrão</button>' : '') + '</div></section>';
-    html += bloco('Versões', [lin('🏷', 'Versão ' + esc(VERSAO) + ' (atual)', 'Ver o histórico do que mudou em cada versão', 'data-action="versoes"')]);
-    html += '<section class="card"><div class="t">Cópia de segurança</div><p class="mut" style="margin-top:0">Baixe um arquivo com todos os dados do ministério ou restaure uma cópia.</p>' +
-      '<div class="actions" style="margin-top:8px"><button class="btn sec sm" data-action="export">Baixar cópia</button><button class="btn sec sm" data-action="import">Restaurar cópia</button></div></section>';
+    html += '<nav class="adm-tabs" aria-label="Seções do painel">' + ADM_SECOES.map(function (s) {
+      var n = s.id === 'resumo' ? alertas : s.id === 'pessoas' ? pend : s.id === 'escalas' ? rasc.length + (trocas ? 1 : 0) : 0;
+      return '<a href="#/admin/' + s.id + '" class="adm-tab' + (s.id === sec ? ' on' : '') + '"' + (s.id === sec ? ' aria-current="page"' : '') + '><span>' + s.ic + '</span>' + s.nome + (n ? '<i>' + n + '</i>' : '') + '</a>';
+    }).join('') + '</nav>';
+    html += '<div class="adm-body">';
+
+    if (sec === 'resumo') {
+      html += '<section class="card"><div class="stats adm-stats">' +
+        '<a class="stat" href="#/admin/pessoas"><b>' + db.members.length + '</b><span>membros</span></a>' +
+        '<a class="stat" href="#/admin/escalas"><b>' + futuros.length + '</b><span>próximos cultos</span></a>' +
+        '<a class="stat" href="#/admin/repertorio"><b>' + lista.length + '</b><span>músicas</span></a></div></section>';
+      var al = [];
+      if (pend) al.push(lin('🙋', pend + ' pedido(s) para entrar', 'Aprovar ou recusar', 'href="#/admin/pessoas"', tagN(pend, 1)));
+      if (rasc.length) al.push(lin('📝', rasc.length + ' escala(s) em rascunho', 'Ainda não publicadas para a equipe', 'href="#/admin/escalas"'));
+      if (trocas) al.push(lin('⇄', trocas + ' pedido(s) de troca / não pode', 'Achar substituto', 'href="#/admin/escalas"', tagN(trocas, 1)));
+      if (semConf) al.push(lin('⏳', semConf + ' confirmação(ões) pendente(s)', 'Nas escalas publicadas', 'data-action="home-pend"'));
+      html += al.length ? bloco('Precisa de atenção', al) : '<section class="card adm-ok"><span>✓</span><div><b>Tudo em dia</b><small>Nenhum pedido, troca ou confirmação pendente.</small></div></section>';
+      html += bloco('Atalhos', [
+        lin('＋', 'Novo culto ou evento', '', 'data-action="ev-new"'),
+        lin('＋', 'Cadastrar música', '', 'data-action="song-new"'),
+        lin('＋', 'Adicionar membro', '', 'data-action="member-add"')]);
+    }
+
+    if (sec === 'escalas') {
+      html += bloco('Montar escalas', [
+        lin('＋', 'Novo culto ou evento', 'Criar e montar a escala', 'data-action="ev-new"'),
+        lin('📅', 'Gerar cultos do mês', 'Cria os cultos dos dias marcados em Ministério', 'data-action="ev-month"'),
+        lin('▦', 'Ver todas as escalas', 'Editar, escalar automático, publicar', 'href="#/escalas"')]);
+      var prox = futuros.slice(0, 8);
+      html += '<section class="card"><div class="t">Próximos cultos</div>' + (prox.length ? '<div class="adm-list">' + prox.map(function (e) {
+        var f = faltam(e), tr = trocasDe(e), n = pessoasNo(e).length;
+        var sub = !e.published ? 'Rascunho · só admins veem' : !n ? 'Publicada · ninguém escalado' : tr ? tr + ' troca(s) / não pode' : f ? f + ' de ' + n + ' sem confirmar' : 'Todos confirmaram';
+        var tag = !e.published ? '<span class="adm-n">rascunho</span>' : tr ? tagN(tr, 1) : !f && n ? '<span class="adm-n ok">✓</span>' : '';
+        return lin('🗓', esc(e.title) + ' · ' + esc(fmtDate(e.date)) + (e.time ? ' ' + esc(e.time) : ''), sub, 'href="#/escalas/' + e.id + '"', tag);
+      }).join('') + '</div>' : '<p class="mut" style="margin:0">Nenhum culto marcado. Use "Gerar cultos do mês".</p>') + '</section>';
+    }
+
+    if (sec === 'pessoas') {
+      if (pend) {
+        html += '<section class="card"><div class="t">Pedidos para entrar</div><div class="adm-list">' + db.pending.map(function (p) {
+          return '<div class="adm-row"><span class="adm-ic">🙋</span><span class="grow"><b>' + esc(p.name || 'Sem nome') + '</b><small>Quer entrar no ministério</small></span>' +
+            '<button class="btn sm" data-action="m-approve" data-id="' + p.id + '">Aprovar</button><button class="btn sec sm" data-action="m-reject" data-id="' + p.id + '">Recusar</button></div>';
+        }).join('') + '</div></section>';
+      }
+      html += bloco('Membros', [
+        lin('＋', 'Adicionar membro', '', 'data-action="member-add"'),
+        lin('☺', 'Todos os membros (' + db.members.length + ')', 'Funções, cor, permissão de admin, remover', 'href="#/equipe/membros"'),
+        lin('💬', 'Convidar pelo WhatsApp', 'Mandar o link do app', 'data-action="invite-share"')]);
+      html += bloco('Equipes e funções', [
+        lin('◎', db.teams.length + ' equipe(s)', esc(db.teams.map(function (x) { return x.name; }).join(', ') || 'Nenhuma ainda'), 'href="#/equipe/equipes"'),
+        lin('＋', 'Nova equipe', '', 'data-action="team-add"')]);
+      html += '<section class="card"><div class="t">Administradores</div><p class="mut" style="margin-top:0">Só eles mudam escalas, músicas, membros e a aparência do app. Para dar ou tirar a permissão, toque no membro.</p><div class="adm-list">' +
+        admins.map(function (m) { return '<button class="adm-row" data-action="member-edit" data-id="' + m.id + '"><span class="av"' + avSty(m.id) + '>' + avIn(m) + '</span><span class="grow"><b>' + esc(m.name) + (m.id === db.meId ? ' (você)' : '') + '</b><small>Administrador</small></span><span class="chev">›</span></button>'; }).join('') +
+        '</div></section>';
+    }
+
+    if (sec === 'repertorio') {
+      html += bloco('Músicas', [
+        lin('＋', 'Cadastrar música', 'Com tom, cifra, vídeo e áudio', 'data-action="song-new"'),
+        lin('♪', 'Acervo de músicas', (lista.length - harpa) + ' música(s) · editar e imprimir', 'href="#/musicas"'),
+        lin('📖', 'Harpa Cristã', harpa + ' hino(s) cadastrado(s)', 'data-action="adm-harpa"')]);
+      html += '<section class="card"><div class="t">Para completar</div><div class="stats adm-stats">' +
+        '<a class="stat" href="#/musicas"><b>' + semCifra + '</b><span>sem cifra</span></a>' +
+        '<a class="stat" href="#/musicas"><b>' + semVideo + '</b><span>sem vídeo</span></a></div>' +
+        '<p class="mut" style="margin:10px 0 0">Abra a música e toque em Editar para completar.</p></section>';
+    }
+
+    if (sec === 'ministerio') {
+      html += bloco('Dados do ministério', [
+        lin('⛪', esc(db.org.name), 'Cultos: ' + esc((db.org.cultoDias || [0]).map(function (i) { return DIAS[i]; }).join(', ')) + ' · ' + esc(db.org.cultoHora || '19:30'), 'data-action="org-edit"')],
+        '<p class="mut" style="margin-top:0">Nome, dias e horário usados ao gerar os cultos do mês.</p>');
+      html += '<section class="card"><div class="t">Foto do aplicativo</div>' +
+        '<div class="item" style="padding:0"><img class="logoprev" src="' + esc(logoSrc()) + '" alt="Foto atual do aplicativo"><div class="grow"><div class="name">' + (db.org.logo ? 'Foto personalizada' : 'Logo padrão do louvorHup') + '</div><div class="sub" style="white-space:normal">Aparece na entrada e na aba do navegador.</div></div></div>' +
+        '<div class="actions" style="margin-top:10px"><button class="btn sec sm" data-action="logo-pick">Trocar foto</button>' + (db.org.logo ? '<button class="btn sec sm" data-action="logo-reset">Voltar ao padrão</button>' : '') + '</div></section>';
+    }
+
+    if (sec === 'sistema') {
+      html += '<section class="card"><div class="t">Versão do app</div><div class="adm-list">' + lin('🏷', 'Versão ' + esc(VERSAO) + ' (atual)', esc(VERSOES[0].d) + ' · ver o que mudou em cada versão', 'data-action="versoes"') + '</div>' +
+        '<ul class="adm-vlist">' + VERSOES[0].itens.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></section>';
+      html += '<section class="card"><div class="t">Cópia de segurança</div><p class="mut" style="margin-top:0">Baixe um arquivo com todos os dados do ministério ou restaure uma cópia.</p>' +
+        '<div class="actions" style="margin-top:8px"><button class="btn sec sm" data-action="export">Baixar cópia</button><button class="btn sec sm" data-action="import">Restaurar cópia</button></div></section>';
+      html += '<section class="card"><div class="t">Código do ministério</div><p class="mut" style="margin:0">' + esc(db.org.code || '—') + '</p></section>';
+    }
+    html += '</div>';
     $app.innerHTML = html;
   }
 
@@ -2052,8 +2140,10 @@
     var el = e.target.closest('[data-action]');
     if (!el || el.tagName === 'FORM') return;
     var a = el.getAttribute('data-action'), id = el.getAttribute('data-id');
+    if (ADMIN_ACOES.indexOf(a) >= 0 && !isAdmin()) { toast('Só o administrador pode fazer isso'); return; }
     switch (a) {
       case 'close': closeSheet(); break;
+      case 'adm-harpa': ui2.tab = 'harpa'; location.hash = '#/musicas'; break;
       case 'pass-set': {
         openSheet('<h2>Criar ou trocar senha</h2><form id="f-pass"><label for="p-new">Nova senha</label><input type="password" id="p-new" required minlength="6" autocomplete="new-password" placeholder="Mínimo 6 caracteres">' +
           '<label for="p-new2">Repita a senha</label><input type="password" id="p-new2" required minlength="6" autocomplete="new-password">' +
