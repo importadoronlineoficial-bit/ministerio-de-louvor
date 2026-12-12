@@ -2,6 +2,14 @@
 
 A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOES` no `app/app.js`, que aparece no app em Perfil → ver novidades).
 
+## 1.0.21 — 12/12/2026
+- ▶ Ouvir todas também nas Músicas do culto do Início.
+- ⬇ Guardar no celular: MP3 baixado fica no aparelho (Cache Storage `ml-audios`) e toca sem internet (por música, repertório do culto ou lista toda).
+- ✓ no celular nas listas; sem internet o player toca só as guardadas.
+- Perfil: músicas guardadas, espaço usado, Apagar.
+- YouTube não pode ser guardado (só MP3).
+- sw.js não apaga mais o cache de músicas ao atualizar o app.
+
 ## 1.0.20 — 12/12/2026
 - ▶ Ouvir todas na tela Músicas: toca a lista inteira em sequência (respeita aba, busca e classificação).
 - 🔀 Aleatório: mesma lista em ordem misturada.

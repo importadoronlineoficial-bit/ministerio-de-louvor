@@ -799,8 +799,8 @@
       var mus = musicasNo(e);
       if (mus.length) html += '<div class="sub-t">Músicas do culto · ' + mus.length + '</div><ul class="list pl">' + mus.map(function (o) {
         var sg = song(o.songId), tom = o.key || sg.key;
-        return '<li class="pes tap" data-action="ord-open" data-ev="' + e.id + '" data-id="' + sg.id + '"><span class="mtile">♪</span><div class="grow"><div class="name ell">' + esc(sg.title) + '</div><div class="sub">' + esc([sg.category, tom ? 'Tom ' + tom : ''].filter(Boolean).join(' · ') || sg.artist || '') + (o.note ? ' · <b class="ori">com orientação</b>' : '') + '</div></div>' + playBtn(sg) + '<span class="chev">›</span></li>';
-      }).join('') + '</ul>';
+        return '<li class="pes tap" data-action="ord-open" data-ev="' + e.id + '" data-id="' + sg.id + '"><span class="mtile">♪</span><div class="grow"><div class="name ell">' + esc(sg.title) + '</div><div class="sub">' + esc([sg.category, tom ? 'Tom ' + tom : ''].filter(Boolean).join(' · ') || sg.artist || '') + (o.note ? ' · <b class="ori">com orientação</b>' : '') + offTag(sg) + '</div></div>' + playBtn(sg) + '<span class="chev">›</span></li>';
+      }).join('') + '</ul>' + barraOuvirEv(e, mus.map(function (o) { return o.songId; }));
       else html += '<div class="sub-t">Músicas do culto</div><p class="mut" style="margin:0">Ainda sem músicas. <a href="#/escalas/' + e.id + '">Montar repertório</a></p>';
     });
     html += '</section>';
@@ -833,14 +833,14 @@
       (trA ? '<button class="btn ghost full" data-action="tr-open" data-id="' + trA.id + '">⇄ Troca: ' + esc(trocaEstado(trA).txt) + '</button>'
         : '<button class="btn ghost full" data-action="slot-status" data-v="troca" data-ev="' + ev.id + '" data-id="' + ms.id + '">⇄ Pedir troca</button>') +
       '<a class="pm-ver" href="#/escalas/' + ev.id + '">Ver quem mais está na escala ›</a></section>';
-    // Músicas do culto (o botão ▶ ouvir é ideia para depois: fica o espaço à direita de cada linha)
+    // Músicas do culto, com ▶ ouvir e Ouvir todas / Guardar no celular
     var mus = musicasNo(ev);
     h += '<section class="card pm-mus"><div class="t">Músicas do culto' + (mus.length ? ' · ' + mus.length : '') + '</div>' +
       (mus.length ? '<ul class="list pl">' + mus.map(function (o, i) {
         var sg = song(o.songId), tom = o.key || sg.key;
         return '<li class="pes tap" data-action="ord-open" data-ev="' + ev.id + '" data-id="' + sg.id + '"><span class="mtile">' + (i + 1) + '</span><div class="grow"><div class="name ell">' + esc(sg.title) + '</div><div class="sub">' +
-          esc([tom ? 'Tom ' + tom : '', sg.artist || sg.category].filter(Boolean).join(' · ')) + (o.note ? ' · <b class="ori">com orientação</b>' : '') + '</div></div>' + playBtn(sg) + '<span class="chev">›</span></li>';
-      }).join('') + '</ul>' : '<p class="mut" style="margin:0">O líder ainda não escolheu as músicas.</p>') + '</section>';
+          esc([tom ? 'Tom ' + tom : '', sg.artist || sg.category].filter(Boolean).join(' · ')) + (o.note ? ' · <b class="ori">com orientação</b>' : '') + offTag(sg) + '</div></div>' + playBtn(sg) + '<span class="chev">›</span></li>';
+      }).join('') + '</ul>' + barraOuvirEv(ev, mus.map(function (o) { return o.songId; })) : '<p class="mut" style="margin:0">O líder ainda não escolheu as músicas.</p>') + '</section>';
     return h;
   }
   // Letra grande: aumenta os textos do app neste aparelho (Perfil).
@@ -1851,8 +1851,8 @@
   }
   // Fila: tocar várias músicas, uma depois da outra (Ouvir todas / repertório do culto)
   function tocarFila(ids, nome, misturar) {
-    ids = ids.filter(function (id) { return podeOuvir(song(id)); });
-    if (!ids.length) { toast('Nenhuma destas músicas tem MP3 ou link do YouTube ainda'); return; }
+    ids = ids.filter(function (id) { return podeOuvir(song(id)) && (navigator.onLine || noCelular(song(id))); });
+    if (!ids.length) { toast(navigator.onLine ? 'Nenhuma destas músicas tem MP3 ou link do YouTube ainda' : 'Sem internet e nenhuma destas músicas está guardada no celular'); return; }
     if (misturar) for (var i = ids.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = ids[i]; ids[i] = ids[j]; ids[j] = t; }
     pararPlayer();
     player.fila = ids; player.pos = 0; player.nome = nome || '';
@@ -1903,6 +1903,7 @@
   function ouvir(id, fonte, daFila) {
     var s = song(id);
     if (!s || !podeOuvir(s)) { toast('Esta música ainda não tem áudio nem vídeo'); return; }
+    if (!navigator.onLine && !noCelular(s) && !fonte) { toast('Sem internet: só tocam as músicas guardadas no celular (✓)'); if (daFila && filaPasso(1)) return; return; }
     var kind = fonte || (temAudio(s) ? 'mp3' : 'yt');
     if (kind === 'mp3' && !temAudio(s)) kind = 'yt';
     if (kind === 'yt' && !ytId(s.youtube)) kind = 'mp3';
@@ -1922,10 +1923,15 @@
       // destrava o som no iPhone ainda dentro do toque, antes de buscar o link
       $aud.src = SILENCIO; $aud.play().catch(function () {});
       desenhaPlayer();
-      audioSrc(s).then(function (url) {
+      blobOffline(s).then(function (b) {
+        if (b) { if (blobUrlAtual) URL.revokeObjectURL(blobUrlAtual); blobUrlAtual = URL.createObjectURL(b); return blobUrlAtual; }
+        return audioSrc(s);
+      }).then(function (url) {
         if (player.id !== id || player.kind !== 'mp3') return;
         $aud.src = url; return $aud.play();
       }).catch(function () {
+        if (player.id !== id) return;
+        if (!navigator.onLine && player.fila) { toast('Sem internet: esta música não está no celular. Pulando…'); if (filaPasso(1)) return; }
         if (player.id !== id) return;
         player.loading = false; desenhaPlayer();
         toast('Não consegui tocar este áudio. Veja a internet ou peça ao líder para enviar de novo.');
@@ -1954,6 +1960,105 @@
       var sgf = song(e.target.getAttribute('data-id')); if (sgf) enviarMp3(sgf, e.target.files && e.target.files[0]);
     }
   });
+
+  // ---------- músicas guardadas no celular (v1.0.21) ----------
+  // Só MP3 pode ser guardado (vídeo do YouTube não pode, regra do YouTube).
+  // Fica no armazenamento do navegador (Cache Storage "ml-audios"), por música; o player usa essa cópia primeiro.
+  var AUD_CACHE = 'ml-audios';
+  var offl = {};            // songId -> chave guardada (muda se o MP3 for trocado)
+  var baixando = {};        // songId -> true enquanto baixa
+  function audKey(s) { return s.audioPath ? 'p:' + s.audioPath : s.audioUrl ? 'u:' + s.audioUrl : ''; }
+  function audReq(s) { return new Request(location.origin + '/__audio/' + encodeURIComponent(s.id) + '?k=' + encodeURIComponent(audKey(s))); }
+  function temCache() { return typeof caches !== 'undefined'; }
+  function noCelular(s) { return !!(s && temAudio(s) && offl[s.id] === audKey(s)); }
+  function lerOffline() {
+    if (!temCache()) return Promise.resolve();
+    return caches.open(AUD_CACHE).then(function (c) { return c.keys(); }).then(function (ks) {
+      offl = {};
+      ks.forEach(function (r) {
+        var m = /\/__audio\/([^?]+)\?k=(.*)$/.exec(r.url);
+        if (m) offl[decodeURIComponent(m[1])] = decodeURIComponent(m[2]);
+      });
+    }).catch(function () {});
+  }
+  function blobOffline(s) {
+    if (!noCelular(s) || !temCache()) return Promise.resolve(null);
+    return caches.open(AUD_CACHE).then(function (c) { return c.match(audReq(s)); }).then(function (r) { return r ? r.blob() : null; }).catch(function () { return null; });
+  }
+  var blobUrlAtual = '';
+  function baixarMusica(s) {
+    if (!temCache()) return Promise.reject(new Error('Este navegador não deixa guardar músicas'));
+    if (!temAudio(s)) return Promise.reject(new Error('sem mp3'));
+    if (noCelular(s)) return Promise.resolve(false);
+    baixando[s.id] = true;
+    var velha = offl[s.id];
+    return audioSrc(s).then(function (url) { return fetch(url); }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.blob();
+    }).then(function (b) {
+      return caches.open(AUD_CACHE).then(function (c) {
+        var p = c.put(audReq(s), new Response(b, { headers: { 'Content-Type': b.type || 'audio/mpeg', 'Content-Length': String(b.size) } }));
+        if (velha) p = p.then(function () { return c.keys(); }).then(function (ks) {
+          return Promise.all(ks.filter(function (k) { return k.url.indexOf('/__audio/' + encodeURIComponent(s.id) + '?') >= 0 && k.url !== audReq(s).url; }).map(function (k) { return c.delete(k); }));
+        });
+        return p;
+      });
+    }).then(function () { offl[s.id] = audKey(s); delete baixando[s.id]; return true; },
+      function (e) { delete baixando[s.id]; throw e; });
+  }
+  function apagarOffline(ids) {
+    if (!temCache()) return Promise.resolve();
+    return caches.open(AUD_CACHE).then(function (c) {
+      return c.keys().then(function (ks) {
+        return Promise.all(ks.filter(function (k) {
+          if (!ids) return true;
+          var m = /\/__audio\/([^?]+)\?/.exec(k.url); return m && ids.indexOf(decodeURIComponent(m[1])) >= 0;
+        }).map(function (k) { return c.delete(k); }));
+      });
+    }).then(lerOffline);
+  }
+  // Baixa várias músicas, uma por vez, mostrando o andamento
+  function baixarVarias(ids, nome) {
+    var lista = ids.map(song).filter(function (s) { return s && temAudio(s) && !noCelular(s); });
+    var semMp3 = ids.map(song).filter(function (s) { return s && !temAudio(s); }).length;
+    if (!lista.length) { toast(semMp3 && !ids.map(song).some(noCelular) ? 'Nenhuma destas músicas tem MP3 para guardar (vídeo do YouTube não pode ser guardado)' : 'Tudo já está guardado no celular ✓'); return; }
+    if (!navigator.onLine) { toast('Precisa de internet para baixar'); return; }
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
+    var ok = 0, falha = 0, i = 0;
+    function passo() {
+      if (i >= lista.length) {
+        render();
+        toast('✓ ' + ok + ' música' + (ok === 1 ? '' : 's') + ' guardada' + (ok === 1 ? '' : 's') + ' no celular' + (falha ? ' · ' + falha + ' não deu' : '') + (semMp3 ? ' · ' + semMp3 + ' só YouTube (não guarda)' : ''));
+        return;
+      }
+      var s = lista[i++];
+      toast('⬇ Baixando ' + i + ' de ' + lista.length + (nome ? ' · ' + nome : '') + '…');
+      baixarMusica(s).then(function () { ok++; }, function () { falha++; }).then(passo);
+    }
+    render(); passo();
+  }
+  function tamanhoOffline() {
+    if (!temCache()) return Promise.resolve({ n: 0, bytes: 0 });
+    return caches.open(AUD_CACHE).then(function (c) {
+      return c.keys().then(function (ks) {
+        return Promise.all(ks.map(function (k) { return c.match(k).then(function (r) { return r ? Number(r.headers.get('Content-Length')) || 0 : 0; }); }));
+      }).then(function (ts) { return { n: ts.length, bytes: ts.reduce(function (a, b) { return a + b; }, 0) }; });
+    }).catch(function () { return { n: 0, bytes: 0 }; });
+  }
+  function offTag(s) { return noCelular(s) ? ' · <span class="off-ok" title="Guardada no celular: toca sem internet">✓ no celular</span>' : ''; }
+  lerOffline().then(function () { if (Object.keys(offl).length && db && cloud.user) render(); });
+  function fmtMB(b) { return (b / 1048576).toFixed(b < 10485760 ? 1 : 0).replace('.', ',') + ' MB'; }
+  // Linha "Ouvir todas / Baixar" para uma lista de músicas (culto)
+  function barraOuvirEv(ev, ids) {
+    var ouv = ids.filter(function (id) { return podeOuvir(song(id)); }).length;
+    if (!ouv) return '';
+    var mp3 = ids.map(song).filter(function (s) { return s && temAudio(s); });
+    var falta = mp3.filter(function (s) { return !noCelular(s); }).length;
+    var nb = mp3.filter(function (s) { return baixando[s.id]; }).length;
+    return '<div class="ouv-ev"><button class="btn sec sm" data-action="ouvir-ev" data-ev="' + ev.id + '">▶ Ouvir todas</button>' +
+      (!mp3.length ? '' : nb ? '<span class="mut">⬇ baixando…</span>' : falta ? '<button class="btn ghost sm" data-action="baixar-ev" data-ev="' + ev.id + '">⬇ Guardar no celular</button>' : '<span class="off-ok">✓ No celular, toca sem internet</span>') + '</div>';
+  }
+
   // Líder/admin: enviar, trocar ou remover o MP3 de uma música (bucket privado "audios", pasta da igreja)
   function apagarArquivoAudio(path) {
     if (path && sb) sb.storage.from('audios').remove([path]).then(function () {}, function () {});
@@ -2008,13 +2113,14 @@
     } else {
       var nOuv = list.filter(podeOuvir).length;
       if (!sel && nOuv) html += '<div class="ouv-todas"><button class="btn sec sm" data-action="ouvir-todas">▶ Ouvir todas · ' + nOuv + '</button><button class="btn sec sm" data-action="ouvir-todas" data-v="mix">🔀 Aleatório</button>' +
+        (list.some(function (x) { return temAudio(x) && !noCelular(x); }) ? '<button class="btn ghost sm" data-action="baixar-todas">⬇ Guardar no celular</button>' : '') +
         (nOuv < list.length ? '<span class="mut">' + (list.length - nOuv) + (list.length - nOuv === 1 ? ' sem áudio fica' : ' sem áudio ficam') + ' de fora</span>' : '') + '</div>';
       html += '<section class="card"><ul class="list c2">' + (list.length ? list.map(function (s) {
         if (sel) return '<li class="item tap" data-action="sel-song" data-id="' + s.id + '"><div class="selbox' + (sel[s.id] ? ' on' : '') + '">' + (sel[s.id] ? '✓' : '') + '</div><div class="num">' + nums[s.id] + '</div><div class="key">' + esc(s.key || '–') + '</div>' +
           '<div class="grow"><div class="name ell">' + esc(s.title) + '</div><div class="sub">' + esc(s.artist || (isHarpa(s) ? 'Harpa Cristã' : 'Sem cantor')) + (ytId(s.youtube) ? ' · ▶ vídeo' : '') + '</div></div></li>';
         return '<li class="item tap mrow" data-action="song-open" data-id="' + s.id + '"><div class="mtile" title="Nº ' + nums[s.id] + '">♪<i>' + nums[s.id] + '</i></div>' +
           '<div class="grow"><div class="name ell">' + esc(s.title) + '</div><div class="sub">' + esc([s.category || (isHarpa(s) ? 'Harpa Cristã' : ''), s.key ? 'Tom ' + s.key : '', s.artist].filter(Boolean).join(' · ')) +
-          (ult[s.id] ? ' · ' + ultimaTxt(ult[s.id]) : '') + '</div></div>' + playBtn(s) +
+          (ult[s.id] ? ' · ' + ultimaTxt(ult[s.id]) : '') + offTag(s) + '</div></div>' + playBtn(s) +
           '<button class="rowprint" data-action="print-open" data-what="song" data-id="' + s.id + '" aria-label="Imprimir ' + esc(s.title) + '">🖨</button><span class="chev">›</span></li>';
       }).join('') : '<li class="item mut">Nada encontrado.</li>') + '</ul></section>';
     }
@@ -2090,7 +2196,10 @@
       var tocandoEsta = player.id === s.id && player.kind === 'mp3' && (player.playing || player.loading);
       html += '<section class="card aud-card">' + (aud
         ? '<div class="t">Áudio da música</div><button class="btn full pbig' + (tocandoEsta ? ' on' : '') + '" data-action="ouvir" data-id="' + s.id + '" data-v="mp3">' + (tocandoEsta ? '❚❚ Pausar' : '▶ Ouvir') + '</button>' +
-          '<p class="mut" style="margin:8px 0 0">' + (s.audioPath ? '🎵 MP3 enviado para o app' : '🔗 MP3 por link') + '. O áudio continua tocando enquanto você vê a cifra.</p>'
+          '<p class="mut" style="margin:8px 0 0">' + (s.audioPath ? '🎵 MP3 enviado para o app' : '🔗 MP3 por link') + '. O áudio continua tocando enquanto você vê a cifra.</p>' +
+          (noCelular(s) ? '<div class="off-row"><span class="off-ok">✓ Guardada neste celular: toca sem internet</span><button class="btn ghost sm" data-action="off-del" data-id="' + s.id + '">Remover</button></div>'
+            : baixando[s.id] ? '<div class="off-row"><span class="mut">⬇ Baixando…</span></div>'
+            : '<div class="off-row"><button class="btn sec sm" data-action="baixar" data-id="' + s.id + '">⬇ Guardar no celular para ouvir sem internet</button></div>')
         : '<p class="mut center" style="margin:0">Esta música ainda não tem áudio.' + (isLider() ? '' : ' O líder pode enviar um MP3.') + '</p>');
       if (isLider()) {
         html += '<div class="aud-adm"><div class="t" style="margin-top:14px">Só líder e administrador</div>' +
@@ -2438,6 +2547,7 @@
     var vids = ord.map(function (o) { var s = o.songId && song(o.songId); return s ? ytId(s.youtube) : ''; }).filter(Boolean);
     html += '<div class="actions" style="margin-top:10px">' + (admin ? '<button class="btn sec sm" data-action="ord-add" data-ev="' + e.id + '">+ Item</button>' : '') +
       (ord.some(function (o) { return o.songId && podeOuvir(song(o.songId)); }) ? '<button class="btn sec sm" data-action="ouvir-ev" data-ev="' + e.id + '">▶ Ouvir o repertório</button>' : '') +
+      (ord.some(function (o) { var x = o.songId && song(o.songId); return x && temAudio(x) && !noCelular(x); }) ? '<button class="btn sec sm" data-action="baixar-ev" data-ev="' + e.id + '">⬇ Guardar no celular</button>' : ord.some(function (o) { return o.songId && noCelular(song(o.songId)); }) ? '<span class="off-ok" style="align-self:center">✓ No celular</span>' : '') +
       (vids.length ? '<a class="btn sec sm" target="_blank" rel="noopener" href="https://www.youtube.com/watch_videos?video_ids=' + vids.join(',') + '">▶ Playlist para ensaiar</a>' : '') +
       (ord.some(function (o) { return o.songId && song(o.songId); }) ? '<button class="btn sec sm" data-action="print-open" data-what="culto" data-ev="' + e.id + '">🖨 Imprimir cifras</button>' : '') + '</div></section>';
     return html;
@@ -2543,6 +2653,11 @@
 
   // Histórico de versões (a primeira é a atual). A cada mudança, adicione uma versão no topo e no CHANGELOG.md.
   var VERSOES = [
+   {
+    "v": "1.0.21",
+    "d": "12/12/2026",
+    "itens": ["Botão ▶ Ouvir todas também nas Músicas do culto do Início (para todos os músicos)", "Novo ⬇ Guardar no celular: baixa o MP3 para ouvir SEM INTERNET (por música na aba Áudio, pelo repertório do culto ou todas da lista)", "Músicas guardadas mostram ✓ no celular; sem internet o player toca só essas e pula as outras", "Perfil → Músicas guardadas no celular: quantas são, espaço usado e botão Apagar", "Vídeo do YouTube não pode ser guardado (regra do YouTube): para ouvir sem internet a música precisa ter MP3"]
+   },
    {
     "v": "1.0.20",
     "d": "12/12/2026",
@@ -3029,12 +3144,15 @@
       '<div class="name">' + (wd.length ? 'Toda ' + esc(wd.join(', ')) : 'Nenhum dia fixo') + '</div>' +
       '<div class="sub">' + nUn + ' data(s) marcada(s)</div></div>' +
       '<button class="btn ghost sm" data-action="unav-open" data-id="' + m.id + '">Editar</button></div></section>';
+    html += '<section class="card"><div class="pf-lg"><span class="grow"><b>🎧 Músicas guardadas no celular</b><br><small class="mut" id="off-info">' + (Object.keys(offl).length ? Object.keys(offl).length + ' música(s) · calculando espaço…' : 'Nenhuma ainda. Em Músicas ou no culto, toque em ⬇ Guardar no celular') + '</small></span>' +
+      (Object.keys(offl).length ? '<button class="btn ghost sm" data-action="off-del-todas">Apagar</button>' : '') + '</div></section>';
     html += '<section class="card"><div class="pf-lg"><span class="grow"><b>Letra grande</b><br><small class="mut">Deixa os textos do app maiores neste celular</small></span>' +
       '<button class="sw' + (letraGrande() ? ' on' : '') + '" role="switch" aria-checked="' + letraGrande() + '" aria-label="Letra grande" data-action="letra-grande"><i></i></button></div></section>';
     html += '<section class="card"><div class="t">Conta</div><p class="mut" style="margin-top:0">Conectado como <b>' + esc(myName()) + '</b>. Os dados ficam no banco online e toda a equipe vê as mesmas informações.</p>' +
       '<div class="actions" style="margin-top:10px"><button class="btn sec sm" data-action="pass-set">Criar ou trocar senha</button><button class="btn sec sm" data-action="logout">Sair da conta</button></div></section>';
     html += '<p class="mut center"><a href="#" data-action="versoes" style="color:var(--mut)">louvorHup · versão ' + esc(VERSAO) + ' · ver novidades</a></p>';
     $app.innerHTML = html;
+    if (Object.keys(offl).length) tamanhoOffline().then(function (t) { var el = document.getElementById('off-info'); if (el) el.textContent = t.n + ' música' + (t.n === 1 ? '' : 's') + ' · ' + fmtMB(t.bytes) + ' usados · tocam sem internet'; });
   }
 
   // ---------- formulários (folhas) ----------
@@ -3432,6 +3550,22 @@
       case 'pl-pp': if (player.loading) break; if (player.playing) $aud.pause(); else $aud.play().catch(function () {}); break;
       case 'pl-fechar': pararPlayer(); break;
       case 'pl-prox': filaPasso(1); break;
+      case 'baixar': {
+        var sb1 = song(id);
+        if (!navigator.onLine) { toast('Precisa de internet para baixar'); break; }
+        if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
+        baixarMusica(sb1).then(function () { render(); toast('✓ Guardada no celular'); }, function () { render(); toast('Não deu para baixar. Veja a internet e tente de novo.'); });
+        render();
+        break;
+      }
+      case 'off-del': apagarOffline([id]).then(function () { render(); toast('Removida do celular'); }); break;
+      case 'off-del-todas': if (confirm('Apagar do celular todas as músicas guardadas? (Elas continuam no app para ouvir com internet.)')) apagarOffline(null).then(function () { render(); toast('Músicas apagadas do celular'); }); break;
+      case 'baixar-todas': baixarVarias(songs().filter(songMatches).sort(sortTab).map(function (x) { return x.id; }), ''); break;
+      case 'baixar-ev': {
+        var evb = event(el.getAttribute('data-ev'));
+        if (evb) baixarVarias((evb.order || []).filter(function (o) { return o.songId && song(o.songId); }).map(function (o) { return o.songId; }), evb.title);
+        break;
+      }
       case 'pl-ant': filaPasso(-1); break;
       case 'ouvir-todas': {
         var lt = songs().filter(songMatches).sort(sortTab);

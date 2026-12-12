@@ -592,3 +592,7 @@ body.tem-player .toast{bottom:calc(200px + var(--safe-b))}
 .ouv-todas{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 14px 4px}
 .ouv-todas .mut{font-size:12px}
 .pl-x:disabled{opacity:.35}
+/* v1.0.21: guardar no celular */
+.off-ok{color:var(--ok);font-size:12px;font-weight:700}
+.off-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
+.ouv-ev{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
