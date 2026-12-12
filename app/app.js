@@ -724,14 +724,17 @@
   function memberRolesIn(ev, mid) {
     return ev.slots.filter(function (x) { return x.memberId === mid; }).map(function (x) { var r = role(x.roleId); return r ? r.role.name : '?'; });
   }
-  function timesServed(mid) {
-    return events().reduce(function (n, e) { return n + (e.slots.some(function (s) { return s.memberId === mid; }) ? 1 : 0); }, 0);
+  // Conta só escalas PUBLICADAS (rascunho não entra). 'extra' = escalas novas do mesmo lote
+  // (ex.: "Criar cultos do mês"), para o rodízio também dividir entre elas.
+  function timesServed(mid, skip, extra) {
+    var lista = events().filter(function (e) { return e.published && e !== skip && (extra || []).indexOf(e) < 0; }).concat(extra || []);
+    return lista.reduce(function (n, e) { return n + (e !== skip && e.slots.some(function (s) { return s.memberId === mid; }) ? 1 : 0); }, 0);
   }
-  function autoFill(ev) {
+  function autoFill(ev, extra) {
     // Preenche as vagas vazias: quem tem a função, está livre na data, ainda não está no evento
-    // e serviu menos vezes até agora (para dividir a escala de forma justa).
+    // e serviu menos vezes nas escalas publicadas (para dividir a escala de forma justa).
     var count = {};
-    db.members.forEach(function (m) { count[m.id] = timesServed(m.id); });
+    db.members.forEach(function (m) { count[m.id] = timesServed(m.id, ev, extra); });
     var used = {};
     ev.slots.forEach(function (s) { if (s.memberId) used[s.memberId] = true; });
     var filled = 0;
@@ -874,7 +877,7 @@
       html += '<section class="card"><div class="t">Montar escala</div>' +
         '<div class="actions" style="margin-top:4px"><button class="btn sec sm" data-action="slot-add" data-ev="' + e.id + '">+ Função</button>' +
         '<button class="btn sm" data-action="ev-auto" data-id="' + e.id + '"' + (empty ? '' : ' disabled style="opacity:.5"') + '>Gerar automática</button></div>' +
-        '<p class="mut" style="margin-bottom:0">A escala automática escolhe quem tem a função, está livre na data e serviu menos vezes.</p></section>';
+        '<p class="mut" style="margin-bottom:0">A escala automática escolhe quem tem a função, está livre na data e serviu menos vezes nas escalas publicadas (rascunhos não contam).</p></section>';
       html += '<section class="card"><div class="t">Publicar</div>' +
         (e.published
           ? '<p class="mut" style="margin-top:0">Escala publicada: a equipe já vê e pode confirmar.</p><div class="actions" style="margin-top:0"><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(waText(e)) + '">Avisar no WhatsApp</a><button class="btn sec" data-action="ev-unpub" data-id="' + e.id + '">Voltar a rascunho</button></div>'
@@ -1738,6 +1741,11 @@
 
   // Histórico de versões (a primeira é a atual). A cada mudança, adicione uma versão no topo e no CHANGELOG.md.
   var VERSOES = [
+   {
+    "v": "1.0.8",
+    "d": "12/12/2026",
+    "itens": ["Escala automática mais justa: conta só as escalas PUBLICADAS para ver quem serviu menos (rascunhos não contam mais)", "Ao criar os cultos do mês com escala automática, o rodízio também divide entre os cultos novos do mês"]
+   },
    {
     "v": "1.0.7",
     "d": "10/12/2026",
@@ -2618,7 +2626,7 @@
       var wds = Array.prototype.map.call(f.querySelectorAll('input[name=mwd]:checked'), function (x) { return +x.value; });
       var tm = f.querySelector('#mo-t').value, auto = f.querySelector('#mo-auto').checked, t0 = today(), made = 0;
       if (wds.length) { db.org.cultoDias = wds; db.org.cultoHora = tm; }
-      var louvor = db.teams[0];
+      var louvor = db.teams[0], lote = [];
       for (var day = 1; day <= 31; day++) {
         var dt = new Date(y, mo, day);
         if (dt.getMonth() !== mo) break;
@@ -2628,7 +2636,8 @@
         var ne = { id: uid(), title: 'Culto de ' + DIAS[dt.getDay()].toLowerCase(), date: ds, time: tm, notes: '', published: false,
           slots: (louvor ? louvor.roles : []).map(function (r) { return { id: uid(), roleId: r.id, memberId: null, status: 'pendente' }; }) };
         events().push(ne);
-        if (auto) autoFill(ne);
+        if (auto) autoFill(ne, lote);
+        lote.push(ne);
         made++;
       }
       save(); closeSheet(); render(); toast(made ? made + ' evento(s) criado(s)' : 'Nenhum dia novo nesse mês');

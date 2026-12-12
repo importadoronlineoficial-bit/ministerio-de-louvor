@@ -2,6 +2,10 @@
 
 A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOES` no `app/app.js`, que aparece no app em Perfil → ver novidades).
 
+## 1.0.8 — 12/12/2026
+- Escala automática mais justa: conta só as escalas PUBLICADAS para ver quem serviu menos (rascunhos não contam mais)
+- Ao criar os cultos do mês com escala automática, o rodízio também divide entre os cultos novos do mês
+
 ## 1.0.7 — 10/12/2026
 - Painel do admin organizado em seções: Resumo, Escalas, Pessoas, Repertório, Ministério e Sistema
 - Resumo mostra o que precisa de atenção (pedidos, rascunhos, trocas, confirmações) ou "Tudo em dia"
