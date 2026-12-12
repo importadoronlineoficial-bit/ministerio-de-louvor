@@ -119,7 +119,7 @@
   function toRows(d) {
     var r = { orgs: {}, members: {}, teams: {}, events: {}, songs: {}, event_status: {} };
     if (!d) return r;
-    r.orgs[d.org.id] = { id: d.org.id, name: d.org.name, settings: { cultoDias: d.org.cultoDias || [0], cultoHora: d.org.cultoHora || '19:30', logo: d.org.logo || '', cores: d.org.cores || {}, trocas: d.org.trocas || {}, horas: d.org.horas || {}, disp: d.org.disp || null } };
+    r.orgs[d.org.id] = { id: d.org.id, name: d.org.name, settings: { cultoDias: d.org.cultoDias || [0], cultoHora: d.org.cultoHora || '19:30', logo: d.org.logo || '', cores: d.org.cores || {}, trocas: d.org.trocas || {}, horas: d.org.horas || {}, disp: d.org.disp || null, hist: d.org.hist || {} } };
     d.members.forEach(function (m) {
       r.members[m.id] = { id: m.id, org_id: d.org.id, name: m.name || '', phone: m.phone || '', admin: !!m.admin,
         email: m.email ? String(m.email).trim().toLowerCase() : null,
@@ -135,6 +135,8 @@
       if ((m.trocas || []).length || (m.resps || []).length) r.members[m.id].unavail = r.members[m.id].unavail.concat(m.trocas || [], m.resps || []);
       // Respostas do pedido de disponibilidade do mês (dias em que a pessoa pode servir).
       if ((m.disps || []).length) r.members[m.id].unavail = r.members[m.id].unavail.concat(m.disps);
+      // Músicas tocadas que a pessoa guardou (Modo culto de oração).
+      if ((m.hists || []).length) r.members[m.id].unavail = r.members[m.id].unavail.concat(m.hists);
     });
     d.teams.forEach(function (t, i) {
       r.teams[t.id] = { id: t.id, org_id: d.org.id, name: t.name, leader_id: t.leaderId || null, roles: t.roles || [], position: i };
@@ -171,13 +173,14 @@
     (statuses || []).forEach(function (x) { stOf[x.event_id + '|' + x.member_id] = x.status; });
     return {
       version: 2,
-      org: { id: org.id, name: org.name, code: org.code, createdAt: org.created_at, cultoDias: st.cultoDias || [0], cultoHora: st.cultoHora || '19:30', logo: st.logo || '', cores: st.cores || {}, trocas: st.trocas || {}, horas: st.horas || {}, disp: st.disp || null },
+      org: { id: org.id, name: org.name, code: org.code, createdAt: org.created_at, cultoDias: st.cultoDias || [0], cultoHora: st.cultoHora || '19:30', logo: st.logo || '', cores: st.cores || {}, trocas: st.trocas || {}, horas: st.horas || {}, disp: st.disp || null, hist: st.hist || {} },
       meId: me.id,
       teams: teams.map(function (t) { return { id: t.id, name: t.name, leaderId: t.leader_id, roles: t.roles || [] }; }),
       pending: members.filter(function (m) { return !m.approved; }).map(function (m) { return { id: m.id, name: m.name, user: emailToUser(m.email || '') }; }),
       members: members.filter(function (m) { return m.approved; }).map(function (m) {
         return { id: m.id, name: m.name, phone: m.phone || '', admin: m.admin, email: m.email || '', linked: !!m.user_id,
-          roleIds: m.role_ids || [], weekdays: m.weekdays || [], unavail: (m.unavail || []).filter(function (u) { return u && !u._perfil && !u._troca && !u._resp && !u._disp; }),
+          roleIds: m.role_ids || [], weekdays: m.weekdays || [], unavail: (m.unavail || []).filter(function (u) { return u && !u._perfil && !u._troca && !u._resp && !u._disp && !u._hist; }),
+          hists: (m.unavail || []).filter(function (u) { return u && u._hist; }),
           disps: (m.unavail || []).filter(function (u) { return u && u._disp; }),
           trocas: (m.unavail || []).filter(function (u) { return u && u._troca; }), resps: (m.unavail || []).filter(function (u) { return u && u._resp; }),
           avatar: perfilDe(m), mainRole: m.main_role || ((m.unavail || []).find(function (u) { return u && u._perfil; }) || {}).main || '' };
@@ -640,6 +643,9 @@
     var dspI = dispAtual();
     if (dspI && !dispResp(m, dspI)) html += '<a class="card dsp-cta" href="#/disp"><span class="dsp-ic">📆</span><div class="grow"><b>Confirme sua disponibilidade</b><small>' +
       esc(fmtPeriodo(dspI)) + ' · toque nos dias em que você pode servir</small></div><span class="chev">›</span></a>';
+
+    // Modo culto de oração (cânticos escolhidos na hora)
+    html += '<a class="card or-cta" href="#/oracao"><span class="or-ic">🙏</span><div class="grow"><b>Modo culto de oração</b><small>Sem escala? Busque o cântico pelo nome ou número e abra a cifra</small></div><span class="chev">›</span></a>';
 
     // seu próximo culto
     var ev = next || (isAdmin() ? proxGeral : null);
@@ -1731,9 +1737,10 @@
     var tabSongs = songs().filter(inTab);
     var list = songs().filter(songMatches).sort(sortTab);
     var nums = songNums();
-    var sel = ui2.sel;
+    var sel = ui2.sel, ult = ultimasTocadas();
     var html = top(tabSongs.length + (harpa ? ' hinos da Harpa' : ' músicas cadastradas no ministério'), 'Músicas', '<div class="actions" style="margin:0;gap:6px">' + (tabSongs.length ? '<button class="btn sec sm" data-action="sel-toggle" style="white-space:nowrap">' + (sel ? '✕ Cancelar' : '☑ Escolher') + '</button><button class="btn sec sm" data-action="print-open" data-what="lista" aria-label="Imprimir">🖨</button>' : '') +
       (admin ? '<button class="btn sm" style="white-space:nowrap" data-action="song-new">+ Música</button>' : '') + '</div>');
+    if (!sel) html += '<a class="card or-cta sm" href="#/oracao"><span class="or-ic">🙏</span><div class="grow"><b>Modo culto de oração</b><small>Escolher os cânticos na hora, por nome ou número</small></div><span class="chev">›</span></a>';
     html += '<div class="seg"><button data-action="song-tab" data-v="musicas" class="' + (harpa ? '' : 'on') + '">♪ Músicas</button><button data-action="song-tab" data-v="harpa" class="' + (harpa ? 'on' : '') + '">📖 Harpa Cristã</button></div>';
     html += '<div class="card" style="padding:10px 12px"><input type="search" class="srch" id="song-q" placeholder="' + (harpa ? 'Buscar hino por nome ou número' : 'Buscar por nome ou cantor') + '" value="' + esc(ui2.q) + '">' + (harpa ? '' :
       '<div class="chips" style="margin-top:10px"><button class="chip' + (ui2.cat ? '' : ' on') + '" data-action="song-cat" data-v="">Todas</button>' +
@@ -1748,12 +1755,11 @@
         (admin ? '<button class="btn" data-action="song-new">Cadastrar primeira música</button>' : '') + '</section>';
     } else {
       html += '<section class="card"><ul class="list c2">' + (list.length ? list.map(function (s) {
-        var used = events().filter(function (e) { return (e.order || []).some(function (o) { return o.songId === s.id; }); }).length;
         if (sel) return '<li class="item tap" data-action="sel-song" data-id="' + s.id + '"><div class="selbox' + (sel[s.id] ? ' on' : '') + '">' + (sel[s.id] ? '✓' : '') + '</div><div class="num">' + nums[s.id] + '</div><div class="key">' + esc(s.key || '–') + '</div>' +
           '<div class="grow"><div class="name ell">' + esc(s.title) + '</div><div class="sub">' + esc(s.artist || (isHarpa(s) ? 'Harpa Cristã' : 'Sem cantor')) + (ytId(s.youtube) ? ' · ▶ vídeo' : '') + '</div></div></li>';
         return '<li class="item tap mrow" data-action="song-open" data-id="' + s.id + '"><div class="mtile" title="Nº ' + nums[s.id] + '">♪<i>' + nums[s.id] + '</i></div>' +
           '<div class="grow"><div class="name ell">' + esc(s.title) + '</div><div class="sub">' + esc([s.category || (isHarpa(s) ? 'Harpa Cristã' : ''), s.key ? 'Tom ' + s.key : '', s.artist].filter(Boolean).join(' · ')) +
-          (used ? ' · tocada ' + used + 'x' : '') + (ytId(s.youtube) ? ' · ▶' : '') + '</div></div>' +
+          (ult[s.id] ? ' · ' + ultimaTxt(ult[s.id]) : '') + (ytId(s.youtube) ? ' · ▶' : '') + '</div></div>' +
           '<button class="rowprint" data-action="print-open" data-what="song" data-id="' + s.id + '" aria-label="Imprimir ' + esc(s.title) + '">🖨</button><span class="chev">›</span></li>';
       }).join('') : '<li class="item mut">Nada encontrado.</li>') + '</ul></section>';
     }
@@ -1800,15 +1806,17 @@
     var ordSongs = ev ? (ev.order || []).filter(function (o) { return o.type === 'musica' && song(o.songId); }) : [];
     var pos = ordSongs.findIndex(function (o) { return o.songId === s.id; });
     var prev = pos > 0 ? ordSongs[pos - 1] : null, next = pos >= 0 && pos < ordSongs.length - 1 ? ordSongs[pos + 1] : null;
+    var ultS = ultimasTocadas()[s.id];
     var html = '<header class="sg-top"><div class="sg-nav">' +
-      '<a class="cal-nav" href="' + (ev ? '#/escalas/' + ev.id : '#/musicas') + '" aria-label="Voltar">‹</a>' +
-      '<span class="mut">' + (ev && pos >= 0 ? 'Música ' + (pos + 1) + ' de ' + ordSongs.length : (isHarpa(s) ? 'Harpa Cristã' : 'Músicas')) + '</span>' +
+      '<a class="cal-nav" href="' + (ev ? '#/escalas/' + ev.id : evId === 'oracao' ? '#/oracao' : '#/musicas') + '" aria-label="Voltar">‹</a>' +
+      '<span class="mut">' + (ev && pos >= 0 ? 'Música ' + (pos + 1) + ' de ' + ordSongs.length : evId === 'oracao' ? '🙏 Culto de oração' : (isHarpa(s) ? 'Harpa Cristã' : 'Músicas')) + '</span>' +
       '<span class="sg-r">' + (prev ? '<button class="cal-nav" data-action="ord-open" data-ev="' + ev.id + '" data-id="' + prev.songId + '" aria-label="Música anterior">‹</button>' : '') +
       (next ? '<button class="cal-nav" data-action="ord-open" data-ev="' + ev.id + '" data-id="' + next.songId + '" aria-label="Próxima música">›</button>' : '') +
       '<button class="cal-nav" data-action="print-open" data-what="song" data-id="' + s.id + '"' + (ev ? ' data-ev="' + ev.id + '"' : '') + ' aria-label="Imprimir">🖨</button></span></div>' +
       (ev ? '<div class="t" style="margin:14px 0 2px">' + esc((fmtLong(ev.date) + ' · ' + ev.time).toUpperCase()) + '</div>' : '<div class="t" style="margin:14px 0 2px">' + (isHarpa(s) ? 'Hino ' : 'Nº ') + songNums()[s.id] + '</div>') +
       '<div class="row"><h1>' + esc(s.title) + '</h1>' + (isAdmin() ? '<button class="btn ghost sm" data-action="song-edit" data-id="' + s.id + '">Editar</button>' : '') + '</div>' +
       (s.artist ? '<div class="mut">' + esc(s.artist) + '</div>' : '') +
+      (ultS ? '<div class="mut ult-t">🕘 Última vez tocada: ' + esc(fmtDate(ultS.d)) + (ultS.n > 1 ? ' · ' + ultS.n + ' vezes no histórico' : '') + '</div>' : '') +
       (item && item.note ? '<div class="ori-box"><small>ORIENTAÇÃO PARA ESTE CULTO</small>' + esc(item.note) + '</div>' : '') +
       '<div class="mini"><button class="mini-b" data-action="tom-open">Tom ' + esc(curKey || '?') + ' ▾</button>' + (s.bpm ? '<span>' + esc(s.bpm) + ' BPM</span>' : '') + (s.category ? '<span>' + esc(s.category) + '</span>' : '') + '</div></header>';
 
@@ -1928,6 +1936,145 @@
     return n;
   }
 
+  // ---------- Modo culto de oração e histórico de músicas tocadas (v1.0.14) ----------
+  // "Tocadas hoje" fica só neste aparelho até a pessoa tocar em "Guardar no histórico do dia".
+  // O histórico guardado vai para o banco sem precisar de tabela nova:
+  //   administrador → orgs.settings.hist { 'AAAA-MM-DD': [ids das músicas] }
+  //   membro        → item { _hist: 1, d: 'AAAA-MM-DD', ids: [...] } dentro de members.unavail (o app esconde)
+  // Além disso, o repertório dos cultos PUBLICADOS que já passaram conta sozinho como "tocada".
+  var OR_KEY = 'ml.oracao';
+  var oq = { q: '' };
+  function orHoje() {
+    var o; try { o = JSON.parse(localStorage.getItem(OR_KEY)) || {}; } catch (e) { o = {}; }
+    if (o.d !== today()) o = { d: today(), ids: [], dia: today() };
+    o.ids = (o.ids || []).filter(function (id) { return song(id); });
+    return o;
+  }
+  function orSalvar(o) { localStorage.setItem(OR_KEY, JSON.stringify(o)); }
+  function orMarcar(id, tirar) {
+    var o = orHoje(), i = o.ids.indexOf(id);
+    if (tirar) { if (i >= 0) o.ids.splice(i, 1); }
+    else if (i < 0) o.ids.push(id);
+    orSalvar(o);
+  }
+  function fmtDM(s) { var p = String(s).split('-'); return p[2] + '/' + p[1]; }
+  // Todos os dias em que cada música foi tocada: [{ d, ids, fonte }]
+  function histDias() {
+    var out = [], hoje = today();
+    Object.keys(db.org.hist || {}).forEach(function (d) { out.push({ d: d, ids: db.org.hist[d] || [], fonte: 'org' }); });
+    (db.members || []).forEach(function (m) { (m.hists || []).forEach(function (h) { out.push({ d: h.d, ids: h.ids || [], fonte: 'm', mid: m.id }); }); });
+    events().forEach(function (e) {
+      if (!e.published || e.date > hoje) return;
+      var ids = (e.order || []).filter(function (o) { return o.type === 'musica' && o.songId; }).map(function (o) { return o.songId; });
+      if (ids.length) out.push({ d: e.date, ids: ids, fonte: 'culto', ev: e });
+    });
+    return out;
+  }
+  // { idDaMusica: { d: última data, n: quantos dias diferentes } }
+  function ultimasTocadas() {
+    var r = {}, vistos = {};
+    histDias().forEach(function (h) {
+      h.ids.forEach(function (id) {
+        var k = id + '|' + h.d; if (vistos[k]) return; vistos[k] = 1;
+        var x = r[id] || (r[id] = { d: '', n: 0 });
+        x.n++; if (h.d > x.d) x.d = h.d;
+      });
+    });
+    return r;
+  }
+  function ultimaTxt(u, curto) {
+    if (!u || !u.d) return '';
+    var dias = Math.round((pd(today()) - pd(u.d)) / 864e5);
+    var quando = dias === 0 ? 'hoje' : dias === 1 ? 'ontem' : fmtDM(u.d);
+    return (curto ? 'última ' : 'última vez ') + quando + (u.n > 1 ? ' (' + u.n + 'x)' : '');
+  }
+  function orBusca(q) {
+    q = String(q || '').trim().toLowerCase();
+    if (!q) return [];
+    var nums = songNums(), num = /^\d+$/.test(q) ? +q : null;
+    var sem = function (s) { return s.normalize('NFD').replace(/[̀-ͯ]/g, ''); };
+    var qs = sem(q);
+    return songs().map(function (s) {
+      var t = sem((s.title || '').toLowerCase()), h = harpaOf(s), sc = -1;
+      if (num != null) { if (h === num) sc = 0; else if (!isHarpa(s) && nums[s.id] === num) sc = 1; else if (t.indexOf(qs) >= 0) sc = 3; }
+      else if (t.indexOf(qs) === 0) sc = 1;
+      else if (t.indexOf(qs) >= 0) sc = 2;
+      else if (sem((s.artist || '').toLowerCase()).indexOf(qs) >= 0) sc = 3;
+      return { s: s, sc: sc };
+    }).filter(function (x) { return x.sc >= 0; }).sort(function (a, b) { return a.sc - b.sc || a.s.title.localeCompare(b.s.title); })
+      .slice(0, 30).map(function (x) { return x.s; });
+  }
+  function orLinha(s, o, ult, nums, modo) {
+    var h = harpaOf(s), marcada = o.ids.indexOf(s.id) >= 0;
+    var sub = [h != null ? 'Harpa Cristã' + (h ? ' nº ' + h : '') : 'Nº ' + nums[s.id] + (s.artist ? ' · ' + s.artist : ''), ultimaTxt(ult[s.id])].filter(Boolean).join(' · ');
+    return '<li class="item or-it"><button class="or-open" data-action="or-open" data-id="' + s.id + '"><div class="mtile">' + (h != null ? '📖' : '♪') + '<i>' + nums[s.id] + '</i></div>' +
+      '<div class="grow"><div class="name ell">' + esc(s.title) + '</div><div class="sub ell">' + esc(sub || ' ') + '</div></div>' +
+      '<span class="key">' + esc(s.key || '–') + '</span></button>' +
+      (modo === 'hoje' ? '<button class="or-mk" data-action="or-tirar" data-id="' + s.id + '" aria-label="Tirar de Tocadas hoje">✕</button>'
+        : '<button class="or-mk' + (marcada ? ' on' : '') + '" data-action="or-marcar" data-id="' + s.id + '" aria-label="' + (marcada ? 'Já está em Tocadas hoje' : 'Marcar como tocada hoje') + '">' + (marcada ? '✓' : '+') + '</button>') + '</li>';
+  }
+  function orResultados() {
+    var o = orHoje(), ult = ultimasTocadas(), nums = songNums(), q = oq.q.trim();
+    if (!q) return '<p class="mut or-dica">Digite o nome ou o número do hino. Toque na música para abrir a cifra.</p>';
+    var r = orBusca(q);
+    return r.length ? '<ul class="list">' + r.map(function (s) { return orLinha(s, o, ult, nums); }).join('') + '</ul>'
+      : '<p class="mut or-dica">Nada encontrado para "' + esc(q) + '".</p>';
+  }
+  function viewOracao() {
+    var o = orHoje(), ult = ultimasTocadas(), nums = songNums();
+    var html = '<header class="top"><small>Cânticos escolhidos na hora, sem escala</small><div class="row"><h1>🙏 Culto de oração</h1><a class="btn ghost sm" href="#/inicio">‹ Início</a></div></header>';
+    html += '<section class="card or-busca"><input type="search" class="srch or-q" id="or-q" placeholder="Nome ou número do hino" value="' + esc(oq.q) + '" autocomplete="off" enterkeyhint="search">' +
+      '<div id="or-res">' + orResultados() + '</div></section>';
+    html += '<section class="card"><div class="prox-h"><div class="t">Tocadas hoje (' + o.ids.length + ')</div></div>';
+    if (!o.ids.length) html += '<p class="mut" style="margin:0">As músicas que você abrir aqui entram nesta lista. Também dá para marcar com o <b>+</b>.</p>';
+    else html += '<ul class="list">' + o.ids.map(function (id) { return orLinha(song(id), o, ult, nums, 'hoje'); }).join('') + '</ul>';
+    if (o.ids.length) html += '<div class="or-save"><label for="or-dia">Dia do culto</label><input type="date" id="or-dia" value="' + esc(o.dia || today()) + '" max="' + iso(new Date(Date.now() + 7 * 864e5)) + '">' +
+      '<button class="btn full" data-action="or-guardar">💾 Guardar no histórico do dia</button>' +
+      (o.salvo ? '<p class="or-ok">✓ Guardado em ' + esc(fmtDM(o.salvo)) + '. Se tocar mais músicas, é só guardar de novo.</p>' : '') +
+      '<p class="mut" style="font-size:12px;margin:6px 0 0">Fica registrado que estas músicas foram tocadas nesse dia. Assim aparece "última vez tocada" em cada música e dá para não repetir muito.</p></div>';
+    html += '</section>';
+    // histórico recente
+    var porDia = {};
+    histDias().forEach(function (h) { var x = porDia[h.d] || (porDia[h.d] = { ids: [], tit: [] }); h.ids.forEach(function (id) { if (x.ids.indexOf(id) < 0) x.ids.push(id); }); x.tit.push(h.fonte === 'culto' ? h.ev.title : 'Culto de oração'); });
+    var dias = Object.keys(porDia).sort().reverse().slice(0, 12);
+    html += '<section class="card"><div class="t">Histórico de músicas tocadas</div>';
+    if (!dias.length) html += '<p class="mut" style="margin:0">Ainda não há nada guardado. Os cultos publicados que já passaram também entram aqui sozinhos.</p>';
+    dias.forEach(function (d) {
+      var x = porDia[d], tits = x.tit.filter(function (t, i) { return x.tit.indexOf(t) === i; });
+      html += '<div class="or-h"><div class="or-hd"><b>' + esc(fmtDate(d)) + '</b><small class="mut">' + esc(tits.join(' · ')) + '</small></div>' +
+        '<div class="or-hm">' + x.ids.map(function (id) { var s = song(id); return s ? '<button class="chip" data-action="or-open" data-id="' + id + '">' + esc((harpaOf(s) ? harpaOf(s) + '. ' : '') + s.title) + '</button>' : ''; }).join('') +
+        (orMeuDia(d) ? '<button class="chip or-del" data-action="or-hist-del" data-v="' + d + '" aria-label="Apagar o que foi guardado neste dia">🗑</button>' : '') + '</div></div>';
+    });
+    html += '</section>';
+    $app.innerHTML = html;
+  }
+  // o que ESTA pessoa guardou nesse dia (admin: o guardado pelo ministério; membro: o dele)
+  function orMeuDia(d) { return isAdmin() ? !!(db.org.hist || {})[d] : !!((me() || {}).hists || []).find(function (h) { return h.d === d; }); }
+  function orGuardar() {
+    var o = orHoje(), inp = document.getElementById('or-dia'), d = (inp && inp.value) || today();
+    if (!o.ids.length) return;
+    if (isAdmin()) {
+      var hist = db.org.hist = db.org.hist || {};
+      hist[d] = (hist[d] || []).concat(o.ids.filter(function (id) { return (hist[d] || []).indexOf(id) < 0; }));
+    } else {
+      var m = me(); if (!m) return;
+      m.hists = m.hists || [];
+      var h = m.hists.find(function (x) { return x.d === d; });
+      if (!h) { h = { _hist: 1, d: d, ids: [] }; m.hists.push(h); }
+      o.ids.forEach(function (id) { if (h.ids.indexOf(id) < 0) h.ids.push(id); });
+      // guarda só os últimos 12 meses no cadastro da pessoa
+      var lim = iso(new Date(Date.now() - 365 * 864e5)); m.hists = m.hists.filter(function (x) { return x.d >= lim; });
+    }
+    o.dia = d; o.salvo = d; orSalvar(o);
+    (isAdmin() ? (save(), Promise.resolve()) : gravarMeu()).then(function () { toast('Guardado no histórico de ' + fmtDM(d) + ' ✓'); render(); });
+  }
+  function orApagarDia(d) {
+    if (!confirm('Apagar as músicas guardadas em ' + fmtDM(d) + '? (Cultos publicados continuam contando.)')) return;
+    if (isAdmin()) { if (db.org.hist) delete db.org.hist[d]; }
+    else { var m = me(); if (m) m.hists = (m.hists || []).filter(function (x) { return x.d !== d; }); }
+    (isAdmin() ? (save(), Promise.resolve()) : gravarMeu()).then(render);
+  }
+
   // ---------- impressão (folha branca, acordes em laranja) ----------
   function sheetPrint(what, id, evId) {
     var ev = evId ? event(evId) : null;
@@ -2028,14 +2175,16 @@
   }
   function sheetOrder(e, i) {
     var isNew = i == null, o = isNew ? { type: 'musica', songId: '', key: '', text: '' } : e.order[i];
+    var ultO = ultimasTocadas();
     var sOpts = '<option value="">Escolha a música</option>' + songs().slice().sort(function (a, b) { return a.title.localeCompare(b.title); }).map(function (s) {
-      return '<option value="' + s.id + '"' + (o.songId === s.id ? ' selected' : '') + '>' + (isHarpa(s) ? '📖 ' + (harpaOf(s) ? harpaOf(s) + '. ' : '') : '') + esc(s.title) + (s.key ? ' (' + esc(s.key) + ')' : '') + '</option>';
+      return '<option value="' + s.id + '"' + (o.songId === s.id ? ' selected' : '') + '>' + (isHarpa(s) ? '📖 ' + (harpaOf(s) ? harpaOf(s) + '. ' : '') : '') + esc(s.title) + (s.key ? ' (' + esc(s.key) + ')' : '') + (ultO[s.id] ? ' · ' + esc(ultimaTxt(ultO[s.id], true)) : '') + '</option>';
     }).join('');
     var keys = SHARP.concat(SHARP.map(function (k) { return k + 'm'; }));
     openSheet('<h2>' + (isNew ? 'Adicionar à ordem do culto' : 'Editar item') + '</h2><form id="f-ord" data-ev="' + e.id + '" data-i="' + (isNew ? '' : i) + '">' +
       '<label for="or-t">Tipo</label><select id="or-t">' + Object.keys(OTYPES).map(function (k) { return '<option value="' + k + '"' + (o.type === k ? ' selected' : '') + '>' + OTYPES[k] + '</option>'; }).join('') + '</select>' +
       '<div id="or-music"><label for="or-s">Música</label><select id="or-s">' + sOpts + '</select>' +
       (songs().length ? '' : '<p class="mut">Cadastre músicas na aba Músicas primeiro.</p>') +
+      '<p class="mut or-ultinfo" id="or-ult"></p>' +
       '<label for="or-k">Tom neste culto</label><select id="or-k"><option value="">Tom original</option>' + keys.map(function (k) { return '<option' + (o.key === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select>' +
       '<label for="or-n">Orientação para a equipe (opcional)</label><textarea id="or-n" rows="2" placeholder="Ex.: repetir o refrão 2x, começar só com violão">' + esc(o.note || '') + '</textarea></div>' +
       '<div id="or-other"><label for="or-x">Descrição</label><input type="text" id="or-x" placeholder="Ex.: Salmo 23 · Pr. João" value="' + esc(o.text) + '"></div>' +
@@ -2043,6 +2192,15 @@
       (isNew ? '' : '<div class="actions"><button type="button" class="btn danger" data-action="ord-del" data-ev="' + e.id + '" data-i="' + i + '">Remover item</button></div>') + '</form>');
     var sync = function () { var m = $box.querySelector('#or-t').value === 'musica'; $box.querySelector('#or-music').hidden = !m; $box.querySelector('#or-other').hidden = m; };
     $box.querySelector('#or-t').addEventListener('change', sync); sync();
+    // mostra quando a música escolhida foi tocada pela última vez (para não repetir muito)
+    var ultInfo = function () {
+      var u = ultO[$box.querySelector('#or-s').value], p = $box.querySelector('#or-ult');
+      if (!u) { p.textContent = ''; p.hidden = true; return; }
+      var dias = Math.round((pd(e.date || today()) - pd(u.d)) / 864e5);
+      p.hidden = false;
+      p.textContent = '🕘 Última vez tocada: ' + fmtDate(u.d) + (u.n > 1 ? ' · ' + u.n + ' vezes no histórico' : '') + (dias >= 0 && dias < 21 ? ' · ⚠ tocada há pouco tempo' : '');
+    };
+    $box.querySelector('#or-s').addEventListener('change', ultInfo); ultInfo();
   }
 
   function viewEquipe() {
@@ -2116,6 +2274,11 @@
 
   // Histórico de versões (a primeira é a atual). A cada mudança, adicione uma versão no topo e no CHANGELOG.md.
   var VERSOES = [
+   {
+    "v": "1.0.14",
+    "d": "12/12/2026",
+    "itens": ["Novo Modo culto de oração (botão 🙏 no Início e na tela Músicas): para quando os cânticos são escolhidos na hora, sem escala", "Busca grande por nome ou pelo número do hino da Harpa; cada resultado mostra o tom e quando foi tocada pela última vez", "Toque na música e a cifra abre na hora; ela entra sozinha na lista Tocadas hoje (o + marca sem abrir)", "Botão Guardar no histórico do dia: registra as músicas tocadas na data escolhida (ex.: domingo 13/12)", "Os cultos publicados que já passaram também entram no histórico sozinhos", "Na lista de Músicas, na cifra e ao montar o repertório aparece Última vez tocada, com aviso quando foi há menos de 3 semanas"]
+   },
    {
     "v": "1.0.12",
     "d": "12/12/2026",
@@ -2925,6 +3088,11 @@
       case 'sel-wa': window.open('https://wa.me/?text=' + encodeURIComponent(selText(Object.keys(ui2.sel))), '_blank'); break;
       case 'sel-print': sheetPrint('sel'); break;
       case 'print-open': sheetPrint(el.getAttribute('data-what'), id, el.getAttribute('data-ev')); break;
+      case 'or-open': orMarcar(id); ui2.semis = 0; ui2.capoSel = null; ui2.full = false; ui2.mtab = 'cifra'; ui2.simple = true; stopScroll(); location.hash = '#/musicas/' + id + '/oracao'; break;
+      case 'or-marcar': orMarcar(id, orHoje().ids.indexOf(id) >= 0); render(); break;
+      case 'or-tirar': orMarcar(id, true); render(); break;
+      case 'or-guardar': orGuardar(); break;
+      case 'or-hist-del': orApagarDia(el.getAttribute('data-v')); break;
       case 'song-open': ui2.semis = 0; ui2.capoSel = null; ui2.full = false; ui2.mtab = 'cifra'; stopScroll(); location.hash = '#/musicas/' + id; break;
       case 'ord-open': ui2.semis = 0; ui2.capoSel = null; ui2.full = false; ui2.mtab = 'cifra'; stopScroll(); location.hash = '#/musicas/' + id + '/' + el.getAttribute('data-ev'); break;
       case 'song-edit': sheetSong(song(id)); break;
@@ -3261,6 +3429,11 @@
       ui.eq.q = e.target.value; var p2 = e.target.selectionStart; viewEquipe();
       var n2 = document.getElementById('eq-q'); n2.focus(); n2.setSelectionRange(p2, p2);
     }
+    if (e.target.id === 'or-q') {
+      oq.q = e.target.value;
+      var res = document.getElementById('or-res'); if (res) res.innerHTML = orResultados();
+    }
+    if (e.target.id === 'or-dia') { var od = orHoje(); od.dia = e.target.value; orSalvar(od); }
     if (e.target.id === 'song-q') {
       ui2.q = e.target.value;
       var pos = e.target.selectionStart;
@@ -3271,7 +3444,7 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$sheet.hidden) closeSheet(); });
 
   // ---------- rotas ----------
-  var views = { inicio: viewInicio, escalas: viewEscalas, musicas: viewMusicas, equipe: viewEquipe, perfil: viewPerfil, admin: viewAdmin, trocas: viewTrocas, disp: viewDisp };
+  var views = { inicio: viewInicio, escalas: viewEscalas, musicas: viewMusicas, equipe: viewEquipe, perfil: viewPerfil, admin: viewAdmin, trocas: viewTrocas, disp: viewDisp, oracao: viewOracao };
   function render() {
     applyLogo();
     document.body.setAttribute('data-tab', ((location.hash.replace(/^#\/?/, '') || 'inicio').split('/')[0]) || 'inicio');
@@ -3298,6 +3471,11 @@
     }
     render.last = location.hash;
     if (tab === 'equipe' && (parts[1] === 'membros' || parts[1] === 'equipes')) ui.equipeTab = parts[1];
+    if (tab === 'oracao') {
+      $nav.hidden = false;
+      Array.prototype.forEach.call($nav.querySelectorAll('a'), function (a) { a.classList.toggle('on', a.getAttribute('data-tab') === 'musicas'); });
+      viewOracao(); window.scrollTo(0, 0); return;
+    }
     if (tab === 'disp') {
       $nav.hidden = false;
       Array.prototype.forEach.call($nav.querySelectorAll('a'), function (a) { a.classList.toggle('on', a.getAttribute('data-tab') === 'inicio'); });

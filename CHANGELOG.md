@@ -2,6 +2,14 @@
 
 A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOES` no `app/app.js`, que aparece no app em Perfil → ver novidades).
 
+## 1.0.14 — 12/12/2026
+- Novo Modo culto de oração (botão 🙏 no Início e na tela Músicas): para quando os cânticos são escolhidos na hora, sem escala
+- Busca grande por nome ou pelo número do hino da Harpa; cada resultado mostra o tom e quando foi tocada pela última vez
+- Toque na música e a cifra abre na hora; ela entra sozinha na lista Tocadas hoje (o + marca sem abrir)
+- Botão Guardar no histórico do dia: registra as músicas tocadas na data escolhida (ex.: domingo 13/12)
+- Os cultos publicados que já passaram também entram no histórico sozinhos
+- Na lista de Músicas, na cifra e ao montar o repertório aparece Última vez tocada, com aviso quando foi há menos de 3 semanas
+
 ## 1.0.12 — 12/12/2026
 - Início mais simples para os membros: cartão grande "Seu próximo culto" com data, hora e "Você toca: <função>".
 - Botões grandes Confirmar e Não posso, e "⇄ Pedir troca" logo abaixo.
