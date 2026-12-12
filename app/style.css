@@ -490,3 +490,15 @@ a.hi-bell{display:flex;align-items:center;justify-content:center;text-decoration
 .ac-fn{display:grid;grid-template-columns:96px 1fr 28px;align-items:center;gap:10px;font-size:13px}
 .ac-fn b{text-align:right}
 .ac-fn .ac-trk i.f{background:#3FA9C9}
+/* disponibilidade do mês (v1.0.10) */
+.dia.dsp span{box-shadow:inset 0 0 0 1px #9FC0C640}
+.dia.dsp.cul span{font-weight:800;box-shadow:inset 0 0 0 1.5px #9FC0C6aa}
+.dia.dsp.on span{background:var(--a);color:var(--on-a);box-shadow:none}
+.dia.dsp.on i{background:var(--a)}
+.dia.fora span{box-shadow:none}
+.dsp-bar{height:8px;border-radius:999px;background:var(--soft);overflow:hidden;margin:8px 0 4px}
+.dsp-bar i{display:block;height:100%;background:var(--a);border-radius:999px}
+.dsp-cta{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--tx);border:1px solid #DCF82766;background:#DCF82714}
+.dsp-cta b{display:block;color:var(--a)}
+.dsp-cta small{color:var(--mut);font-size:12px}
+.dsp-ic{font-size:24px}

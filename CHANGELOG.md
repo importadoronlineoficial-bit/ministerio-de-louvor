@@ -2,6 +2,15 @@
 
 A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOES` no `app/app.js`, que aparece no app em Perfil → ver novidades).
 
+## 1.0.10 — 12/12/2026
+- Novo pedido "Confirme sua disponibilidade" (só o administrador): escolhe o período (de hoje até o fim do mês, ou o mês que vem) e o app abre o WhatsApp com a mensagem pronta e o link
+- Cada membro abre o link e vê o calendário do período: toca nos dias em que PODE servir (os dias de culto têm um pontinho) e envia
+- Cartão "Confirme sua disponibilidade" no Início e nas pendências (🔔) para quem ainda não respondeu
+- Painel → Escalas → Disponibilidade: quantos já responderam, quem falta, botão Lembrar (WhatsApp da pessoa) ou lembrete no grupo citando só quem falta
+- O administrador pode marcar os dias por alguém que respondeu pelo WhatsApp
+- Resumo por dia de culto: quantos podem e quem não pode
+- A escala automática e o substituto da troca passam a respeitar a disponibilidade: dentro do período, dia não marcado conta como "não posso"
+
 ## 1.0.9 — 12/12/2026
 - Pedir troca / Não posso agora sugere o substituto na hora: alguém com a mesma função, livre na data e que serviu menos nas escalas publicadas
 - Botão para avisar o substituto pelo WhatsApp, com a mensagem pronta e o link do app

@@ -119,7 +119,7 @@
   function toRows(d) {
     var r = { orgs: {}, members: {}, teams: {}, events: {}, songs: {}, event_status: {} };
     if (!d) return r;
-    r.orgs[d.org.id] = { id: d.org.id, name: d.org.name, settings: { cultoDias: d.org.cultoDias || [0], cultoHora: d.org.cultoHora || '19:30', logo: d.org.logo || '', cores: d.org.cores || {}, trocas: d.org.trocas || {} } };
+    r.orgs[d.org.id] = { id: d.org.id, name: d.org.name, settings: { cultoDias: d.org.cultoDias || [0], cultoHora: d.org.cultoHora || '19:30', logo: d.org.logo || '', cores: d.org.cores || {}, trocas: d.org.trocas || {}, disp: d.org.disp || null } };
     d.members.forEach(function (m) {
       r.members[m.id] = { id: m.id, org_id: d.org.id, name: m.name || '', phone: m.phone || '', admin: !!m.admin,
         email: m.email ? String(m.email).trim().toLowerCase() : null,
@@ -133,6 +133,8 @@
       }
       // Pedidos de troca e respostas de substituto também ficam guardados em "unavail" (o app separa).
       if ((m.trocas || []).length || (m.resps || []).length) r.members[m.id].unavail = r.members[m.id].unavail.concat(m.trocas || [], m.resps || []);
+      // Respostas do pedido de disponibilidade do mês (dias em que a pessoa pode servir).
+      if ((m.disps || []).length) r.members[m.id].unavail = r.members[m.id].unavail.concat(m.disps);
     });
     d.teams.forEach(function (t, i) {
       r.teams[t.id] = { id: t.id, org_id: d.org.id, name: t.name, leader_id: t.leaderId || null, roles: t.roles || [], position: i };
@@ -169,13 +171,14 @@
     (statuses || []).forEach(function (x) { stOf[x.event_id + '|' + x.member_id] = x.status; });
     return {
       version: 2,
-      org: { id: org.id, name: org.name, code: org.code, createdAt: org.created_at, cultoDias: st.cultoDias || [0], cultoHora: st.cultoHora || '19:30', logo: st.logo || '', cores: st.cores || {}, trocas: st.trocas || {} },
+      org: { id: org.id, name: org.name, code: org.code, createdAt: org.created_at, cultoDias: st.cultoDias || [0], cultoHora: st.cultoHora || '19:30', logo: st.logo || '', cores: st.cores || {}, trocas: st.trocas || {}, disp: st.disp || null },
       meId: me.id,
       teams: teams.map(function (t) { return { id: t.id, name: t.name, leaderId: t.leader_id, roles: t.roles || [] }; }),
       pending: members.filter(function (m) { return !m.approved; }).map(function (m) { return { id: m.id, name: m.name, user: emailToUser(m.email || '') }; }),
       members: members.filter(function (m) { return m.approved; }).map(function (m) {
         return { id: m.id, name: m.name, phone: m.phone || '', admin: m.admin, email: m.email || '', linked: !!m.user_id,
-          roleIds: m.role_ids || [], weekdays: m.weekdays || [], unavail: (m.unavail || []).filter(function (u) { return u && !u._perfil && !u._troca && !u._resp; }),
+          roleIds: m.role_ids || [], weekdays: m.weekdays || [], unavail: (m.unavail || []).filter(function (u) { return u && !u._perfil && !u._troca && !u._resp && !u._disp; }),
+          disps: (m.unavail || []).filter(function (u) { return u && u._disp; }),
           trocas: (m.unavail || []).filter(function (u) { return u && u._troca; }), resps: (m.unavail || []).filter(function (u) { return u && u._resp; }),
           avatar: perfilDe(m), mainRole: m.main_role || ((m.unavail || []).find(function (u) { return u && u._perfil; }) || {}).main || '' };
       }),
@@ -543,7 +546,9 @@
   function unavailableOn(m, date) {
     if (!m) return false;
     if ((m.weekdays || []).indexOf(pd(date).getDay()) >= 0) return true;
-    return (m.unavail || []).some(function (u) { return date >= u.from && date <= (u.to || u.from); });
+    if ((m.unavail || []).some(function (u) { return date >= u.from && date <= (u.to || u.from); })) return true;
+    // Disponibilidade do mês: dentro do período respondido, só os dias marcados contam como livres.
+    return (m.disps || []).some(function (r) { return date >= r.from && date <= r.to && (r.dias || []).indexOf(date) < 0; });
   }
   function myNext() {
     var t = today();
@@ -567,6 +572,9 @@
       var ms = e.slots.find(function (s) { return s.memberId === db.meId; });
       if (ms && (!ms.status || ms.status === 'pendente')) p.push({ txt: 'Confirmar presença: ' + e.title + ' · ' + fmtDate(e.date), href: '#/escalas/' + e.id });
     });
+    var dsp = dispAtual();
+    if (dsp && !dispResp(me(), dsp)) p.unshift({ txt: 'Confirme sua disponibilidade: ' + fmtPeriodo(dsp), href: '#/disp' });
+    if (dsp && isAdmin()) { var dfa = dispFaltam(dsp).length; if (dfa) p.push({ txt: dfa + ' pessoa(s) sem marcar a disponibilidade de ' + fmtPeriodo(dsp), href: '#/disp/painel' }); }
     trocas().forEach(function (tr) {
       var sid = subAtual(tr), de = member(tr.from), s = member(sid), quando = tr.ev.title + ' · ' + fmtDate(tr.ev.date);
       if (sid === db.meId && respDe(tr, sid) == null) p.push({ txt: (de ? de.name : 'Alguém') + ' pediu para você substituir: ' + quando, href: '#/trocas' });
@@ -621,6 +629,11 @@
       '<span class="ell">' + esc([funcs.slice(0, 2).join(' + ') || db.org.name, minhasNoMes + (minhasNoMes === 1 ? ' escala' : ' escalas') + ' em ' + MESES[now.getMonth()]].join(' · ')) + '</span></div>' +
       (isAdmin() ? '<a class="hi-bell" href="#/admin" aria-label="Painel do administrador">🛡</a>' : '') +
       '<button class="hi-bell" data-action="home-pend" aria-label="Pendências">🔔' + (pend.length ? '<i>' + pend.length + '</i>' : '') + '</button></header>';
+
+    // pedido de disponibilidade do mês ainda sem resposta
+    var dspI = dispAtual();
+    if (dspI && !dispResp(m, dspI)) html += '<a class="card dsp-cta" href="#/disp"><span class="dsp-ic">📆</span><div class="grow"><b>Confirme sua disponibilidade</b><small>' +
+      esc(fmtPeriodo(dspI)) + ' · toque nos dias em que você pode servir</small></div><span class="chev">›</span></a>';
 
     // seu próximo culto
     var ev = next || (isAdmin() ? proxGeral : null);
@@ -946,6 +959,126 @@
       (feitas.length ? '<section class="card"><div class="t">Já resolvidos</div><ul class="list">' + feitas.map(trocaLinha).join('') + '</ul></section>' : '') +
       '<section class="card"><div class="t">Como funciona</div><p class="mut" style="margin:0">Quem toca em <b>Pedir troca</b> ou <b>Não posso</b> recebe na hora uma sugestão de substituto: alguém com a mesma função, livre na data, que serviu menos nas escalas publicadas. ' +
       'O substituto é avisado pelo WhatsApp e responde no app. A troca só vale depois que o líder (administrador) aprova.</p></section>';
+    $app.innerHTML = html;
+  }
+
+  // ---------- disponibilidade do mês ----------
+  // O administrador abre um pedido ("Confirme sua disponibilidade") para um período: de hoje até o fim
+  // do mês, ou o mês que vem. O pedido fica em orgs.settings.disp. Cada membro marca os dias em que
+  // PODE servir; a resposta fica em members.unavail como {_disp:1, pid, from, to, dias} (sem migração).
+  // Dentro do período, os dias não marcados contam como indisponíveis para a escala automática e o substituto.
+  function dispAtual() { var d = db.org.disp; return d && d.id && d.to >= today() ? d : null; }
+  function dispResp(m, d) { d = d || dispAtual(); if (!m || !d) return null; return (m.disps || []).find(function (r) { return r.pid === d.id; }) || null; }
+  function diasEntre(a, b) { var r = [], x = pd(a), e = pd(b); while (x <= e) { r.push(iso(x)); x.setDate(x.getDate() + 1); } return r; }
+  function diasCulto(d) {
+    var ev = {}, cd = db.org.cultoDias || [0];
+    events().forEach(function (e) { if (e.date >= d.from && e.date <= d.to && !/ensaio/i.test(e.title)) ev[e.date] = 1; });
+    return diasEntre(d.from, d.to).filter(function (k) { return ev[k] || cd.indexOf(pd(k).getDay()) >= 0; });
+  }
+  function fmtPeriodo(d) {
+    var a = pd(d.from), b = pd(d.to);
+    return a.getDate() + (a.getMonth() !== b.getMonth() ? ' de ' + MESES[a.getMonth()] : '') + ' a ' + b.getDate() + ' de ' + MESES[b.getMonth()];
+  }
+  function dispFaltam(d) { return db.members.filter(function (m) { return !dispResp(m, d); }); }
+  function linkApp(h) { return location.origin + location.pathname + (h || ''); }
+  function waDisp(d) {
+    return ['📆 *Confirme sua disponibilidade* · ' + db.org.name, '', 'Período: *' + fmtPeriodo(d) + '*', '',
+      'Abra o app e toque nos dias em que você PODE servir. A escala vai ser montada com base nisso 🙏', linkApp('#/disp'), '',
+      'Se ainda não tem conta no app, responda aqui com os dias em que pode.'].join('\n');
+  }
+  function waLembrete(d, m) {
+    return ['Oi, ' + m.name.split(' ')[0] + '! 😊', '', 'Falta você marcar sua *disponibilidade* de ' + fmtPeriodo(d) + ' no louvorHup:', linkApp('#/disp'), '',
+      'Se preferir, responda aqui com os dias em que pode servir 🙏'].join('\n');
+  }
+  function waLembreteGrupo(d, falt) {
+    return ['📆 *Lembrete: disponibilidade de ' + fmtPeriodo(d) + '*', '', 'Ainda faltam marcar: ' + falt.map(function (m) { return m.name.split(' ')[0]; }).join(', ') + '.', '',
+      'Marque no app os dias em que você pode servir:', linkApp('#/disp')].join('\n');
+  }
+  function novoPedidoDisp(tipo) {
+    var n = new Date(), from, to;
+    if (tipo === 'prox') { from = new Date(n.getFullYear(), n.getMonth() + 1, 1); to = new Date(n.getFullYear(), n.getMonth() + 2, 0); }
+    else { from = n; to = new Date(n.getFullYear(), n.getMonth() + 1, 0); }
+    db.org.disp = { id: uid(), from: iso(from), to: iso(to), criado: today(), lemb: {} };
+    return db.org.disp;
+  }
+  // Calendário do período: dias fora do período ficam apagados; dias de culto têm um pontinho.
+  function dispCal(d, sel, cultos) {
+    var html = '', a = pd(d.from), b = pd(d.to), y = a.getFullYear(), mo = a.getMonth();
+    while (y < b.getFullYear() || (y === b.getFullYear() && mo <= b.getMonth())) {
+      var ini = new Date(y, mo, 1), fim = new Date(y, mo + 1, 0), cel = [];
+      for (var i = 0; i < ini.getDay(); i++) cel.push('<span></span>');
+      for (var dd = 1; dd <= fim.getDate(); dd++) {
+        var k = iso(new Date(y, mo, dd)), dentro = k >= d.from && k <= d.to, cu = cultos.indexOf(k) >= 0;
+        if (!dentro) { cel.push('<span class="dia fora"><span>' + dd + '</span></span>'); continue; }
+        cel.push('<button class="dia dsp' + (sel[k] ? ' on' : '') + (cu ? ' cul' : '') + '" data-action="disp-dia" data-v="' + k + '" aria-pressed="' + !!sel[k] + '"' +
+          ' aria-label="' + esc(fmtLong(k)) + (cu ? ', dia de culto' : '') + '"><span>' + dd + '</span>' + (cu ? '<i></i>' : '') + '</button>');
+      }
+      html += '<div class="cal-h"><b>' + esc(MESES[mo].charAt(0).toUpperCase() + MESES[mo].slice(1)) + ' ' + y + '</b></div>' +
+        '<div class="cal">' + ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(function (x) { return '<em>' + x + '</em>'; }).join('') + cel.join('') + '</div>';
+      mo++; if (mo > 11) { mo = 0; y++; }
+    }
+    return html + '<div class="leg"><span><i class="l-meu"></i>Posso servir</span><span><i class="l-ev"></i>Dia de culto</span></div>';
+  }
+  function viewDisp(parts) {
+    var admin = isAdmin();
+    if (parts[1] === 'painel' && admin) return viewDispPainel();
+    var mid = parts[1] === 'm' && parts[2] && admin ? parts[2] : db.meId, m = member(mid), d = dispAtual(), eu = mid === db.meId;
+    var volta = admin ? '#/disp/painel' : '#/inicio';
+    var html = '<header class="top"><a class="back" href="' + volta + '">‹ ' + (admin ? 'Disponibilidade' : 'Início') + '</a><div class="row"><h1>' + (eu ? 'Minha disponibilidade' : 'Disponibilidade de ' + esc(m ? m.name.split(' ')[0] : '?')) + '</h1></div>' +
+      (d ? '<small>' + esc(fmtPeriodo(d)) + '</small>' : '') + '</header>';
+    if (!m) { $app.innerHTML = html + '<section class="card"><p class="mut" style="margin:0">Membro não encontrado.</p></section>'; return; }
+    if (!d) {
+      html += '<section class="card"><div class="t">Nenhum pedido aberto</div><p class="mut" style="margin-top:0">Quando o administrador pedir a disponibilidade do mês, o calendário aparece aqui para você marcar os dias em que pode servir.</p>' +
+        (admin ? '<a class="btn sm" href="#/disp/painel">Pedir disponibilidade</a>' : '<button class="btn sec sm" data-action="unav-open" data-id="' + m.id + '">Marcar dias em que não posso</button>') + '</section>';
+      $app.innerHTML = html; return;
+    }
+    var r = dispResp(m, d), key = d.id + '|' + mid;
+    if (!ui.disp || ui.disp.key !== key) { ui.disp = { key: key, sel: {} }; ((r && r.dias) || []).forEach(function (k) { ui.disp.sel[k] = 1; }); }
+    var sel = ui.disp.sel, cultos = diasCulto(d), nSel = Object.keys(sel).length;
+    var nCul = cultos.filter(function (k) { return sel[k]; }).length;
+    html += '<section class="card"><div class="t">' + (eu ? 'Toque nos dias em que você PODE servir' : 'Dias em que ' + esc(m.name.split(' ')[0]) + ' pode servir') + '</div>' +
+      '<p class="mut" style="margin-top:0">' + (r ? '✓ Resposta enviada em ' + esc(fmtDate(r.at)) + (r.por ? ' (marcada pelo administrador)' : '') + '. Você pode mudar e enviar de novo.' :
+        'Os dias com pontinho são dias de culto. Os dias que ficarem sem marcar contam como "não posso" na escala.') + '</p>' +
+      dispCal(d, sel, cultos) +
+      '<div class="actions"><button class="btn sec sm" data-action="disp-todos">Marcar todos os cultos</button><button class="btn sec sm" data-action="disp-limpar">Limpar</button></div>' +
+      '<p class="mut" style="margin:10px 0 0">' + (nSel ? 'Marcado: ' + nCul + ' de ' + cultos.length + ' dia(s) de culto' + (nSel > nCul ? ' + ' + (nSel - nCul) + ' outro(s) dia(s)' : '') : 'Nenhum dia marcado (= não posso em nenhum dia).') + '</p>' +
+      '<button class="btn full" data-action="disp-save" data-m="' + mid + '" style="margin-top:12px">' + (r ? 'Atualizar disponibilidade' : eu ? 'Enviar minha disponibilidade' : 'Salvar por ' + esc(m.name.split(' ')[0])) + '</button></section>';
+    $app.innerHTML = html;
+  }
+  function viewDispPainel() {
+    var d = dispAtual();
+    var html = '<header class="top"><a class="back" href="#/admin/escalas">‹ Painel</a><div class="row"><h1>Disponibilidade do mês</h1></div><small>Pedido "Confirme sua disponibilidade" para a equipe</small></header>';
+    var n = new Date(), fimMes = new Date(n.getFullYear(), n.getMonth() + 1, 0), prox = new Date(n.getFullYear(), n.getMonth() + 1, 1);
+    var novo = '<div class="actions"><button class="btn" data-action="disp-new" data-v="mes">De hoje até ' + fimMes.getDate() + ' de ' + MESES[fimMes.getMonth()] + '</button>' +
+      '<button class="btn sec" data-action="disp-new" data-v="prox">Mês de ' + MESES[prox.getMonth()] + '</button></div>';
+    if (!d) {
+      html += '<section class="card"><div class="t">Confirme sua disponibilidade</div><p class="mut" style="margin-top:0">Escolha o período. O app abre o WhatsApp com a mensagem pronta e o link: cada pessoa marca no calendário os dias em que pode servir, e a escala automática passa a respeitar isso.</p>' + novo + '</section>';
+      $app.innerHTML = html; return;
+    }
+    var falt = dispFaltam(d), resp = db.members.filter(function (m) { return dispResp(m, d); }), tot = db.members.length, cultos = diasCulto(d), lemb = d.lemb || {};
+    html += '<section class="card"><div class="t">Pedido aberto · ' + esc(fmtPeriodo(d)) + '</div>' +
+      '<div class="prox-d">' + resp.length + ' de ' + tot + ' responderam</div>' +
+      '<div class="dsp-bar"><i style="width:' + Math.round(100 * resp.length / Math.max(tot, 1)) + '%"></i></div>' +
+      '<div class="actions"><button class="btn sm" data-action="disp-wa">Mandar pedido no WhatsApp</button>' +
+      (falt.length ? '<button class="btn sec sm" data-action="disp-lemb-grupo">Lembrar quem falta (grupo)</button>' : '') + '</div></section>';
+    if (falt.length) html += '<section class="card"><div class="t">Faltam responder · ' + falt.length + '</div><ul class="list pl">' + falt.map(function (m) {
+      return '<li class="pes"><span class="av"' + avSty(m.id) + '>' + avIn(m) + '</span><div class="grow"><div class="name ell">' + esc(m.name) + (m.id === db.meId ? ' (você)' : '') + '</div>' +
+        '<div class="sub">' + (lemb[m.id] ? 'Lembrado em ' + esc(fmtDate(lemb[m.id])) : 'Sem resposta') + '</div></div>' +
+        (m.id !== db.meId ? '<button class="btn sec sm" data-action="disp-lemb" data-id="' + m.id + '">Lembrar</button>' : '') +
+        '<a class="btn ghost sm" href="#/disp/m/' + m.id + '">Marcar</a></li>';
+    }).join('') + '</ul><p class="mut" style="margin:6px 0 0">Lembrar abre o WhatsApp da pessoa com a mensagem pronta. Se ela responder por lá, toque em Marcar e preencha por ela.</p></section>';
+    if (resp.length) html += '<section class="card"><div class="t">Já responderam · ' + resp.length + '</div><ul class="list pl">' + resp.map(function (m) {
+      var r = dispResp(m, d), nc = cultos.filter(function (k) { return r.dias.indexOf(k) >= 0; }).length;
+      return '<li class="pes tap" data-action="disp-go" data-id="' + m.id + '"><span class="av"' + avSty(m.id) + '>' + avIn(m) + '</span><div class="grow"><div class="name ell">' + esc(m.name) + '</div>' +
+        '<div class="sub">Pode em ' + nc + ' de ' + cultos.length + ' culto(s)' + (r.por ? ' · marcado pelo admin' : '') + '</div></div><span class="chev">›</span></li>';
+    }).join('') + '</ul></section>';
+    if (cultos.length) html += '<section class="card"><div class="t">Dias de culto</div><ul class="list pl">' + cultos.map(function (k) {
+      var pode = resp.filter(function (m) { return dispResp(m, d).dias.indexOf(k) >= 0; }), nao = resp.filter(function (m) { return pode.indexOf(m) < 0; }), dt = pd(k);
+      return '<li class="pes"><div class="date"><b>' + dt.getDate() + '</b><span>' + DIAS_C[dt.getDay()] + '</span></div><div class="grow"><div class="name">' + pode.length + ' pode(m)' + (nao.length ? ' · ' + nao.length + ' não pode(m)' : '') + '</div>' +
+        '<div class="sub" style="white-space:normal">' + (nao.length ? 'Não pode: ' + esc(nao.map(function (m) { return m.name.split(' ')[0]; }).join(', ')) : resp.length ? 'Todos que responderam podem' : 'Ninguém respondeu ainda') + '</div></div></li>';
+    }).join('') + '</ul><p class="mut" style="margin:6px 0 0">A escala automática e o substituto da troca já usam essas respostas. Quem não respondeu continua contando como livre.</p></section>';
+    html += '<section class="card"><div class="t">Novo pedido</div><p class="mut" style="margin-top:0">Começar um pedido novo substitui este (as respostas deste período continuam valendo para a escala).</p>' + novo +
+      '<div class="actions"><button class="btn ghost sm" data-action="disp-end">Encerrar este pedido</button></div></section>';
     $app.innerHTML = html;
   }
 
@@ -1934,6 +2067,11 @@
   // Histórico de versões (a primeira é a atual). A cada mudança, adicione uma versão no topo e no CHANGELOG.md.
   var VERSOES = [
    {
+    "v": "1.0.10",
+    "d": "12/12/2026",
+    "itens": ["Novo pedido \"Confirme sua disponibilidade\" (só o administrador): escolhe o período (de hoje até o fim do mês, ou o mês que vem) e o app abre o WhatsApp com a mensagem pronta e o link", "Cada membro abre o link e vê o calendário do período: toca nos dias em que PODE servir (os dias de culto têm um pontinho) e envia", "Cartão \"Confirme sua disponibilidade\" no Início e nas pendências (🔔) para quem ainda não respondeu", "Painel → Escalas → Disponibilidade: quantos já responderam, quem falta, botão Lembrar (WhatsApp da pessoa) ou lembrete no grupo citando só quem falta", "O administrador pode marcar os dias por alguém que respondeu pelo WhatsApp", "Resumo por dia de culto: quantos podem e quem não pode", "A escala automática e o substituto da troca passam a respeitar a disponibilidade: dentro do período, dia não marcado conta como \"não posso\""]
+   },
+   {
     "v": "1.0.9",
     "d": "12/12/2026",
     "itens": ["Pedir troca / Não posso agora sugere o substituto na hora: alguém com a mesma função, livre na data e que serviu menos nas escalas publicadas", "Botão para avisar o substituto pelo WhatsApp, com a mensagem pronta e o link do app", "O substituto responde no app (Aceito substituir / Não posso). Se ele não puder, o app já sugere a próxima pessoa", "A troca só vale depois que o líder (administrador) aprova: ao aprovar, o substituto entra na escala já confirmado", "O líder também pode marcar que o substituto aceitou pelo WhatsApp, escolher outra pessoa ou recusar o pedido", "Cartão Trocas no Início e nas pendências (🔔) para quem pediu, para o substituto e para o líder; tela Trocas com tudo em andamento", "Administrador pode tocar em Achar substituto em qualquer pessoa da escala"]
@@ -2201,7 +2339,7 @@
   // Ações que mudam o app: só o administrador pode usar (o banco também bloqueia).
   var ADMIN_ACOES = ['ev-new', 'ev-edit', 'ev-del', 'tr-new', 'tr-aprovar', 'tr-recusar', 'ev-pub', 'ev-unpub', 'ev-auto', 'ev-month', 'ens-new', 'slot-add', 'slot-del', 'slot-edit',
     'ord-add', 'ord-edit', 'ord-del', 'ord-up', 'ord-down', 'song-new', 'song-edit', 'song-del', 'team-add', 'team-edit', 'team-del',
-    'role-add', 'role-edit', 'role-del', 'member-add', 'member-del', 'm-approve', 'm-reject', 'logo-pick', 'logo-reset', 'org-edit', 'import', 'adm-harpa', 'acomp-p', 'acomp-m'];
+    'role-add', 'role-edit', 'role-del', 'member-add', 'member-del', 'm-approve', 'm-reject', 'logo-pick', 'logo-reset', 'org-edit', 'import', 'adm-harpa', 'acomp-p', 'acomp-m', 'disp-new', 'disp-end', 'disp-wa', 'disp-lemb', 'disp-lemb-grupo', 'disp-go'];
   var ADM_SECOES = [
     { id: 'resumo', ic: '◉', nome: 'Resumo' },
     { id: 'escalas', ic: '📅', nome: 'Escalas' },
@@ -2252,6 +2390,8 @@
       if (pend) al.push(lin('🙋', pend + ' pedido(s) para entrar', 'Aprovar ou recusar', 'href="#/admin/pessoas"', tagN(pend, 1)));
       if (rasc.length) al.push(lin('📝', rasc.length + ' escala(s) em rascunho', 'Ainda não publicadas para a equipe', 'href="#/admin/escalas"'));
       if (trocas) al.push(lin('⇄', trocas + ' pedido(s) de troca / não pode', 'Ver substitutos sugeridos', 'href="#/trocas"', tagN(trocas, 1)));
+      var dR = dispAtual(), dF = dR ? dispFaltam(dR).length : 0;
+      if (dF) al.push(lin('📆', dF + ' sem marcar a disponibilidade', esc(fmtPeriodo(dR)) + ' · lembrar pelo WhatsApp', 'href="#/disp/painel"', tagN(dF, 1)));
       if (semConf) al.push(lin('⏳', semConf + ' confirmação(ões) pendente(s)', 'Nas escalas publicadas', 'data-action="home-pend"'));
       html += al.length ? bloco('Precisa de atenção', al) : '<section class="card adm-ok"><span>✓</span><div><b>Tudo em dia</b><small>Nenhum pedido, troca ou confirmação pendente.</small></div></section>';
       html += bloco('Atalhos', [
@@ -2264,6 +2404,11 @@
       html += bloco('Montar escalas', [
         lin('＋', 'Novo culto ou evento', 'Criar e montar a escala', 'data-action="ev-new"'),
         lin('📅', 'Gerar cultos do mês', 'Cria os cultos dos dias marcados em Ministério', 'data-action="ev-month"'),
+        (function () {
+          var d = dispAtual(); if (!d) return lin('📆', 'Confirme sua disponibilidade', 'Pedir à equipe os dias em que pode servir', 'href="#/disp/painel"');
+          var f = dispFaltam(d).length;
+          return lin('📆', 'Disponibilidade · ' + esc(fmtPeriodo(d)), (db.members.length - f) + ' de ' + db.members.length + ' responderam', 'href="#/disp/painel"', f ? tagN(f, 1) : '<span class="adm-n ok">✓</span>');
+        })(),
         lin('▦', 'Ver todas as escalas', 'Editar, escalar automático, publicar', 'href="#/escalas"')]);
       var prox = futuros.slice(0, 8);
       html += '<section class="card"><div class="t">Próximos cultos</div>' + (prox.length ? '<div class="adm-list">' + prox.map(function (e) {
@@ -2640,6 +2785,47 @@
         break;
       }
       case 'unav-open': sheetUnavail(member(id)); break;
+      case 'disp-dia': {
+        var dk = el.getAttribute('data-v');
+        if (ui.disp) { if (ui.disp.sel[dk]) delete ui.disp.sel[dk]; else ui.disp.sel[dk] = 1; }
+        var dy = window.scrollY; render(); window.scrollTo(0, dy); break;
+      }
+      case 'disp-todos': case 'disp-limpar': {
+        var dt0 = dispAtual(); if (!dt0 || !ui.disp) break;
+        if (a === 'disp-limpar') ui.disp.sel = {}; else diasCulto(dt0).forEach(function (k) { ui.disp.sel[k] = 1; });
+        var dy2 = window.scrollY; render(); window.scrollTo(0, dy2); break;
+      }
+      case 'disp-save': {
+        var ds = dispAtual(), dmid = el.getAttribute('data-m'), dm = member(dmid);
+        if (!ds || !dm || !ui.disp || (dmid !== db.meId && !isAdmin())) break;
+        var lim0 = iso(new Date(Date.now() - 60 * 864e5));
+        dm.disps = (dm.disps || []).filter(function (r) { return r.pid !== ds.id && r.to >= lim0; });
+        dm.disps.push({ _disp: 1, id: uid(), pid: ds.id, from: ds.from, to: ds.to, dias: Object.keys(ui.disp.sel).filter(function (k) { return k >= ds.from && k <= ds.to; }).sort(), at: today(), por: dmid === db.meId ? '' : db.meId });
+        if (isAdmin()) save(); else gravarMeu().then(function () { refresh(); });
+        toast(dmid === db.meId ? 'Disponibilidade enviada. Obrigado! 🙏' : 'Disponibilidade de ' + dm.name.split(' ')[0] + ' salva');
+        ui.disp = null;
+        location.hash = isAdmin() ? '#/disp/painel' : '#/inicio';
+        render(); break;
+      }
+      case 'disp-new': {
+        if (dispAtual() && !confirm('Começar um pedido novo no lugar do atual?')) break;
+        var dn = novoPedidoDisp(el.getAttribute('data-v'));
+        save(); render();
+        window.open('https://wa.me/?text=' + encodeURIComponent(waDisp(dn)), '_blank');
+        toast('Pedido criado. Mande a mensagem no grupo do WhatsApp');
+        break;
+      }
+      case 'disp-wa': { var dw = dispAtual(); if (dw) window.open('https://wa.me/?text=' + encodeURIComponent(waDisp(dw)), '_blank'); break; }
+      case 'disp-lemb-grupo': { var dg = dispAtual(); if (dg) window.open('https://wa.me/?text=' + encodeURIComponent(waLembreteGrupo(dg, dispFaltam(dg))), '_blank'); break; }
+      case 'disp-lemb': {
+        var dl = dispAtual(), lm = member(id); if (!dl || !lm) break;
+        window.open('https://wa.me/' + foneWa(lm.phone) + '?text=' + encodeURIComponent(waLembrete(dl, lm)), '_blank');
+        dl.lemb = Object.assign({}, dl.lemb || {}); dl.lemb[lm.id] = today(); save(); render();
+        if (!lm.phone) toast(lm.name.split(' ')[0] + ' não tem WhatsApp no cadastro: escolha o contato no WhatsApp');
+        break;
+      }
+      case 'disp-go': location.hash = '#/disp/m/' + id; break;
+      case 'disp-end': if (confirm('Encerrar este pedido? As respostas continuam valendo para a escala.')) { db.org.disp = null; save(); render(); toast('Pedido encerrado'); } break;
       case 'unav-del': {
         var um = member(el.getAttribute('data-m'));
         um.unavail = (um.unavail || []).filter(function (u) { return u.id !== id; });
@@ -2984,7 +3170,7 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$sheet.hidden) closeSheet(); });
 
   // ---------- rotas ----------
-  var views = { inicio: viewInicio, escalas: viewEscalas, musicas: viewMusicas, equipe: viewEquipe, perfil: viewPerfil, admin: viewAdmin, trocas: viewTrocas };
+  var views = { inicio: viewInicio, escalas: viewEscalas, musicas: viewMusicas, equipe: viewEquipe, perfil: viewPerfil, admin: viewAdmin, trocas: viewTrocas, disp: viewDisp };
   function render() {
     applyLogo();
     document.body.setAttribute('data-tab', ((location.hash.replace(/^#\/?/, '') || 'inicio').split('/')[0]) || 'inicio');
@@ -3011,6 +3197,11 @@
     }
     render.last = location.hash;
     if (tab === 'equipe' && (parts[1] === 'membros' || parts[1] === 'equipes')) ui.equipeTab = parts[1];
+    if (tab === 'disp') {
+      $nav.hidden = false;
+      Array.prototype.forEach.call($nav.querySelectorAll('a'), function (a) { a.classList.toggle('on', a.getAttribute('data-tab') === 'inicio'); });
+      viewDisp(parts); window.scrollTo(0, 0); return;
+    }
     $nav.hidden = false;
     Array.prototype.forEach.call($nav.querySelectorAll('a'), function (a) { a.classList.toggle('on', a.getAttribute('data-tab') === tab); });
     views[tab]();
