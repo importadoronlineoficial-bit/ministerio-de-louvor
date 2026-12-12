@@ -104,6 +104,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--a)}
 .st-confirmado{background:#3DD68C22;color:var(--ok)}
 .st-recusado{background:#FF5A5F22;color:var(--bad)}
 .st-troca{background:#DCF82722;color:var(--a2)}
+.badge.lid{background:#0C83A1;color:#fff}
 .badge.draft{background:var(--soft);color:var(--mut)}
 .back{color:var(--mut);text-decoration:none;font-size:14px;font-weight:600;display:inline-block;margin-bottom:6px}
 .pill{display:inline-flex;margin:0;cursor:pointer}

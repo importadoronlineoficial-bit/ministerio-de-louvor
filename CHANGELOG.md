@@ -2,6 +2,14 @@
 
 A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOES` no `app/app.js`, que aparece no app em Perfil → ver novidades).
 
+## 1.0.15 — 12/12/2026
+- Novo papel de **Líder**, entre Membro e Administrador.
+- O administrador escolhe quem é líder em Equipe (toca no membro → marca "Líder").
+- Líder pode: montar o repertório/ordem do culto, cadastrar/editar/apagar músicas, aprovar ou recusar trocas.
+- Líder não pode: mexer na equipe ou nas contas, criar/apagar/publicar escalas, entrar no Painel do admin.
+- Selo LÍDER ao lado do nome em Equipe e no Perfil.
+- Banco: precisa rodar uma vez `supabase/lider.sql` no Supabase (SQL Editor). Antes disso o líder age como membro comum (nada quebra).
+
 ## 1.0.13 — 12/12/2026
 - Administrador toca na linha ENSAIO da Escala do dia (ou em "+ Marcar" / "✎ Editar") e abre uma janelinha no próprio Início.
 - Janelinha com nome, data, horário e local/observação, botões Salvar e Remover ensaio.
