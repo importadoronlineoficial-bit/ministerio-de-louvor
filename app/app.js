@@ -119,7 +119,7 @@
   function toRows(d) {
     var r = { orgs: {}, members: {}, teams: {}, events: {}, songs: {}, event_status: {} };
     if (!d) return r;
-    r.orgs[d.org.id] = { id: d.org.id, name: d.org.name, settings: { cultoDias: d.org.cultoDias || [0], cultoHora: d.org.cultoHora || '19:30', logo: d.org.logo || '', cores: d.org.cores || {}, trocas: d.org.trocas || {} } };
+    r.orgs[d.org.id] = { id: d.org.id, name: d.org.name, settings: { cultoDias: d.org.cultoDias || [0], cultoHora: d.org.cultoHora || '19:30', logo: d.org.logo || '', cores: d.org.cores || {}, trocas: d.org.trocas || {}, horas: d.org.horas || {} } };
     d.members.forEach(function (m) {
       r.members[m.id] = { id: m.id, org_id: d.org.id, name: m.name || '', phone: m.phone || '', admin: !!m.admin,
         email: m.email ? String(m.email).trim().toLowerCase() : null,
@@ -169,7 +169,7 @@
     (statuses || []).forEach(function (x) { stOf[x.event_id + '|' + x.member_id] = x.status; });
     return {
       version: 2,
-      org: { id: org.id, name: org.name, code: org.code, createdAt: org.created_at, cultoDias: st.cultoDias || [0], cultoHora: st.cultoHora || '19:30', logo: st.logo || '', cores: st.cores || {}, trocas: st.trocas || {} },
+      org: { id: org.id, name: org.name, code: org.code, createdAt: org.created_at, cultoDias: st.cultoDias || [0], cultoHora: st.cultoHora || '19:30', logo: st.logo || '', cores: st.cores || {}, trocas: st.trocas || {}, horas: st.horas || {} },
       meId: me.id,
       teams: teams.map(function (t) { return { id: t.id, name: t.name, leaderId: t.leader_id, roles: t.roles || [] }; }),
       pending: members.filter(function (m) { return !m.approved; }).map(function (m) { return { id: m.id, name: m.name, user: emailToUser(m.email || '') }; }),
@@ -540,6 +540,12 @@
   function events() { db.events = db.events || []; return db.events; }
   function event(id) { return events().find(function (e) { return e.id === id; }); }
   function sortEv(a, b) { return (a.date + a.time).localeCompare(b.date + b.time); }
+  // Nome/horário do culto tocável (só admin): abre a edição rápida.
+  function qe(e, f, inner) {
+    return isAdmin() ? '<span class="qe" data-action="ev-quick" data-id="' + e.id + '" data-f="' + f + '" role="button" title="Toque para mudar">' + inner + '</span>' : inner;
+  }
+  // Horário padrão de um dia da semana (Criar cultos do mês).
+  function horaDia(wd) { return (db.org.horas || {})[wd] || db.org.cultoHora || '19:30'; }
   function unavailableOn(m, date) {
     if (!m) return false;
     if ((m.weekdays || []).indexOf(pd(date).getDay()) >= 0) return true;
@@ -631,8 +637,8 @@
       var minhas = memberRolesIn(ev, db.meId);
       html += '<div class="prox-h"><div class="t">' + (ms ? 'Seu próximo culto' : 'Próximo culto') + '</div><span class="falta">' + faltam(ev.date) + '</span></div>' +
         '<div class="prox-d">' + esc(fmtLong(ev.date)) + '</div>' +
-        '<div class="mut">' + esc(ev.title) + (minhas.length ? ' · você no ' + esc(minhas.join(' + ').toLowerCase()) : (ev.published ? '' : ' · rascunho')) + '</div>' +
-        '<div class="mini ic"><span>' + ico('relogio') + esc(hhmm(ev.time)) + '</span><span>' + ico('musica') + musicasNo(ev).length + ' músicas</span><span>' + ico('pessoas') + pessoasNo(ev).length + ' na escala</span>' +
+        '<div class="mut">' + qe(ev, 'title', esc(ev.title)) + (minhas.length ? ' · você no ' + esc(minhas.join(' + ').toLowerCase()) : (ev.published ? '' : ' · rascunho')) + '</div>' +
+        '<div class="mini ic"><span>' + ico('relogio') + qe(ev, 'time', esc(hhmm(ev.time))) + '</span><span>' + ico('musica') + musicasNo(ev).length + ' músicas</span><span>' + ico('pessoas') + pessoasNo(ev).length + ' na escala</span>' +
         (function () { var en = ensaioDe(ev); return en ? '<span>' + ico('agenda') + 'Ensaio ' + DIAS_C[pd(en.date).getDay()].toLowerCase() + ' ' + esc(hhmm(en.time)) + '</span>' : ''; })() + '</div>' +
         (ms ? '<div class="prox-st' + (ms.status === 'confirmado' ? ' ok' : ms.status === 'troca' || ms.status === 'recusado' ? ' warn' : '') + '"><i></i>' +
           (ms.status === 'confirmado' ? 'Presença confirmada' : ms.status === 'troca' ? 'Você pediu troca' : ms.status === 'recusado' ? 'Você avisou que não pode' : 'Aguardando sua confirmação na escala do dia') + '</div>' : '') +
@@ -674,7 +680,7 @@
       lista = doMes.length ? '<ul class="list pl" style="margin-top:4px">' + doMes.map(function (e) {
         var d = pd(e.date), mine = e.slots.some(function (x) { return x.memberId === db.meId; });
         return '<li class="pes tap' + (e.date === cal.sel ? ' eu' : '') + '" data-action="cal-dia" data-v="' + e.date + '"><div class="date' + (mine ? ' meu' : '') + '"><b>' + d.getDate() + '</b><span>' + DIAS_C[d.getDay()] + '</span></div>' +
-          '<div class="grow"><div class="name ell">' + esc(e.title) + '</div><div class="sub">' + esc(hhmm(e.time)) + (mine ? ' · você está escalado' : '') + (e.published ? '' : ' · rascunho') + '</div></div><span class="chev">›</span></li>';
+          '<div class="grow"><div class="name ell">' + qe(e, 'title', esc(e.title)) + '</div><div class="sub">' + qe(e, 'time', esc(hhmm(e.time))) + (mine ? ' · você está escalado' : '') + (e.published ? '' : ' · rascunho') + '</div></div><span class="chev">›</span></li>';
       }).join('') + '</ul>' : '<p class="mut" style="margin:6px 0 0">Nenhum culto neste mês.</p>';
     }
     var titulo = cal.modo !== 'sem' ? MESES[cal.mo] + ' ' + cal.y : (function () { var a = pd(cal.sel); a.setDate(a.getDate() - a.getDay()); var b = new Date(a); b.setDate(a.getDate() + 6); return a.getDate() + ' a ' + b.getDate() + ' de ' + MESES[b.getMonth()]; })();
@@ -692,7 +698,7 @@
       var mine = e.slots.find(function (s) { return s.memberId === db.meId; });
       var ppl = pessoasNo(e);
       var semConf = 0;
-      html += (n ? '<hr class="sep">' : '') + '<div class="mini tags ic"><span>' + esc(e.title) + '</span><span>' + ico('relogio') + esc(hhmm(e.time)) + '</span>' + (e.published ? '' : '<span class="rasc">rascunho</span>') + '</div>';
+      html += (n ? '<hr class="sep">' : '') + '<div class="mini tags ic"><span>' + qe(e, 'title', esc(e.title)) + '</span><span>' + ico('relogio') + qe(e, 'time', esc(hhmm(e.time))) + '</span>' + (e.published ? '' : '<span class="rasc">rascunho</span>') + '</div>';
       if (!/ensaio/i.test(e.title)) {
         var en = ensaioDe(e);
         html += '<div class="ens"><span class="ens-ic">' + ico('agenda') + '</span><div><small>ENSAIO</small><div class="' + (en ? '' : 'mut') + '">' +
@@ -1028,8 +1034,8 @@
     var d = pd(e.date);
     return '<li class="item tap" data-action="ev-open" data-id="' + e.id + '">' +
       '<div class="date"><b>' + d.getDate() + '</b><span>' + DIAS_C[d.getDay()] + '</span></div>' +
-      '<div class="grow"><div class="name ell">' + esc(e.title) + '</div>' +
-      '<div class="sub">' + esc(e.time) + ' · ' + filled + '/' + e.slots.length + ' escalados' + (e.published ? '' : ' · <span style="color:var(--a2)">rascunho</span>') + '</div></div>' +
+      '<div class="grow"><div class="name ell">' + qe(e, 'title', esc(e.title)) + '</div>' +
+      '<div class="sub">' + qe(e, 'time', esc(e.time)) + ' · ' + filled + '/' + e.slots.length + ' escalados' + (e.published ? '' : ' · <span style="color:var(--a2)">rascunho</span>') + '</div></div>' +
       (mine ? '<span class="st st-' + mine.status + '">' + STATUS[mine.status] + '</span>' : '') + '</li>';
   }
 
@@ -1065,9 +1071,9 @@
     ui.evBusca = 0;
     if (!e) { location.hash = '#/escalas'; return; }
     var admin = isAdmin();
-    var html = '<header class="top"><a class="back" href="#/escalas">‹ Escalas</a><div class="row"><h1>' + esc(e.title) + '</h1>' +
+    var html = '<header class="top"><a class="back" href="#/escalas">‹ Escalas</a><div class="row"><h1>' + qe(e, 'title', esc(e.title)) + '</h1>' +
       (admin ? '<button class="btn ghost sm" data-action="ev-edit" data-id="' + e.id + '">Editar</button>' : '') + '</div>' +
-      '<small>' + fmtLong(e.date) + ' · ' + esc(e.time) + (e.published ? '' : ' · <b style="color:var(--a)">rascunho</b>') + '</small></header>';
+      '<small>' + fmtLong(e.date) + ' · ' + qe(e, 'time', esc(e.time)) + (e.published ? '' : ' · <b style="color:var(--a)">rascunho</b>') + '</small></header>';
     if (e.notes) html += '<section class="card"><div class="t">Observações</div><div style="white-space:pre-wrap">' + esc(e.notes) + '</div></section>';
 
     // agrupado por equipe
@@ -1124,7 +1130,7 @@
   function sheetEvent(e, pre) {
     var isNew = !e;
     var wd0 = (db.org.cultoDias || [0])[0];
-    e = e || pre || { title: 'Culto de ' + DIAS[wd0].toLowerCase(), date: nextWeekday(wd0), time: db.org.cultoHora || '19:30', notes: '' };
+    e = e || pre || { title: 'Culto de ' + DIAS[wd0].toLowerCase(), date: nextWeekday(wd0), time: horaDia(wd0), notes: '' };
     var html = '<h2>' + (isNew ? 'Novo evento' : 'Editar evento') + '</h2><form id="f-event" data-id="' + (e.id || '') + '">' +
       '<label for="e-title">Nome</label><input type="text" id="e-title" required value="' + esc(e.title) + '" list="e-sug">' +
       '<datalist id="e-sug">' + DIAS.map(function (d) { return '<option>Culto de ' + d.toLowerCase() + '</option>'; }).join('') + '<option>Ensaio</option><option>Culto de jovens</option><option>Santa ceia</option></datalist>' +
@@ -1160,7 +1166,9 @@
       '<form id="f-month"><label for="mo-m">Mês</label><select id="mo-m">' + opts + '</select><label>Dias da semana</label><div class="chips">';
     var cd = db.org.cultoDias || [0];
     DIAS.forEach(function (n, i) { html += '<label class="pill"><input type="checkbox" name="mwd" value="' + i + '"' + (cd.indexOf(i) >= 0 ? ' checked' : '') + '><span>' + n + '</span></label>'; });
+    var hd = Object.keys(db.org.horas || {}).map(function (k) { return DIAS[k] + ' ' + hhmm(db.org.horas[k]); });
     html += '</div><label for="mo-t">Horário</label><input type="time" id="mo-t" value="' + esc(db.org.cultoHora || '19:30') + '" required>' +
+      (hd.length ? '<p class="mut" style="margin:4px 0 0">Dias com horário próprio: ' + esc(hd.join(' · ')) + '. Mude tocando no horário de um culto.</p>' : '') +
       '<label class="check"><input type="checkbox" id="mo-auto" checked>Já gerar a escala automática</label>' +
       '<div class="actions"><button type="button" class="btn sec" data-action="close">Cancelar</button><button class="btn" type="submit">Criar</button></div></form>';
     openSheet(html);
@@ -1981,6 +1989,11 @@
     "itens": ["Início mais simples para os membros: cartão grande Seu próximo culto com data, hora e a sua função (Você toca)", "Botões grandes Confirmar e Não posso, e Pedir troca logo abaixo", "Lista Músicas do culto logo depois do cartão (toque para abrir a cifra)", "Calendário do mês e escala do dia foram para o fim da tela", "Cartão Convidar a equipe agora aparece só para o administrador", "Novo interruptor Letra grande em Perfil: deixa os textos maiores no celular", "O link da escala no WhatsApp agora abre direto no culto, com o botão Confirmar", "A tela do administrador continua igual"]
    },
    {
+    "v": "1.0.11",
+    "d": "12/12/2026",
+    "itens": ["Administrador toca no NOME ou no HORÁRIO do culto (no Início, na lista de escalas e na tela do culto) e muda na hora", "Ao mudar o horário, dá para mudar também os próximos cultos do mesmo dia da semana e guardar como horário padrão desse dia", "Criar cultos do mês usa o horário padrão de cada dia (ex.: domingo 19:00, quarta 19:30)", "Ao mudar o nome, sugestões prontas (Culto de oração, Santa ceia...) e opção de mudar os próximos eventos com o mesmo nome"]
+   },
+   {
     "v": "1.0.9",
     "d": "12/12/2026",
     "itens": ["Pedir troca / Não posso agora sugere o substituto na hora: alguém com a mesma função, livre na data e que serviu menos nas escalas publicadas", "Botão para avisar o substituto pelo WhatsApp, com a mensagem pronta e o link do app", "O substituto responde no app (Aceito substituir / Não posso). Se ele não puder, o app já sugere a próxima pessoa", "A troca só vale depois que o líder (administrador) aprova: ao aprovar, o substituto entra na escala já confirmado", "O líder também pode marcar que o substituto aceitou pelo WhatsApp, escolher outra pessoa ou recusar o pedido", "Cartão Trocas no Início e nas pendências (🔔) para quem pediu, para o substituto e para o líder; tela Trocas com tudo em andamento", "Administrador pode tocar em Achar substituto em qualquer pessoa da escala"]
@@ -2246,7 +2259,7 @@
   // Organizado em seções (abas): Resumo, Escalas, Pessoas, Repertório, Ministério e Sistema.
   // Endereço: #/admin/<seção>. Só administradores entram.
   // Ações que mudam o app: só o administrador pode usar (o banco também bloqueia).
-  var ADMIN_ACOES = ['ev-new', 'ev-edit', 'ev-del', 'tr-new', 'tr-aprovar', 'tr-recusar', 'ev-pub', 'ev-unpub', 'ev-auto', 'ev-month', 'ens-new', 'slot-add', 'slot-del', 'slot-edit',
+  var ADMIN_ACOES = ['ev-new', 'ev-quick', 'ev-edit', 'ev-del', 'tr-new', 'tr-aprovar', 'tr-recusar', 'ev-pub', 'ev-unpub', 'ev-auto', 'ev-month', 'ens-new', 'slot-add', 'slot-del', 'slot-edit',
     'ord-add', 'ord-edit', 'ord-del', 'ord-up', 'ord-down', 'song-new', 'song-edit', 'song-del', 'team-add', 'team-edit', 'team-del',
     'role-add', 'role-edit', 'role-del', 'member-add', 'member-del', 'm-approve', 'm-reject', 'logo-pick', 'logo-reset', 'org-edit', 'import', 'adm-harpa', 'acomp-p', 'acomp-m'];
   var ADM_SECOES = [
@@ -2594,6 +2607,25 @@
       case 'ev-month': sheetMonth(); break;
       case 'ev-open': location.hash = '#/escalas/' + id; break;
       case 'ev-edit': sheetEvent(event(id)); break;
+      case 'ev-quick': {
+        var qev = event(id); if (!qev) break;
+        var qf = el.getAttribute('data-f'), qwd = pd(qev.date).getDay(), qdia = DIAS[qwd].toLowerCase();
+        var qh = '<h2>' + (qf === 'time' ? 'Mudar horário' : 'Mudar nome') + '</h2><p class="mut" style="margin-top:0">' + esc(qev.title) + ' · ' + esc(fmtLong(qev.date)) + ' · ' + esc(hhmm(qev.time)) + '</p>' +
+          '<form id="f-quick" data-id="' + qev.id + '" data-f="' + qf + '">';
+        if (qf === 'time') {
+          qh += '<label for="q-v">Novo horário</label><input type="time" id="q-v" required value="' + esc(qev.time) + '">' +
+            '<label class="check"><input type="checkbox" id="q-outros">Mudar também os próximos cultos de ' + qdia + ' que estão às ' + esc(hhmm(qev.time)) + '</label>' +
+            '<label class="check"><input type="checkbox" id="q-padrao">Usar como horário padrão de ' + qdia + ' (Criar cultos do mês)</label>';
+        } else {
+          qh += '<label for="q-v">Novo nome</label><input type="text" id="q-v" required maxlength="60" value="' + esc(qev.title) + '">' +
+            '<div class="chips" style="margin-top:8px">' + ['Culto de ' + qdia, 'Culto de oração', 'Santa ceia', 'Ensaio', 'Culto especial'].map(function (x) { return '<button type="button" class="pill" data-action="q-sug" data-v="' + esc(x) + '"><span>' + esc(x) + '</span></button>'; }).join('') + '</div>' +
+            '<label class="check"><input type="checkbox" id="q-outros">Mudar também os próximos eventos chamados "' + esc(qev.title) + '"</label>';
+        }
+        qh += '<div class="actions"><button type="button" class="btn sec" data-action="close">Cancelar</button><button class="btn" type="submit">Salvar</button></div></form>';
+        openSheet(qh);
+        break;
+      }
+      case 'q-sug': { var qi = document.getElementById('q-v'); if (qi) { qi.value = el.getAttribute('data-v'); qi.focus(); } break; }
       case 'ev-del':
         if (confirm('Excluir este evento e a escala dele?')) {
           db.events = events().filter(function (x) { return x.id !== id; });
@@ -2913,6 +2945,24 @@
       save(); closeSheet(); render(); toast('Salvo');
       return;
     }
+    if (f.id === 'f-quick') {
+      var qe0 = event(f.getAttribute('data-id')); if (!qe0) { closeSheet(); return; }
+      var qfld = f.getAttribute('data-f'), qval = f.querySelector('#q-v').value.trim(), qold = qe0[qfld];
+      if (!qval) return;
+      var qall = [qe0], tq = today(), qwd2 = pd(qe0.date).getDay();
+      if (f.querySelector('#q-outros') && f.querySelector('#q-outros').checked) {
+        events().forEach(function (x) {
+          if (x === qe0 || x.date < tq || x[qfld] !== qold) return;
+          if (qfld === 'time' && pd(x.date).getDay() !== qwd2) return;
+          qall.push(x);
+        });
+      }
+      qall.forEach(function (x) { x[qfld] = qval; });
+      if (qfld === 'time' && f.querySelector('#q-padrao').checked) { db.org.horas = Object.assign({}, db.org.horas || {}); db.org.horas[qwd2] = qval; }
+      save(); closeSheet(); render();
+      toast((qfld === 'time' ? 'Horário' : 'Nome') + ' salvo' + (qall.length > 1 ? ' em ' + qall.length + ' eventos' : ''));
+      return;
+    }
     if (f.id === 'f-event') {
       var eid = f.getAttribute('data-id');
       var ev = eid ? event(eid) : { id: uid(), published: false, slots: [] };
@@ -2942,8 +2992,9 @@
         if (dt.getMonth() !== mo) break;
         if (wds.indexOf(dt.getDay()) < 0) continue;
         var ds = y + '-' + String(mo + 1).padStart(2, '0') + '-' + String(day).padStart(2, '0');
-        if (ds < t0 || events().some(function (x) { return x.date === ds && x.time === tm; })) continue;
-        var ne = { id: uid(), title: 'Culto de ' + DIAS[dt.getDay()].toLowerCase(), date: ds, time: tm, notes: '', published: false,
+        var tmd = (db.org.horas || {})[dt.getDay()] || tm;
+        if (ds < t0 || events().some(function (x) { return x.date === ds && x.time === tmd; })) continue;
+        var ne = { id: uid(), title: 'Culto de ' + DIAS[dt.getDay()].toLowerCase(), date: ds, time: tmd, notes: '', published: false,
           slots: (louvor ? louvor.roles : []).map(function (r) { return { id: uid(), roleId: r.id, memberId: null, status: 'pendente' }; }) };
         events().push(ne);
         if (auto) autoFill(ne, lote);

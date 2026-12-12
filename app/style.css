@@ -504,3 +504,8 @@ a.hi-bell{display:flex;align-items:center;justify-content:center;text-decoration
 .pm-mus .name{font-size:16px}.pm-mus .sub{font-size:14px}
 .pf-lg{display:flex;align-items:center;gap:12px}.pf-lg .grow{flex:1}.pf-lg small{font-size:13px}
 html.lg #app,html.lg .sheet-box{zoom:1.12}
+
+/* v1.0.11: nome/horário do culto tocável (admin) */
+.qe { cursor: pointer; border-bottom: 1px dashed currentColor; }
+.qe::after { content: " ✎"; font-size: .8em; opacity: .55; }
+.qe:hover { opacity: .85; }
