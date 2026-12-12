@@ -2,6 +2,10 @@
 
 A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOES` no `app/app.js`, que aparece no app em Perfil → ver novidades).
 
+## 1.0.25 — 12/12/2026
+- Lista de Músicas/Harpa no visual do modo "☑ Escolher": número pequeno + quadrado com o tom em limão + nome; embaixo cantor · ▶ vídeo / ♪ MP3 · última vez tocada.
+- Mantidos + do repertório, ▶ ouvir, 🖨 e ›. Modo Escolher sem mudança.
+
 ## 1.0.23 — 12/12/2026
 - Músicas: botão "+" discreto ao lado do ▶ (só líder/admin) abre os próximos cultos; tocar no culto põe/tira a música do repertório (ordem do culto). Vira "✓" quando já está no culto escolhido (ou no próximo).
 - ☑ Escolher: botão "+ Culto" põe todas as marcadas de uma vez.

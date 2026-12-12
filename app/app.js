@@ -2257,9 +2257,9 @@
       html += '<section class="card"><ul class="list c2">' + (list.length ? list.map(function (s) {
         if (sel) return '<li class="item tap" data-action="sel-song" data-id="' + s.id + '"><div class="selbox' + (sel[s.id] ? ' on' : '') + '">' + (sel[s.id] ? '✓' : '') + '</div><div class="num">' + nums[s.id] + '</div><div class="key">' + esc(s.key || '–') + '</div>' +
           '<div class="grow"><div class="name ell">' + esc(s.title) + '</div><div class="sub">' + esc(s.artist || (isHarpa(s) ? 'Harpa Cristã' : 'Sem cantor')) + (ytId(s.youtube) ? ' · ▶ vídeo' : '') + '</div></div></li>';
-        return '<li class="item tap mrow" data-action="song-open" data-id="' + s.id + '"><div class="mtile" title="Nº ' + nums[s.id] + '">♪<i>' + nums[s.id] + '</i></div>' +
-          '<div class="grow"><div class="name ell">' + esc(s.title) + '</div><div class="sub">' + esc([s.category || (isHarpa(s) ? 'Harpa Cristã' : ''), s.key ? 'Tom ' + s.key : '', s.artist].filter(Boolean).join(' · ')) +
-          (ult[s.id] ? ' · ' + ultimaTxt(ult[s.id]) : '') + offTag(s) + '</div></div>' + repBtn(s) + playBtn(s) +
+        return '<li class="item tap mrow" data-action="song-open" data-id="' + s.id + '"><div class="num">' + nums[s.id] + '</div><div class="key mkey" title="Tom ' + esc(s.key || '?') + '">' + esc(s.key || '–') + '<i>' + nums[s.id] + '</i></div>' +
+          '<div class="grow"><div class="name ell">' + esc(s.title) + '</div><div class="sub">' + esc([s.artist || (isHarpa(s) ? 'Harpa Cristã' : 'Sem cantor'), temAudio(s) ? '♪ MP3' : ytId(s.youtube) ? '▶ vídeo' : '', ult[s.id] ? ultimaTxt(ult[s.id], true) : ''].filter(Boolean).join(' · ')) +
+          offTag(s) + '</div></div>' + repBtn(s) + playBtn(s) +
           '<button class="rowprint" data-action="print-open" data-what="song" data-id="' + s.id + '" aria-label="Imprimir ' + esc(s.title) + '">🖨</button><span class="chev">›</span></li>';
       }).join('') : '<li class="item mut">Nada encontrado.</li>') + '</ul></section>';
     }
@@ -2793,6 +2793,11 @@
 
   // Histórico de versões (a primeira é a atual). A cada mudança, adicione uma versão no topo e no CHANGELOG.md.
   var VERSOES = [
+   {
+    "v": "1.0.25",
+    "d": "12/12/2026",
+    "itens": ["Lista de Músicas e Harpa com o visual do Escolher: número pequeno, quadrado com o TOM em destaque, nome e embaixo o cantor com ▶ vídeo ou ♪ MP3", "Botões +, ▶, imprimir e a seta continuam no mesmo lugar"]
+   },
    {
     "v": "1.0.23",
     "d": "12/12/2026",

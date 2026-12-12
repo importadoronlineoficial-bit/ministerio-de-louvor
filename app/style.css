@@ -609,3 +609,11 @@ body.tem-player .toast{bottom:calc(200px + var(--safe-b))}
 .rep-l .item.rep-on .name{color:var(--a)}
 .list.c2>.item,.list.c2 .grow{min-width:0}
 .list.c2 .sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 1.0.25: lista de Músicas com o tom no quadrado (visual do Escolher) */
+.mkey{position:relative}
+.mkey i{display:none;position:absolute;right:-5px;bottom:-5px;min-width:18px;height:18px;padding:0 4px;border-radius:999px;background:#0A2A34;color:var(--mut);font-size:10px;font-style:normal;font-weight:800;line-height:18px;text-align:center}
+@media (max-width:560px){
+  .mrow{gap:8px}
+  .mrow>.num{display:none}
+  .mkey i{display:block}
+}
