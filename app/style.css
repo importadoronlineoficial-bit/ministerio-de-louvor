@@ -516,3 +516,18 @@ html.lg #app,html.lg .sheet-box{zoom:1.12}
 .ens.tap:active{background:#ffffff14}
 .ens .grow{flex:1;min-width:0}
 .ens-obs{color:var(--mut);font-size:13px;margin-top:2px}
+/* relatórios (v1.0.16) */
+.rel-chip{cursor:pointer;font-size:13px;padding:7px 12px}
+.rel-chip input{display:none}
+.rel-ck{display:flex;flex-direction:column;gap:2px;margin:4px 0 6px}
+.rel-ck label{display:flex;align-items:center;gap:10px;margin:0;padding:8px 4px;border-bottom:1px solid var(--soft);font-weight:600;color:var(--tx);cursor:pointer}
+.rel-ck label:last-child{border-bottom:0}
+.rel-ck input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:var(--a);margin:0}
+.rel-ck small{display:block;font-weight:400;color:var(--mut);font-size:12px}
+.rel-ck .av.sm{width:30px;height:30px;font-size:11px}
+.rel-notou{display:flex;flex-direction:column;gap:6px;margin:4px 0 6px}
+.rel-sug{text-align:left;border:1px dashed var(--s);background:transparent;color:var(--tx);border-radius:10px;padding:8px 10px;font-size:13px;cursor:pointer}
+.rel-sug.used,.chip.used{opacity:.45}
+.rel-ol{margin:4px 0 0;padding-left:22px}
+.rel-txt{white-space:pre-wrap;background:var(--soft);border-radius:10px;padding:10px 12px}
+.rel-txt.warn{border-left:3px solid var(--a)}

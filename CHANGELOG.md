@@ -2,6 +2,15 @@
 
 A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOES` no `app/app.js`, que aparece no app em Perfil → ver novidades).
 
+## 1.0.16 — 12/12/2026
+- Nova tela **Relatórios** (só líder e administrador): Perfil → Relatórios, ou Painel do admin → Resumo/Escalas.
+- **Relatório do culto**: o app já preenche quem estava escalado e as músicas da ordem do culto; o líder desmarca quem faltou e as músicas que não foram, dá uma nota (Ótimo / Bom / Regular / Precisa melhorar) e escreve "O que foi bem" e "Sugestões / o que mudar".
+- Sugestões prontas para tocar (tom alto, atraso, som, retorno, faltou ensaio...).
+- "O app notou": avisos automáticos (quem não confirmou, trocas, função sem ninguém, sem ensaio, música repetida em menos de 30 dias, música sem tom).
+- Lista dos cultos com busca por mês; enviar o relatório no WhatsApp; aviso "Fazer relatório" nas pendências.
+- **Quem serviu**: quantas vezes cada pessoa serviu no mês ou no ano (só escalas publicadas de cultos que já aconteceram; quem disse "não posso" ou faltou não conta).
+- Dados ficam nas configurações do ministério (`settings.relatorios`), sem tabela nova. Para o líder (não admin) salvar, o `supabase/lider.sql` agora também libera `relatorios`.
+
 ## 1.0.15 — 12/12/2026
 - Novo papel de **Líder**, entre Membro e Administrador.
 - O administrador escolhe quem é líder em Equipe (toca no membro → marca "Líder").

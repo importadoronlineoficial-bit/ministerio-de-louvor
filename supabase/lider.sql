@@ -1,4 +1,4 @@
--- louvorHup v1.0.15 — papel de LÍDER
+-- louvorHup v1.0.15/1.0.16 — papel de LÍDER (1.0.16: líder também salva os relatórios dos cultos)
 -- Cole tudo no Supabase → SQL Editor → Run. Pode rodar mais de uma vez sem problema.
 -- Quem é líder fica em orgs.settings.lideres (lista de ids). Só o administrador muda essa lista.
 
@@ -46,7 +46,7 @@ create policy "lider insere" on public.event_status for insert with check (publi
 create policy "lider altera" on public.event_status for update using (public.is_org_lider(org_id)) with check (public.is_org_lider(org_id));
 create policy "lider apaga" on public.event_status for delete using (public.is_org_lider(org_id));
 
--- 5) Ministério: líder só grava a decisão das trocas e o histórico de músicas tocadas (settings.trocas e settings.hist). O resto continua só do admin.
+-- 5) Ministério: líder só grava a decisão das trocas, o histórico de músicas tocadas e os relatórios dos cultos (settings.trocas, settings.hist e settings.relatorios). O resto continua só do admin.
 drop policy if exists "lider altera" on public.orgs;
 create policy "lider altera" on public.orgs for update using (public.is_org_lider(id)) with check (public.is_org_lider(id));
 create or replace function public.guard_org_lider()
@@ -54,7 +54,7 @@ returns trigger language plpgsql set search_path to '' as $$
 begin
   if current_user in ('authenticated', 'anon') and not public.is_org_admin(old.id) then
     if (to_jsonb(new) - 'settings' - 'updated_at') is distinct from (to_jsonb(old) - 'settings' - 'updated_at')
-       or (coalesce(new.settings, '{}'::jsonb) - 'trocas' - 'hist') is distinct from (coalesce(old.settings, '{}'::jsonb) - 'trocas' - 'hist') then
+       or (coalesce(new.settings, '{}'::jsonb) - 'trocas' - 'hist' - 'relatorios') is distinct from (coalesce(old.settings, '{}'::jsonb) - 'trocas' - 'hist' - 'relatorios') then
       raise exception 'Somente o administrador pode alterar isso';
     end if;
   end if;

@@ -125,7 +125,7 @@
   function toRows(d) {
     var r = { orgs: {}, members: {}, teams: {}, events: {}, songs: {}, event_status: {} };
     if (!d) return r;
-    r.orgs[d.org.id] = { id: d.org.id, name: d.org.name, settings: { cultoDias: d.org.cultoDias || [0], cultoHora: d.org.cultoHora || '19:30', logo: d.org.logo || '', cores: d.org.cores || {}, trocas: d.org.trocas || {}, horas: d.org.horas || {}, lideres: d.org.lideres || [] } };
+    r.orgs[d.org.id] = { id: d.org.id, name: d.org.name, settings: { cultoDias: d.org.cultoDias || [0], cultoHora: d.org.cultoHora || '19:30', logo: d.org.logo || '', cores: d.org.cores || {}, trocas: d.org.trocas || {}, horas: d.org.horas || {}, lideres: d.org.lideres || [], relatorios: d.org.relatorios || {} } };
     d.members.forEach(function (m) {
       r.members[m.id] = { id: m.id, org_id: d.org.id, name: m.name || '', phone: m.phone || '', admin: !!m.admin,
         email: m.email ? String(m.email).trim().toLowerCase() : null,
@@ -175,7 +175,7 @@
     (statuses || []).forEach(function (x) { stOf[x.event_id + '|' + x.member_id] = x.status; });
     return {
       version: 2,
-      org: { id: org.id, name: org.name, code: org.code, createdAt: org.created_at, cultoDias: st.cultoDias || [0], cultoHora: st.cultoHora || '19:30', logo: st.logo || '', cores: st.cores || {}, trocas: st.trocas || {}, horas: st.horas || {}, lideres: st.lideres || [] },
+      org: { id: org.id, name: org.name, code: org.code, createdAt: org.created_at, cultoDias: st.cultoDias || [0], cultoHora: st.cultoHora || '19:30', logo: st.logo || '', cores: st.cores || {}, trocas: st.trocas || {}, horas: st.horas || {}, lideres: st.lideres || [], relatorios: st.relatorios || {} },
       meId: me.id,
       teams: teams.map(function (t) { return { id: t.id, name: t.name, leaderId: t.leader_id, roles: t.roles || [] }; }),
       pending: members.filter(function (m) { return !m.approved; }).map(function (m) { return { id: m.id, name: m.name, user: emailToUser(m.email || '') }; }),
@@ -276,6 +276,8 @@
             if (r.error) return r;
             var st = Object.assign({}, r.data.settings || {}, { trocas: mine.trocas || {} });
             if (mine.hist) st.hist = mine.hist;
+            st.relatorios = mergeRels((r.data.settings || {}).relatorios, mine.relatorios);
+            db.org.relatorios = st.relatorios;
             return sb.from('orgs').update({ settings: st }).eq('id', oid);
           }));
           done.push([t, oid, now[t][oid]]);
@@ -294,7 +296,17 @@
       }
       if (up.length) {
         var list = up.map(function (id) { return rows[t][id]; });
-        if (t === 'orgs') jobs.push(sb.from('orgs').update({ name: list[0].name, settings: list[0].settings }).eq('id', list[0].id));
+        if (t === 'orgs') {
+          // Os relatórios dos cultos podem ter sido feitos por um líder agora há pouco: junta antes de gravar.
+          var og = list[0];
+          jobs.push(sb.from('orgs').select('settings').eq('id', og.id).single().then(function (r) {
+            if (r.error) return r;
+            var st = Object.assign({}, og.settings, { relatorios: mergeRels((r.data.settings || {}).relatorios, og.settings.relatorios) });
+            db.org.relatorios = st.relatorios;
+            return sb.from('orgs').update({ name: og.name, settings: st }).eq('id', og.id);
+          }));
+          up.forEach(function (id) { done.push([t, id, now[t][id]]); });
+        }
         else if (t === 'events') {
           // Escala que já existe: só grava se ninguém mexeu nela desde a última vez que o app buscou.
           var fresh = [];
@@ -617,6 +629,7 @@
       else if (isLider()) p.push({ txt: 'Troca para aprovar: ' + (de ? de.name : '?') + ' → ' + (s ? s.name : 'sem substituto') + ' · ' + quando, href: '#/trocas' });
       else if (tr.from === db.meId) p.push({ txt: 'Seu pedido de troca: ' + trocaEstado(tr).txt.toLowerCase() + ' · ' + quando, href: '#/trocas' });
     });
+    if (isLider()) relSemFazer().forEach(function (e) { p.push({ txt: 'Fazer relatório do culto: ' + e.title + ' · ' + fmtDate(e.date), href: '#/relatorios' }); });
     if (isAdmin()) {
       if ((db.pending || []).length) p.push({ txt: db.pending.length + ' pedido(s) para entrar no ministério', href: '#/equipe/membros' });
       events().filter(function (e) { return e.date >= t && e.date <= iso(new Date(Date.now() + 14 * 864e5)); }).sort(sortEv).forEach(function (e) {
@@ -1169,6 +1182,7 @@
     });
     if (!e.slots.length) html += '<section class="card center"><p class="mut">Nenhuma função nesta escala ainda.</p></section>';
     html += orderHtml(e);
+    html += relCard(e);
 
     if (admin) {
       var empty = e.slots.filter(function (s) { return !s.memberId; }).length;
@@ -2042,6 +2056,11 @@
   // Histórico de versões (a primeira é a atual). A cada mudança, adicione uma versão no topo e no CHANGELOG.md.
   var VERSOES = [
    {
+    "v": "1.0.16",
+    "d": "12/12/2026",
+    "itens": ["Nova tela Relatórios (só líder e administrador): em Perfil → Relatórios ou no Painel do admin", "Relatório do culto: depois do culto, o app já preenche quem estava escalado e as músicas da ordem do culto", "O líder só confere (desmarca quem faltou e as músicas que não foram) e dá uma nota: Ótimo, Bom, Regular ou Precisa melhorar", "Campos O que foi bem e Sugestões / o que mudar, com sugestões prontas para tocar (tom alto, atraso, som, retorno...)", "O app notou: avisos automáticos do culto (quem não confirmou, trocas, função sem ninguém, sem ensaio, música repetida em menos de 30 dias, música sem tom)", "Lista de relatórios com busca por mês, e botão para enviar o relatório no WhatsApp", "Aviso Fazer relatório do culto nas pendências do líder e do admin", "Quem serviu: quantas vezes cada pessoa serviu no mês ou no ano, com as funções, só escalas publicadas de cultos que já aconteceram"]
+   },
+   {
     "v": "1.0.15",
     "d": "12/12/2026",
     "itens": ["Novo papel de LÍDER, entre membro e administrador", "O administrador escolhe quem é líder em Equipe: toca no membro e marca Líder", "Líder monta o repertório (ordem do culto), cadastra e edita músicas e aprova ou recusa trocas", "Líder não mexe na equipe, nas contas, nas escalas nem no Painel do admin", "Selo LÍDER aparece ao lado do nome em Equipe e no Perfil", "Membro comum continua só vendo repertório e músicas"]
@@ -2323,6 +2342,191 @@
       '<button class="btn sec full" data-action="close" style="margin-top:14px">Fechar</button>';
     openSheet(html);
   }
+  // ---------- relatórios (líder e administrador) ----------
+  // Relatório do culto: fica em org.relatorios[idDoCulto] (configurações do ministério).
+  // O app já preenche quem estava escalado e as músicas da ordem do culto; o líder só ajusta e escreve as observações.
+  // "Quem serviu": conta, por pessoa, os cultos que já aconteceram nas escalas publicadas.
+  var REL_NOTAS = [['otimo', '😀 Ótimo'], ['bom', '🙂 Bom'], ['regular', '😐 Regular'], ['melhorar', '😕 Precisa melhorar']];
+  var REL_SUG = ['Tom alto demais para quem cantou', 'Começou atrasado', 'Som baixo ou microfone falhando', 'Retorno (caixa de som do palco) ruim', 'Faltou ensaio', 'Música nova precisa de mais ensaio', 'Equipe chegou cedo, passagem de som tranquila', 'Repertório combinou com a pregação'];
+  function ehEnsaio(e) { return /ensaio/i.test(e.title || ''); }
+  function rels() { db.org.relatorios = db.org.relatorios || {}; return db.org.relatorios; }
+  function relDe(evId) { var r = rels()[evId]; return r && !r.del ? r : null; }
+  // Junta os relatórios do banco com os deste aparelho (fica o mais recente de cada culto).
+  function mergeRels(a, b) {
+    var out = Object.assign({}, a || {});
+    Object.keys(b || {}).forEach(function (k) { if (!out[k] || String(b[k].em || '') >= String(out[k].em || '')) out[k] = b[k]; });
+    return out;
+  }
+  // Cultos que já aconteceram (publicados, sem ensaio), do mais novo para o mais antigo.
+  function cultosPassados() {
+    var t = today();
+    return events().filter(function (e) { return e.published && e.date <= t && !ehEnsaio(e); }).sort(sortEv).reverse();
+  }
+  function relSemFazer() {
+    var lim = iso(new Date(Date.now() - 10 * 864e5));
+    return cultosPassados().filter(function (e) { return e.date >= lim && !relDe(e.id) && pessoasNo(e).length; });
+  }
+  // O que o app percebeu sozinho sobre o culto (o líder escolhe o que vai para as observações).
+  function relNotou(e) {
+    var n = [];
+    var semConf = pessoasNo(e).filter(function (mid) { var s = e.slots.find(function (x) { return x.memberId === mid; }); return !s.status || s.status === 'pendente'; });
+    if (semConf.length) n.push(semConf.length + ' pessoa(s) não confirmaram antes do culto: ' + semConf.map(function (id) { var m = member(id); return m ? m.name : '?'; }).join(', '));
+    var nao = e.slots.filter(function (x) { return x.memberId && (x.status === 'recusado' || x.status === 'troca'); });
+    if (nao.length) n.push(nao.length + ' pedido(s) de troca ou "não posso" neste culto');
+    var vazias = e.slots.filter(function (x) { return !x.memberId; }).map(function (x) { var r = role(x.roleId); return r ? r.role.name : '?'; });
+    if (vazias.length) n.push('Ficou sem ninguém: ' + vazias.join(', '));
+    if (!ensaioDe(e)) n.push('Não teve ensaio marcado no app para este culto');
+    var mus = musicasNo(e);
+    if (!mus.length) n.push('A ordem do culto não tinha músicas cadastradas');
+    var ini = iso(new Date(pd(e.date).getTime() - 30 * 864e5));
+    mus.forEach(function (o) {
+      var antes = events().filter(function (x) { return x !== e && x.published && !ehEnsaio(x) && x.date < e.date && x.date >= ini && (x.order || []).some(function (y) { return y.songId === o.songId; }); }).sort(sortEv).pop();
+      if (antes) n.push('"' + song(o.songId).title + '" também foi tocada em ' + fmtDate(antes.date) + ' (menos de 30 dias)');
+    });
+    var semTom = mus.filter(function (o) { return !o.key && !song(o.songId).key; });
+    if (semTom.length) n.push('Música(s) sem tom definido: ' + semTom.map(function (o) { return song(o.songId).title; }).join(', '));
+    return n;
+  }
+  // Quem serviu de fato no culto: o relatório (se existir) manda; senão, a escala sem quem disse "não posso".
+  function serviramNo(e) {
+    var r = relDe(e.id), out = {};
+    e.slots.forEach(function (s) {
+      if (!s.memberId) return;
+      if (r ? (r.faltas || []).indexOf(s.memberId) >= 0 : (s.status === 'recusado' || s.status === 'troca')) return;
+      var rr = role(s.roleId); (out[s.memberId] = out[s.memberId] || []).push(rr ? rr.role.name : 'Outra');
+    });
+    return out;
+  }
+  function relTexto(e) {
+    var r = relDe(e.id) || {}, nota = REL_NOTAS.find(function (x) { return x[0] === r.nota; });
+    var L = ['📋 *Relatório do culto*', '*' + e.title + '* · ' + fmtLong(e.date), ''];
+    if (nota) L.push('Como foi: ' + nota[1], '');
+    var sv = serviramNo(e);
+    L.push('*Quem serviu*'); Object.keys(sv).forEach(function (mid) { var m = member(mid); L.push('• ' + (m ? m.name : '?') + ' (' + sv[mid].join(' + ') + ')'); });
+    if ((r.faltas || []).length) L.push('Faltou: ' + r.faltas.map(function (id) { var m = member(id); return m ? m.name : '?'; }).join(', '));
+    if (r.extras) L.push('Ajudou também: ' + r.extras);
+    var tc = (r.tocadas || []).map(song).filter(Boolean);
+    if (tc.length || r.outras) { L.push('', '*Músicas tocadas*'); tc.forEach(function (s, i) { L.push((i + 1) + '. ' + s.title); }); if (r.outras) L.push('Também: ' + r.outras); }
+    if (r.bom) L.push('', '*O que foi bem*', r.bom);
+    if (r.mudar) L.push('', '*Sugestões / o que mudar*', r.mudar);
+    var por = member(r.por); if (por) L.push('', '_Feito por ' + por.name + '_');
+    return L.join('\n');
+  }
+  function sheetRel(evId) {
+    var e = event(evId); if (!e) return;
+    var r = relDe(evId), novo = !r;
+    r = r || { nota: '', faltas: e.slots.filter(function (s) { return s.memberId && (s.status === 'recusado' || s.status === 'troca'); }).map(function (s) { return s.memberId; }),
+      tocadas: musicasNo(e).map(function (o) { return o.songId; }), extras: '', outras: '', bom: '', mudar: '' };
+    var ppl = pessoasNo(e), mus = musicasNo(e).map(function (o) { return o.songId; });
+    (r.tocadas || []).forEach(function (id) { if (mus.indexOf(id) < 0 && song(id)) mus.push(id); });
+    var notou = relNotou(e);
+    var html = '<h2>Relatório do culto</h2><p class="mut" style="margin-top:-6px">' + esc(e.title) + ' · ' + esc(fmtLong(e.date)) + '</p><form id="f-rel" data-ev="' + e.id + '">' +
+      '<label>Como foi o culto?</label><div class="grupos rel-notas" style="margin:0 0 6px">' + REL_NOTAS.map(function (x) {
+        return '<label class="chip rel-chip' + (r.nota === x[0] ? ' on' : '') + '"><input type="radio" name="nota" value="' + x[0] + '"' + (r.nota === x[0] ? ' checked' : '') + '>' + x[1] + '</label>';
+      }).join('') + '</div>' +
+      '<label>Quem serviu <small class="mut">(desmarque quem faltou)</small></label><div class="rel-ck">' + (ppl.length ? ppl.map(function (mid) {
+        var m = member(mid); return '<label><input type="checkbox" name="serviu" value="' + mid + '"' + ((r.faltas || []).indexOf(mid) < 0 ? ' checked' : '') + '><span class="av sm"' + avSty(mid) + '>' + avIn(m) + '</span><span class="grow">' + esc(m ? m.name : '?') + '<small>' + esc(memberRolesIn(e, mid).join(' + ')) + '</small></span></label>';
+      }).join('') : '<p class="mut" style="margin:0">Ninguém estava escalado.</p>') + '</div>' +
+      '<label for="rel-extras">Alguém a mais ajudou? (opcional)</label><input type="text" id="rel-extras" placeholder="Ex.: João no cajón" value="' + esc(r.extras || '') + '">' +
+      '<label>Músicas tocadas <small class="mut">(desmarque as que não foram)</small></label><div class="rel-ck">' + (mus.length ? mus.map(function (sid) {
+        var s = song(sid); return '<label><input type="checkbox" name="tocada" value="' + sid + '"' + ((r.tocadas || []).indexOf(sid) >= 0 ? ' checked' : '') + '><span class="grow">' + esc(s.title) + (s.artist ? '<small>' + esc(s.artist) + '</small>' : '') + '</span></label>';
+      }).join('') : '<p class="mut" style="margin:0">Nenhuma música na ordem do culto.</p>') + '</div>' +
+      '<label for="rel-outras">Outras músicas cantadas na hora (opcional)</label><input type="text" id="rel-outras" placeholder="Ex.: Hino 15, Aleluia" value="' + esc(r.outras || '') + '">';
+    if (notou.length) html += '<label>O app notou <small class="mut">(toque para usar nas sugestões)</small></label><div class="rel-notou">' + notou.map(function (t) {
+      return '<button type="button" class="rel-sug" data-action="rel-usar" data-v="' + esc(t) + '">＋ ' + esc(t) + '</button>';
+    }).join('') + '</div>';
+    html += '<label for="rel-bom">O que foi bem</label><textarea id="rel-bom" rows="2" placeholder="Ex.: equipe unida, todos chegaram no horário">' + esc(r.bom || '') + '</textarea>' +
+      '<label for="rel-mudar">Sugestões / o que mudar</label><textarea id="rel-mudar" rows="3" placeholder="Ex.: baixar meio tom na 2ª música">' + esc(r.mudar || '') + '</textarea>' +
+      '<div class="grupos" style="margin:6px 0 0">' + REL_SUG.map(function (t) { return '<button type="button" class="chip" data-action="rel-usar" data-v="' + esc(t) + '">＋ ' + esc(t) + '</button>'; }).join('') + '</div>' +
+      '<div class="actions"><button type="button" class="btn sec" data-action="close">Cancelar</button><button class="btn" type="submit">' + (novo ? 'Salvar relatório' : 'Salvar alterações') + '</button></div></form>';
+    openSheet(html);
+  }
+  function sheetRelVer(evId) {
+    var e = event(evId), r = relDe(evId); if (!e || !r) return;
+    var nota = REL_NOTAS.find(function (x) { return x[0] === r.nota; }), sv = serviramNo(e);
+    var html = '<h2>Relatório do culto</h2><p class="mut" style="margin-top:-6px">' + esc(e.title) + ' · ' + esc(fmtLong(e.date)) + (nota ? ' · <b style="color:var(--tx)">' + nota[1] + '</b>' : '') + '</p>';
+    html += '<div class="t">Quem serviu (' + Object.keys(sv).length + ')</div><ul class="list">' + Object.keys(sv).map(function (mid) {
+      var m = member(mid); return '<li class="item"><div class="av"' + avSty(mid) + '>' + avIn(m) + '</div><div class="grow"><div class="name">' + esc(m ? m.name : '?') + '</div><div class="sub">' + esc(sv[mid].join(' + ')) + '</div></div></li>';
+    }).join('') + '</ul>';
+    if ((r.faltas || []).length) html += '<p><b>Faltou:</b> ' + esc(r.faltas.map(function (id) { var m = member(id); return m ? m.name : '?'; }).join(', ')) + '</p>';
+    if (r.extras) html += '<p><b>Ajudou também:</b> ' + esc(r.extras) + '</p>';
+    var tc = (r.tocadas || []).map(song).filter(Boolean);
+    html += '<div class="t" style="margin-top:12px">Músicas tocadas</div>' + (tc.length ? '<ol class="rel-ol">' + tc.map(function (s) { return '<li>' + esc(s.title) + '</li>'; }).join('') + '</ol>' : '') + (r.outras ? '<p style="margin-top:4px">Também: ' + esc(r.outras) + '</p>' : '') + (!tc.length && !r.outras ? '<p class="mut">Nenhuma marcada.</p>' : '');
+    if (r.bom) html += '<div class="t" style="margin-top:12px">O que foi bem</div><div class="rel-txt">' + esc(r.bom) + '</div>';
+    if (r.mudar) html += '<div class="t" style="margin-top:12px">Sugestões / o que mudar</div><div class="rel-txt warn">' + esc(r.mudar) + '</div>';
+    var por = member(r.por);
+    html += '<p class="mut" style="font-size:12px">' + (por ? 'Feito por ' + esc(por.name) : '') + (r.em ? ' · ' + esc(fmtDate(r.em.slice(0, 10))) : '') + '</p>' +
+      '<div class="actions"><a class="btn sec" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(relTexto(e)) + '">Enviar no WhatsApp</a><button class="btn" data-action="rel-new" data-ev="' + e.id + '">✎ Editar</button></div>' +
+      (isAdmin() ? '<div class="actions" style="margin-top:0"><button class="btn danger sm" data-action="rel-del" data-ev="' + e.id + '">Apagar relatório</button></div>' : '') +
+      '<button class="btn sec full" data-action="close" style="margin-top:6px">Fechar</button>';
+    openSheet(html);
+  }
+  // Cartão no culto (tela do culto): só para líder/admin, depois que o culto aconteceu.
+  function relCard(e) {
+    if (!isLider() || !e.published || e.date > today() || ehEnsaio(e)) return '';
+    var r = relDe(e.id), nota = r && REL_NOTAS.find(function (x) { return x[0] === r.nota; });
+    return '<section class="card"><div class="t">Relatório do culto</div>' + (r
+      ? '<p class="mut" style="margin-top:0">Feito' + (nota ? ' · ' + nota[1] : '') + (r.mudar ? ' · tem sugestões' : '') + '.</p><div class="actions" style="margin-top:0"><button class="btn sec sm" data-action="rel-ver" data-ev="' + e.id + '">Ver relatório</button><button class="btn ghost sm" data-action="rel-new" data-ev="' + e.id + '">✎ Editar</button></div>'
+      : '<p class="mut" style="margin-top:0">Como foi? O app já preencheu quem serviu e as músicas. É só conferir e escrever as observações.</p><button class="btn full" data-action="rel-new" data-ev="' + e.id + '">📝 Fazer relatório</button>') + '</section>';
+  }
+  function servidoPeriodo() {
+    var p = ui.serv = ui.serv || { modo: 'mes', y: new Date().getFullYear(), mo: new Date().getMonth() };
+    var pre = p.modo === 'ano' ? String(p.y) : p.y + '-' + String(p.mo + 1).padStart(2, '0');
+    var evs = cultosPassados().filter(function (e) { return e.date.slice(0, pre.length) === pre; });
+    var por = {};
+    db.members.forEach(function (m) { por[m.id] = { m: m, n: 0, funcoes: {} }; });
+    evs.forEach(function (e) {
+      var sv = serviramNo(e);
+      Object.keys(sv).forEach(function (mid) { var x = por[mid]; if (!x) return; x.n++; sv[mid].forEach(function (f) { x.funcoes[f] = (x.funcoes[f] || 0) + 1; }); });
+    });
+    var lista = Object.keys(por).map(function (k) { return por[k]; });
+    return { p: p, titulo: p.modo === 'ano' ? 'Ano de ' + p.y : MESES[p.mo].charAt(0).toUpperCase() + MESES[p.mo].slice(1) + ' de ' + p.y, evs: evs,
+      sim: lista.filter(function (x) { return x.n; }).sort(function (a, b) { return b.n - a.n || a.m.name.localeCompare(b.m.name); }),
+      nao: lista.filter(function (x) { return !x.n; }) };
+  }
+  function servTexto(D) {
+    var L = ['📊 *Quem serviu* · ' + D.titulo, D.evs.length + ' culto(s) realizados', ''];
+    D.sim.forEach(function (x, i) { L.push((i + 1) + '. ' + x.m.name + ': ' + x.n + (x.n === 1 ? ' vez' : ' vezes')); });
+    if (D.nao.length) L.push('', 'Não serviram: ' + D.nao.map(function (x) { return x.m.name; }).join(', '));
+    return L.join('\n');
+  }
+  function viewRelatorios() {
+    if (!isLider()) { location.hash = '#/inicio'; return; }
+    var aba = location.hash.split('/')[2] === 'serviu' ? 'serviu' : 'cultos';
+    var html = '<header class="hi pf"><a class="cal-nav" href="' + (isAdmin() ? '#/admin' : '#/perfil') + '" aria-label="Voltar">‹</a><div class="grow"><b>Relatórios</b><span>Só líderes e administradores veem esta tela</span></div></header>' +
+      '<div class="seg in" style="margin:0 14px 12px"><button class="' + (aba === 'cultos' ? 'on' : '') + '" data-action="rel-aba" data-v="cultos">📋 Cultos</button><button class="' + (aba === 'serviu' ? 'on' : '') + '" data-action="rel-aba" data-v="serviu">📊 Quem serviu</button></div>';
+    if (aba === 'cultos') {
+      var q = ui.relQ || '', todos = cultosPassados();
+      var lista = todos.filter(function (e) { return !q || e.date.slice(0, 7) === q; });
+      var meses = {}; todos.forEach(function (e) { meses[e.date.slice(0, 7)] = 1; });
+      var falta = relSemFazer();
+      if (falta.length) html += '<section class="card rel-falta"><div class="t">Falta fazer</div><div class="adm-list">' + falta.map(function (e) {
+        return '<button class="adm-row" data-action="rel-new" data-ev="' + e.id + '"><span class="adm-ic">📝</span><span class="grow"><b>' + esc(e.title) + ' · ' + esc(fmtDate(e.date)) + '</b><small>Toque para fazer o relatório</small></span><span class="chev">›</span></button>';
+      }).join('') + '</div></section>';
+      html += '<section class="card"><div class="row" style="gap:8px;align-items:center"><div class="t" style="margin:0" >Buscar por mês</div><select id="rel-mes" style="margin:0;flex:1"><option value="">Todos</option>' +
+        Object.keys(meses).sort().reverse().map(function (k) { var p = k.split('-'); return '<option value="' + k + '"' + (k === q ? ' selected' : '') + '>' + MESES[+p[1] - 1].charAt(0).toUpperCase() + MESES[+p[1] - 1].slice(1) + ' de ' + p[0] + '</option>'; }).join('') + '</select></div></section>';
+      html += '<section class="card"><div class="t">Cultos que já aconteceram</div>' + (lista.length ? '<div class="adm-list">' + lista.map(function (e) {
+        var r = relDe(e.id), nota = r && REL_NOTAS.find(function (x) { return x[0] === r.nota; });
+        var sub = r ? (nota ? nota[1] : 'Relatório feito') + ' · ' + Object.keys(serviramNo(e)).length + ' serviram · ' + (r.tocadas || []).length + ' música(s)' + (r.mudar ? ' · tem sugestões' : '') : 'Sem relatório ainda';
+        return '<button class="adm-row" data-action="' + (r ? 'rel-ver' : 'rel-new') + '" data-ev="' + e.id + '"><span class="adm-ic">' + (r ? '📋' : '📝') + '</span><span class="grow"><b>' + esc(e.title) + ' · ' + esc(fmtDate(e.date)) + '</b><small>' + esc(sub) + '</small></span>' + (r ? '<span class="adm-n ok">✓</span>' : '<span class="adm-n">fazer</span>') + '<span class="chev">›</span></button>';
+      }).join('') + '</div>' : '<p class="mut" style="margin:0">Nenhum culto publicado ' + (q ? 'neste mês' : 'já aconteceu') + '.</p>') + '</section>';
+    } else {
+      var D = servidoPeriodo(), max = D.sim.length ? D.sim[0].n : 1;
+      html += '<div class="seg in" style="margin:0 14px 10px"><button class="' + (D.p.modo === 'mes' ? 'on' : '') + '" data-action="serv-modo" data-v="mes">Mês</button><button class="' + (D.p.modo === 'ano' ? 'on' : '') + '" data-action="serv-modo" data-v="ano">Ano</button></div>' +
+        '<section class="card"><div class="row" style="align-items:center"><button class="cal-nav" data-action="serv-mov" data-v="-1" aria-label="Anterior">‹</button><b class="grow center">' + esc(D.titulo) + '</b><button class="cal-nav" data-action="serv-mov" data-v="1" aria-label="Próximo">›</button></div>' +
+        '<div class="stats adm-stats" style="margin-top:10px"><div class="stat"><b>' + D.evs.length + '</b><span>cultos realizados</span></div><div class="stat"><b>' + D.sim.length + '</b><span>pessoas serviram</span></div><div class="stat"><b>' + D.nao.length + '</b><span>não serviram</span></div></div>' +
+        '<p class="mut" style="margin:10px 0 0;font-size:12px">Conta só escalas publicadas de cultos que já aconteceram (ensaios não entram). Quem disse "não posso" ou foi marcado como falta no relatório não conta.</p></section>';
+      html += '<section class="card"><div class="t">Quantas vezes cada um serviu</div>' + (D.sim.length ? '<div class="ac-list">' + D.sim.map(function (x) {
+        var fs = Object.keys(x.funcoes).sort(function (a, b) { return x.funcoes[b] - x.funcoes[a]; }).map(function (f) { return f + ' ' + x.funcoes[f] + 'x'; }).join(' · ');
+        return '<div class="ac-row"><span class="av"' + avSty(x.m.id) + '>' + avIn(x.m) + '</span><span class="grow"><span class="ac-top"><b class="ell">' + esc(x.m.name) + '</b><span>' + x.n + (x.n === 1 ? ' vez' : ' vezes') + '</span></span>' +
+          '<span class="ac-trk"><i class="c" style="width:' + (x.n / max * 100) + '%"></i></span><small>' + esc(fs) + '</small></span></div>';
+      }).join('') + '</div>' : '<p class="mut" style="margin:0">Ninguém serviu neste período.</p>') +
+        (D.nao.length ? '<p class="mut" style="margin:12px 0 0"><b style="color:var(--tx)">Não serviram:</b> ' + esc(D.nao.map(function (x) { return x.m.name; }).join(', ')) + '</p>' : '') + '</section>';
+      if (D.sim.length) html += '<div class="actions" style="margin:0 14px 14px"><a class="btn sec full" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(servTexto(D)) + '">Enviar no WhatsApp</a></div>';
+    }
+    $app.innerHTML = html;
+  }
+
   // ---------- painel do administrador ----------
   // Organizado em seções (abas): Resumo, Escalas, Pessoas, Repertório, Ministério e Sistema.
   // Endereço: #/admin/<seção>. Só administradores entram.
@@ -2331,7 +2535,7 @@
     'ord-add', 'ord-edit', 'ord-del', 'ord-up', 'ord-down', 'song-new', 'song-edit', 'song-del', 'team-add', 'team-edit', 'team-del',
     'role-add', 'role-edit', 'role-del', 'member-add', 'member-del', 'm-approve', 'm-reject', 'logo-pick', 'logo-reset', 'org-edit', 'import', 'adm-harpa', 'acomp-p', 'acomp-m'];
   // Ações liberadas também para o LÍDER (repertório do culto, músicas e aprovar trocas).
-  var LIDER_ACOES = ['ord-add', 'ord-edit', 'ord-del', 'ord-up', 'ord-down', 'song-new', 'song-edit', 'song-del', 'tr-aprovar', 'tr-recusar'];
+  var LIDER_ACOES = ['ord-add', 'ord-edit', 'ord-del', 'ord-up', 'ord-down', 'song-new', 'song-edit', 'song-del', 'tr-aprovar', 'tr-recusar', 'rel-new', 'rel-ver', 'rel-del', 'rel-aba', 'serv-modo', 'serv-mov'];
   var ADM_SECOES = [
     { id: 'resumo', ic: '◉', nome: 'Resumo' },
     { id: 'escalas', ic: '📅', nome: 'Escalas' },
@@ -2387,14 +2591,16 @@
       html += bloco('Atalhos', [
         lin('＋', 'Novo culto ou evento', '', 'data-action="ev-new"'),
         lin('＋', 'Cadastrar música', '', 'data-action="song-new"'),
-        lin('＋', 'Adicionar membro', '', 'data-action="member-add"')]);
+        lin('＋', 'Adicionar membro', '', 'data-action="member-add"'),
+        lin('📋', 'Relatórios', 'Como foi cada culto e quem serviu', 'href="#/relatorios"')]);
     }
 
     if (sec === 'escalas') {
       html += bloco('Montar escalas', [
         lin('＋', 'Novo culto ou evento', 'Criar e montar a escala', 'data-action="ev-new"'),
         lin('📅', 'Gerar cultos do mês', 'Cria os cultos dos dias marcados em Ministério', 'data-action="ev-month"'),
-        lin('▦', 'Ver todas as escalas', 'Editar, escalar automático, publicar', 'href="#/escalas"')]);
+        lin('▦', 'Ver todas as escalas', 'Editar, escalar automático, publicar', 'href="#/escalas"'),
+        lin('📋', 'Relatórios dos cultos', 'Como foi cada culto, observações e quem serviu', 'href="#/relatorios"', tagN(relSemFazer().length, 1))]);
       var prox = futuros.slice(0, 8);
       html += '<section class="card"><div class="t">Próximos cultos</div>' + (prox.length ? '<div class="adm-list">' + prox.map(function (e) {
         var f = faltam(e), tr = trocasDe(e), n = pessoasNo(e).length;
@@ -2460,6 +2666,7 @@
   function viewPerfil() {
     var m = me();
     var html = '<header class="hi pf"><div class="grow"><b>Meu perfil</b><span>As mudanças são salvas na hora</span></div></header>';
+    if (isLider()) html += '<a class="card adm-link" href="#/relatorios"><span class="adm-ic">📋</span><div class="grow"><b>Relatórios</b><small>Como foi cada culto e quem serviu no mês/ano</small></div><span class="chev">›</span></a>';
     if (isAdmin()) html += '<a class="card adm-link" href="#/admin"><span class="adm-ic">🛡</span><div class="grow"><b>Painel do administrador</b><small>Membros, escalas, músicas e configurações do app</small></div><span class="chev">›</span></a>';
     var a = m.avatar || {}, pc = true;
     html += '<section class="card center pf-top"><div class="av xl"' + avSty(m.id) + '>' + avIn(m) + '</div>' +
@@ -2568,6 +2775,27 @@
     else if (ADMIN_ACOES.indexOf(a) >= 0 && !isAdmin()) { toast('Só o administrador pode fazer isso'); return; }
     switch (a) {
       case 'close': closeSheet(); break;
+      case 'rel-new': sheetRel(el.getAttribute('data-ev')); break;
+      case 'rel-ver': sheetRelVer(el.getAttribute('data-ev')); break;
+      case 'rel-usar': {
+        var ta = $box.querySelector('#rel-mudar'), tx = el.getAttribute('data-v');
+        if (ta) { ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + '• ' + tx; el.disabled = true; el.classList.add('used'); }
+        break;
+      }
+      case 'rel-del': {
+        if (!isAdmin()) { toast('Só o administrador pode apagar'); break; }
+        if (!confirm('Apagar este relatório?')) break;
+        rels()[el.getAttribute('data-ev')] = { del: true, em: new Date().toISOString() };
+        save(); closeSheet(); render(); toast('Relatório apagado');
+        break;
+      }
+      case 'rel-aba': location.hash = '#/relatorios/' + el.getAttribute('data-v'); break;
+      case 'serv-modo': ui.serv.modo = el.getAttribute('data-v'); render(); break;
+      case 'serv-mov': {
+        var sp = ui.serv, dv = +el.getAttribute('data-v');
+        if (sp.modo === 'ano') sp.y += dv; else { sp.mo += dv; if (sp.mo < 0) { sp.mo = 11; sp.y--; } if (sp.mo > 11) { sp.mo = 0; sp.y++; } }
+        render(); break;
+      }
       case 'adm-harpa': ui2.tab = 'harpa'; location.hash = '#/musicas'; break;
       case 'pass-set': {
         openSheet('<h2>Criar ou trocar senha</h2><form id="f-pass"><label for="p-new">Nova senha</label><input type="password" id="p-new" required minlength="6" autocomplete="new-password" placeholder="Mínimo 6 caracteres">' +
@@ -2910,6 +3138,17 @@
 
   document.addEventListener('submit', function (e) {
     var f = e.target; e.preventDefault();
+    if (f.id === 'f-rel') {
+      if (!isLider()) { toast('Só o líder ou o administrador pode fazer isso'); return; }
+      var rev = event(f.getAttribute('data-ev')); if (!rev) return;
+      var marc = function (n) { return Array.prototype.filter.call(f.querySelectorAll('input[name=' + n + ']'), function (x) { return x.checked; }).map(function (x) { return x.value; }); };
+      var nt = f.querySelector('input[name=nota]:checked'), serv = marc('serviu');
+      rels()[rev.id] = { nota: nt ? nt.value : '', faltas: pessoasNo(rev).filter(function (mid) { return serv.indexOf(mid) < 0; }), extras: f.querySelector('#rel-extras').value.trim(),
+        tocadas: marc('tocada'), outras: f.querySelector('#rel-outras').value.trim(), bom: f.querySelector('#rel-bom').value.trim(), mudar: f.querySelector('#rel-mudar').value.trim(),
+        por: db.meId, em: new Date().toISOString() };
+      save(); closeSheet(); render(); toast('Relatório salvo');
+      return;
+    }
     if (f.id === 'f-print') {
       var pw = f.querySelector('input[name=pw]:checked'), pv = f.querySelector('input[name=pv]:checked');
       var pargs = [f.getAttribute('data-what'), f.getAttribute('data-id'), f.getAttribute('data-ev'), pv ? pv.value : 's', +f.querySelector('#pr-sz').value, pw ? pw.value : 'todas'];
@@ -3159,6 +3398,8 @@
   });
 
   document.addEventListener('change', function (e) {
+    if (e.target.id === 'rel-mes') { ui.relQ = e.target.value; viewRelatorios(); return; }
+    if (e.target.name === 'nota' && e.target.closest('#f-rel')) { Array.prototype.forEach.call($box.querySelectorAll('.rel-chip'), function (x) { x.classList.toggle('on', x.querySelector('input').checked); }); return; }
     var k = e.target.getAttribute && e.target.getAttribute('data-save');
     if (!k || !db) return;
     var v = e.target.value.trim(), sm = me();
@@ -3187,7 +3428,7 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$sheet.hidden) closeSheet(); });
 
   // ---------- rotas ----------
-  var views = { inicio: viewInicio, escalas: viewEscalas, musicas: viewMusicas, equipe: viewEquipe, perfil: viewPerfil, admin: viewAdmin, trocas: viewTrocas };
+  var views = { inicio: viewInicio, escalas: viewEscalas, musicas: viewMusicas, equipe: viewEquipe, perfil: viewPerfil, admin: viewAdmin, trocas: viewTrocas, relatorios: viewRelatorios };
   function render() {
     applyLogo();
     document.body.setAttribute('data-tab', ((location.hash.replace(/^#\/?/, '') || 'inicio').split('/')[0]) || 'inicio');
