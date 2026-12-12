@@ -2,6 +2,19 @@
 
 A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOES` no `app/app.js`, que aparece no app em Perfil → ver novidades).
 
+## 1.0.9 — 12/12/2026
+- Pedir troca / Não posso agora sugere o substituto na hora: alguém com a mesma função, livre na data e que serviu menos nas escalas publicadas
+- Botão para avisar o substituto pelo WhatsApp, com a mensagem pronta e o link do app
+- O substituto responde no app (Aceito substituir / Não posso). Se ele não puder, o app já sugere a próxima pessoa
+- A troca só vale depois que o líder (administrador) aprova: ao aprovar, o substituto entra na escala já confirmado
+- O líder também pode marcar que o substituto aceitou pelo WhatsApp, escolher outra pessoa ou recusar o pedido
+- Cartão Trocas no Início e nas pendências (🔔) para quem pediu, para o substituto e para o líder; tela Trocas com tudo em andamento
+- Administrador pode tocar em Achar substituto em qualquer pessoa da escala
+
+## 1.0.8 — 12/12/2026
+- Escala automática mais justa: conta só as escalas PUBLICADAS para ver quem serviu menos (rascunhos não contam mais)
+- Ao criar os cultos do mês com escala automática, o rodízio também divide entre os cultos novos do mês
+
 ## 1.0.7 — 10/12/2026
 - Painel do admin organizado em seções: Resumo, Escalas, Pessoas, Repertório, Ministério e Sistema
 - Resumo mostra o que precisa de atenção (pedidos, rascunhos, trocas, confirmações) ou "Tudo em dia"

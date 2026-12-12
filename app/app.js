@@ -119,7 +119,7 @@
   function toRows(d) {
     var r = { orgs: {}, members: {}, teams: {}, events: {}, songs: {}, event_status: {} };
     if (!d) return r;
-    r.orgs[d.org.id] = { id: d.org.id, name: d.org.name, settings: { cultoDias: d.org.cultoDias || [0], cultoHora: d.org.cultoHora || '19:30', logo: d.org.logo || '', cores: d.org.cores || {} } };
+    r.orgs[d.org.id] = { id: d.org.id, name: d.org.name, settings: { cultoDias: d.org.cultoDias || [0], cultoHora: d.org.cultoHora || '19:30', logo: d.org.logo || '', cores: d.org.cores || {}, trocas: d.org.trocas || {} } };
     d.members.forEach(function (m) {
       r.members[m.id] = { id: m.id, org_id: d.org.id, name: m.name || '', phone: m.phone || '', admin: !!m.admin,
         email: m.email ? String(m.email).trim().toLowerCase() : null,
@@ -131,6 +131,8 @@
         var av = m.avatar || {};
         if (av.foto || av.cor || av.icone || m.mainRole) r.members[m.id].unavail = (m.unavail || []).concat([{ _perfil: 1, foto: av.foto || '', cor: av.cor || '', icone: av.icone || '', main: m.mainRole || '' }]);
       }
+      // Pedidos de troca e respostas de substituto também ficam guardados em "unavail" (o app separa).
+      if ((m.trocas || []).length || (m.resps || []).length) r.members[m.id].unavail = r.members[m.id].unavail.concat(m.trocas || [], m.resps || []);
     });
     d.teams.forEach(function (t, i) {
       r.teams[t.id] = { id: t.id, org_id: d.org.id, name: t.name, leader_id: t.leaderId || null, roles: t.roles || [], position: i };
@@ -167,13 +169,14 @@
     (statuses || []).forEach(function (x) { stOf[x.event_id + '|' + x.member_id] = x.status; });
     return {
       version: 2,
-      org: { id: org.id, name: org.name, code: org.code, createdAt: org.created_at, cultoDias: st.cultoDias || [0], cultoHora: st.cultoHora || '19:30', logo: st.logo || '', cores: st.cores || {} },
+      org: { id: org.id, name: org.name, code: org.code, createdAt: org.created_at, cultoDias: st.cultoDias || [0], cultoHora: st.cultoHora || '19:30', logo: st.logo || '', cores: st.cores || {}, trocas: st.trocas || {} },
       meId: me.id,
       teams: teams.map(function (t) { return { id: t.id, name: t.name, leaderId: t.leader_id, roles: t.roles || [] }; }),
       pending: members.filter(function (m) { return !m.approved; }).map(function (m) { return { id: m.id, name: m.name, user: emailToUser(m.email || '') }; }),
       members: members.filter(function (m) { return m.approved; }).map(function (m) {
         return { id: m.id, name: m.name, phone: m.phone || '', admin: m.admin, email: m.email || '', linked: !!m.user_id,
-          roleIds: m.role_ids || [], weekdays: m.weekdays || [], unavail: (m.unavail || []).filter(function (u) { return u && !u._perfil; }),
+          roleIds: m.role_ids || [], weekdays: m.weekdays || [], unavail: (m.unavail || []).filter(function (u) { return u && !u._perfil && !u._troca && !u._resp; }),
+          trocas: (m.unavail || []).filter(function (u) { return u && u._troca; }), resps: (m.unavail || []).filter(function (u) { return u && u._resp; }),
           avatar: perfilDe(m), mainRole: m.main_role || ((m.unavail || []).find(function (u) { return u && u._perfil; }) || {}).main || '' };
       }),
       perfilCols: members.length > 0 && 'avatar' in members[0],
@@ -564,12 +567,19 @@
       var ms = e.slots.find(function (s) { return s.memberId === db.meId; });
       if (ms && (!ms.status || ms.status === 'pendente')) p.push({ txt: 'Confirmar presença: ' + e.title + ' · ' + fmtDate(e.date), href: '#/escalas/' + e.id });
     });
+    trocas().forEach(function (tr) {
+      var sid = subAtual(tr), de = member(tr.from), s = member(sid), quando = tr.ev.title + ' · ' + fmtDate(tr.ev.date);
+      if (sid === db.meId && respDe(tr, sid) == null) p.push({ txt: (de ? de.name : 'Alguém') + ' pediu para você substituir: ' + quando, href: '#/trocas' });
+      else if (isAdmin()) p.push({ txt: 'Troca para aprovar: ' + (de ? de.name : '?') + ' → ' + (s ? s.name : 'sem substituto') + ' · ' + quando, href: '#/trocas' });
+      else if (tr.from === db.meId) p.push({ txt: 'Seu pedido de troca: ' + trocaEstado(tr).txt.toLowerCase() + ' · ' + quando, href: '#/trocas' });
+    });
     if (isAdmin()) {
       if ((db.pending || []).length) p.push({ txt: db.pending.length + ' pedido(s) para entrar no ministério', href: '#/equipe/membros' });
       events().filter(function (e) { return e.date >= t && e.date <= iso(new Date(Date.now() + 14 * 864e5)); }).sort(sortEv).forEach(function (e) {
         if (!e.published) { p.push({ txt: 'Escala em rascunho: ' + e.title + ' · ' + fmtDate(e.date), href: '#/escalas/' + e.id }); return; }
         var falta = pessoasNo(e).filter(function (mid) { var s = e.slots.find(function (x) { return x.memberId === mid; }); return !s.status || s.status === 'pendente'; }).length;
         var troca = e.slots.filter(function (x) { return x.status === 'troca' || x.status === 'recusado'; }).length;
+        troca = e.slots.filter(function (x) { return (x.status === 'troca' || x.status === 'recusado') && !trocaAberta(e, x.memberId); }).length;
         if (troca) p.push({ txt: 'Pedido de troca / não pode: ' + e.title + ' · ' + fmtDate(e.date), href: '#/escalas/' + e.id });
         if (falta) p.push({ txt: falta + ' pessoa(s) sem confirmar: ' + e.title + ' · ' + fmtDate(e.date), href: '#/escalas/' + e.id });
       });
@@ -631,6 +641,10 @@
         '<p class="mut" style="margin-bottom:0">Quando o administrador publicar a escala, ela aparece aqui para você confirmar presença.</p>';
     }
     html += '</section>';
+
+    // trocas em andamento (quem pediu, substituto e líder)
+    var trs = trocas().filter(envolvido);
+    if (trs.length) html += '<section class="card trc"><div class="prox-h"><div class="t">⇄ Trocas</div><a class="btn ghost sm" href="#/trocas">Ver todas</a></div><ul class="list">' + trs.slice(0, 4).map(trocaLinha).join('') + '</ul></section>';
 
     // calendário
     var porDia = {};
@@ -724,14 +738,17 @@
   function memberRolesIn(ev, mid) {
     return ev.slots.filter(function (x) { return x.memberId === mid; }).map(function (x) { var r = role(x.roleId); return r ? r.role.name : '?'; });
   }
-  function timesServed(mid) {
-    return events().reduce(function (n, e) { return n + (e.slots.some(function (s) { return s.memberId === mid; }) ? 1 : 0); }, 0);
+  // Conta só escalas PUBLICADAS (rascunho não entra). 'extra' = escalas novas do mesmo lote
+  // (ex.: "Criar cultos do mês"), para o rodízio também dividir entre elas.
+  function timesServed(mid, skip, extra) {
+    var lista = events().filter(function (e) { return e.published && e !== skip && (extra || []).indexOf(e) < 0; }).concat(extra || []);
+    return lista.reduce(function (n, e) { return n + (e !== skip && e.slots.some(function (s) { return s.memberId === mid; }) ? 1 : 0); }, 0);
   }
-  function autoFill(ev) {
+  function autoFill(ev, extra) {
     // Preenche as vagas vazias: quem tem a função, está livre na data, ainda não está no evento
-    // e serviu menos vezes até agora (para dividir a escala de forma justa).
+    // e serviu menos vezes nas escalas publicadas (para dividir a escala de forma justa).
     var count = {};
-    db.members.forEach(function (m) { count[m.id] = timesServed(m.id); });
+    db.members.forEach(function (m) { count[m.id] = timesServed(m.id, ev, extra); });
     var used = {};
     ev.slots.forEach(function (s) { if (s.memberId) used[s.memberId] = true; });
     var filled = 0;
@@ -760,6 +777,178 @@
     });
     return filled;
   }
+  // ---------- trocas: o app sugere o substituto e o líder aprova ----------
+  // O pedido fica no cadastro de quem pediu (cada membro só pode gravar o próprio cadastro),
+  // a resposta fica no cadastro do substituto, e a decisão do líder (administrador) fica na organização.
+  function decTroca(id) { return (db.org.trocas || {})[id] || {}; }
+  function trocas(todas) {
+    var t = today(), out = [];
+    db.members.forEach(function (m) {
+      (m.trocas || []).forEach(function (x) {
+        var ev = event(x.ev); if (!ev) return;
+        var d = decTroca(x.id);
+        if (!todas && (d.st || ev.date < t)) return;
+        out.push({ id: x.id, from: m.id, ev: ev, tipo: x.tipo, raw: x, dec: d });
+      });
+    });
+    return out.sort(function (a, b) { return sortEv(a.ev, b.ev); });
+  }
+  function trocaById(id) { return trocas(true).find(function (x) { return x.id === id; }); }
+  function trocaAberta(ev, mid) { return trocas().find(function (x) { return x.ev === ev && x.from === mid; }); }
+  // resposta do substituto: true = aceitou, false = não pode, null = ainda não respondeu
+  function respDe(tr, sid) {
+    var ac = tr.dec.aceite || {};
+    if (ac[sid] != null) return ac[sid];
+    var s = member(sid), r = s && (s.resps || []).find(function (x) { return x.troca === tr.id; });
+    return r ? !!r.ok : null;
+  }
+  // quem pode substituir: tem a função, está livre na data, não está na escala; quem serviu menos vem primeiro
+  function candTroca(ev, fromId) {
+    var funcs = ev.slots.filter(function (s) { return s.memberId === fromId; }).map(function (s) { return s.roleId; });
+    var naEscala = pessoasNo(ev);
+    return db.members.filter(function (m) {
+      return m.id !== fromId && naEscala.indexOf(m.id) < 0 && !unavailableOn(m, ev.date) &&
+        funcs.some(function (r) { return (m.roleIds || []).indexOf(r) >= 0; });
+    }).map(function (m) {
+      return { m: m, cobre: funcs.filter(function (r) { return (m.roleIds || []).indexOf(r) >= 0; }).length, total: funcs.length, n: timesServed(m.id, ev) };
+    }).sort(function (a, b) { return b.cobre - a.cobre || a.n - b.n || a.m.name.localeCompare(b.m.name); });
+  }
+  function subAtual(tr) {
+    var pick = tr.raw.sub;
+    if (tr.dec.st === 'aprovada') return tr.dec.sub || pick;
+    if (pick && member(pick) && respDe(tr, pick) !== false && pessoasNo(tr.ev).indexOf(pick) < 0) return pick;
+    var c = candTroca(tr.ev, tr.from).find(function (x) { return respDe(tr, x.m.id) !== false; });
+    return c ? c.m.id : null;
+  }
+  function criarTroca(ev, fromId, tipo) {
+    var m = member(fromId), limite = iso(new Date(Date.now() - 30 * 864e5));
+    m.trocas = (m.trocas || []).filter(function (x) {
+      var e2 = event(x.ev);
+      return e2 && e2.date >= limite && !(x.ev === ev.id && !decTroca(x.id).st);
+    });
+    var c = candTroca(ev, fromId)[0];
+    var x = { _troca: 1, from: '', id: uid(), ev: ev.id, tipo: tipo, sub: c ? c.m.id : null, at: today() };
+    m.trocas.push(x);
+    return x.id;
+  }
+  function foneWa(p) {
+    var d = String(p || '').replace(/\D/g, '');
+    if (d.length === 10 || d.length === 11) d = '55' + d;
+    return d;
+  }
+  function waTroca(tr, sid) {
+    var de = member(tr.from), s = member(sid), ev = tr.ev;
+    var txt = ['🎶 *louvorHup* · ' + db.org.name, '',
+      'Oi, ' + (s ? s.name.split(' ')[0] : '') + '! ' + (de ? de.name : 'Alguém') + ' não vai poder servir no *' + ev.title + '* (' + fmtLong(ev.date) + ' às ' + ev.time + ') como ' + memberRolesIn(ev, tr.from).join(' + ').toLowerCase() + '.',
+      'O louvorHup sugeriu você para substituir. Você pode? 🙏',
+      'Responda no app (Início → Trocas):', location.origin + location.pathname + '#/trocas'].join('\n');
+    return 'https://wa.me/' + foneWa(s && s.phone) + '?text=' + encodeURIComponent(txt);
+  }
+  function trocaEstado(tr) {
+    if (tr.dec.st === 'aprovada') return { txt: 'Aprovada pelo líder', cls: 'confirmado' };
+    if (tr.dec.st === 'recusada') return { txt: 'Recusada pelo líder', cls: 'recusado' };
+    if (tr.dec.st === 'cancelada') return { txt: 'Cancelada', cls: 'pendente' };
+    var sid = subAtual(tr);
+    if (!sid) return { txt: 'Ninguém disponível', cls: 'recusado' };
+    var r = respDe(tr, sid);
+    return r ? { txt: 'Aceitou · falta o líder aprovar', cls: 'troca' } : { txt: 'Aguardando ' + member(sid).name.split(' ')[0], cls: 'pendente' };
+  }
+  function envolvido(tr) { return isAdmin() || tr.from === db.meId || subAtual(tr) === db.meId; }
+  function trocaLinha(tr) {
+    var de = member(tr.from), sid = subAtual(tr), s = member(sid), st = trocaEstado(tr);
+    return '<li class="item tap" data-action="tr-open" data-id="' + tr.id + '">' +
+      '<div class="av"' + avSty(tr.from) + '>' + avIn(de) + '</div>' +
+      '<div class="grow"><div class="name">' + esc(de ? de.name : '?') + ' → ' + esc(s ? s.name : 'sem substituto') + '</div>' +
+      '<div class="sub">' + esc(tr.ev.title) + ' · ' + esc(fmtDate(tr.ev.date)) + ' · ' + esc(memberRolesIn(tr.ev, tr.dec.st === 'aprovada' ? sid : tr.from).join(' + ')) + (tr.ev.published ? '' : ' · rascunho') + '</div></div>' +
+      '<span class="st st-' + st.cls + '">' + esc(st.txt) + '</span></li>';
+  }
+  function sheetTroca(id) {
+    var tr = trocaById(id);
+    if (!tr) { closeSheet(); toast('Pedido não encontrado'); return; }
+    var de = member(tr.from), sid = subAtual(tr), s = member(sid), admin = isAdmin();
+    var eu = tr.from === db.meId, souSub = sid === db.meId, aberta = !tr.dec.st, r = sid ? respDe(tr, sid) : null;
+    var st = trocaEstado(tr);
+    var html = '<h2>Pedido de troca</h2><p class="mut" style="margin-top:0">' + esc(tr.ev.title) + ' · ' + esc(fmtLong(tr.ev.date)) + ' às ' + esc(tr.ev.time) + '</p>' +
+      '<ul class="list"><li class="item"><div class="av"' + avSty(tr.from) + '>' + avIn(de) + '</div><div class="grow"><div class="name">' + esc(de ? de.name : '?') + '</div>' +
+      '<div class="sub">' + (tr.tipo === 'recusado' ? 'Não pode ir' : 'Pediu troca') + ' · ' + esc(memberRolesIn(tr.ev, tr.dec.st === 'aprovada' ? sid : tr.from).join(' + ')) + '</div></div></li>';
+    if (s) {
+      var c = candTroca(tr.ev, tr.from).find(function (x) { return x.m.id === sid; });
+      html += '<li class="item"><div class="av"' + avSty(sid) + '>' + avIn(s) + '</div><div class="grow"><div class="name">' + esc(s.name) + (tr.dec.st === 'aprovada' ? '' : ' <small class="mut">· sugestão do app</small>') + '</div>' +
+        '<div class="sub">' + (c ? 'Serviu ' + c.n + (c.n === 1 ? ' vez' : ' vezes') + ' nas escalas publicadas' + (c.cobre < c.total ? ' · faz só parte das funções' : '') : 'Substituto') + '</div></div>' +
+        '<span class="st st-' + st.cls + '">' + esc(st.txt) + '</span></li>';
+    } else html += '<li class="item"><div class="grow"><div class="name">Ninguém disponível</div><div class="sub">Nenhuma outra pessoa com essa função está livre nesta data.</div></div></li>';
+    html += '</ul>';
+    if (aberta) {
+      if (souSub && r == null) {
+        html += '<p style="margin-bottom:6px"><b>Você pode substituir?</b></p><div class="actions" style="margin-top:0"><button class="btn" data-action="tr-resp" data-v="1" data-id="' + tr.id + '">Aceito substituir</button>' +
+          '<button class="btn sec" data-action="tr-resp" data-v="0" data-id="' + tr.id + '">Não posso</button></div>';
+      }
+      if (s && (eu || admin) && !souSub) {
+        html += '<div class="actions"><a class="btn' + (r ? ' sec' : '') + '" target="_blank" rel="noopener" href="' + waTroca(tr, sid) + '">Avisar ' + esc(s.name.split(' ')[0]) + ' no WhatsApp</a></div>' +
+          (s.phone ? '' : '<p class="mut" style="margin:4px 0 0">' + esc(s.name.split(' ')[0]) + ' não tem WhatsApp no cadastro: o WhatsApp vai pedir para você escolher o contato.</p>');
+      }
+      if (admin) {
+        html += '<div class="t" style="margin-top:16px">Decisão do líder</div>' +
+          (s && r == null && !souSub ? '<div class="actions" style="margin-top:4px"><button class="btn sec sm" data-action="tr-resp" data-v="1" data-id="' + tr.id + '">' + esc(s.name.split(' ')[0]) + ' aceitou pelo WhatsApp</button>' +
+            '<button class="btn sec sm" data-action="tr-resp" data-v="0" data-id="' + tr.id + '">' + esc(s.name.split(' ')[0]) + ' não pode</button></div>' : '') +
+          '<div class="actions"><button class="btn" data-action="tr-aprovar" data-id="' + tr.id + '"' + (s ? '' : ' disabled style="opacity:.5"') + '>Aprovar troca</button>' +
+          '<button class="btn sec" data-action="tr-recusar" data-id="' + tr.id + '">Recusar pedido</button></div>' +
+          '<p class="mut" style="margin:6px 0 0">Ao aprovar, ' + esc(s ? s.name : 'o substituto') + ' entra na escala no lugar de ' + esc(de ? de.name : '?') + ' já como confirmado.</p>';
+      }
+      if (eu || admin) {
+        var outros = candTroca(tr.ev, tr.from).filter(function (x) { return x.m.id !== sid; }).slice(0, 6);
+        if (outros.length) html += '<div class="t" style="margin-top:16px">Escolher outra pessoa</div><ul class="list">' + outros.map(function (x) {
+          var rr = respDe(tr, x.m.id);
+          return '<li class="item"><div class="av"' + avSty(x.m.id) + '>' + avIn(x.m) + '</div><div class="grow"><div class="name">' + esc(x.m.name) + '</div>' +
+            '<div class="sub">Serviu ' + x.n + (x.n === 1 ? ' vez' : ' vezes') + (x.cobre < x.total ? ' · faz só parte das funções' : '') + (rr === false ? ' · disse que não pode' : '') + '</div></div>' +
+            (rr === false ? '' : '<button class="btn ghost sm" data-action="tr-pick" data-id="' + tr.id + '" data-m="' + x.m.id + '">Escolher</button>') + '</li>';
+        }).join('') + '</ul>';
+        html += '<div class="actions"><button class="btn ghost sm" data-action="tr-cancel" data-id="' + tr.id + '">' + (eu ? 'Cancelar pedido (eu vou poder ir)' : 'Cancelar pedido') + '</button></div>';
+      }
+    } else if (tr.dec.st === 'aprovada' && admin && tr.ev.published) {
+      html += '<div class="actions"><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(waText(tr.ev)) + '">Mandar escala atualizada no WhatsApp</a></div>';
+    }
+    html += '<button class="btn sec full" data-action="close" style="margin-top:14px">Fechar</button>';
+    openSheet(html);
+  }
+  // Grava o próprio cadastro na hora (membro comum), antes de buscar os dados de novo no banco.
+  function gravarMeu() {
+    if (isAdmin() || !sb) { save(); return Promise.resolve(); }
+    writeCache();
+    var r = toRows(db).members[db.meId];
+    return sb.from('members').update({ unavail: r.unavail }).eq('id', db.meId).then(function (x) {
+      if (x.error) toast(isNetErr(x.error) ? 'Sem internet: tente de novo quando voltar' : 'Não salvou: ' + errMsg(x.error));
+    });
+  }
+  function aprovarTroca(tr) {
+    var sid = subAtual(tr), sm = member(sid);
+    if (!sm) return false;
+    tr.ev.slots.forEach(function (s) {
+      if (s.memberId !== tr.from) return;
+      if ((sm.roleIds || []).indexOf(s.roleId) >= 0) { s.memberId = sid; s.status = 'confirmado'; }
+      else { s.memberId = null; s.status = 'pendente'; }
+    });
+    tr.ev.slots.forEach(function (s) { if (s.memberId === sid) s.status = 'confirmado'; });
+    decidir(tr, { st: 'aprovada', sub: sid });
+    return true;
+  }
+  function decidir(tr, d) {
+    var lim = iso(new Date(Date.now() - 60 * 864e5)), all = db.org.trocas = db.org.trocas || {};
+    Object.keys(all).forEach(function (k) { if (all[k].d && all[k].d < lim) delete all[k]; });
+    all[tr.id] = Object.assign({}, all[tr.id] || {}, d, { d: tr.ev.date });
+  }
+  function viewTrocas() {
+    var abertas = trocas().filter(envolvido);
+    var t = today(), feitas = trocas(true).filter(function (x) { return x.dec.st && x.ev.date >= t && envolvido(x); });
+    var html = '<header class="top"><a class="back" href="#/escalas">‹ Escalas</a><div class="row"><h1>Trocas</h1></div><small>Substitutos sugeridos pelo app e aprovação do líder</small></header>' +
+      '<section class="card"><div class="t">Pedidos em andamento</div>' +
+      (abertas.length ? '<ul class="list">' + abertas.map(trocaLinha).join('') + '</ul>' : '<p class="mut" style="margin-bottom:0">Nenhum pedido de troca agora 🙌</p>') + '</section>' +
+      (feitas.length ? '<section class="card"><div class="t">Já resolvidos</div><ul class="list">' + feitas.map(trocaLinha).join('') + '</ul></section>' : '') +
+      '<section class="card"><div class="t">Como funciona</div><p class="mut" style="margin:0">Quem toca em <b>Pedir troca</b> ou <b>Não posso</b> recebe na hora uma sugestão de substituto: alguém com a mesma função, livre na data, que serviu menos nas escalas publicadas. ' +
+      'O substituto é avisado pelo WhatsApp e responde no app. A troca só vale depois que o líder (administrador) aprova.</p></section>';
+    $app.innerHTML = html;
+  }
+
   function waText(ev) {
     var lines = ['🎶 *louvorHup* · ' + db.org.name, '', '*' + ev.title + '*', fmtLong(ev.date) + ' às ' + ev.time, ''];
     var seen = {};
@@ -857,7 +1046,13 @@
           '<div class="grow"><div class="name">' + (m ? esc(m.name) : '<span class="mut">A definir</span>') + '</div>' +
           '<div class="sub">' + esc(rolesTxt) + (warn ? ' · <span style="color:var(--bad)">indisponível nesta data</span>' : '') + '</div></div>' +
           (m ? '<span class="st st-' + s.status + '">' + STATUS[s.status] + '</span>' : '') + '</li>';
-        if (isMe && e.published) {
+        var trA = m && trocaAberta(e, m.id);
+        if (m && (trA ? envolvido(trA) : admin)) {
+          html += '<li class="item" style="border:0;padding-top:0"><div class="grow"></div>' + (trA
+            ? '<button class="btn ghost sm" data-action="tr-open" data-id="' + trA.id + '">⇄ Troca: ' + esc(trocaEstado(trA).txt) + '</button>'
+            : '<button class="btn ghost sm" data-action="tr-new" data-ev="' + e.id + '" data-m="' + m.id + '">⇄ Achar substituto</button>') + '</li>';
+        }
+        if (isMe && e.published && !trA) {
           html += '<li class="item" style="border:0;padding-top:0"><div class="actions" style="margin:0;width:100%">' +
             '<button class="btn sm" data-action="slot-status" data-v="confirmado" data-ev="' + e.id + '" data-id="' + s.id + '">Confirmar</button>' +
             '<button class="btn sec sm" data-action="slot-status" data-v="troca" data-ev="' + e.id + '" data-id="' + s.id + '">Pedir troca</button>' +
@@ -874,7 +1069,7 @@
       html += '<section class="card"><div class="t">Montar escala</div>' +
         '<div class="actions" style="margin-top:4px"><button class="btn sec sm" data-action="slot-add" data-ev="' + e.id + '">+ Função</button>' +
         '<button class="btn sm" data-action="ev-auto" data-id="' + e.id + '"' + (empty ? '' : ' disabled style="opacity:.5"') + '>Gerar automática</button></div>' +
-        '<p class="mut" style="margin-bottom:0">A escala automática escolhe quem tem a função, está livre na data e serviu menos vezes.</p></section>';
+        '<p class="mut" style="margin-bottom:0">A escala automática escolhe quem tem a função, está livre na data e serviu menos vezes nas escalas publicadas (rascunhos não contam).</p></section>';
       html += '<section class="card"><div class="t">Publicar</div>' +
         (e.published
           ? '<p class="mut" style="margin-top:0">Escala publicada: a equipe já vê e pode confirmar.</p><div class="actions" style="margin-top:0"><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(waText(e)) + '">Avisar no WhatsApp</a><button class="btn sec" data-action="ev-unpub" data-id="' + e.id + '">Voltar a rascunho</button></div>'
@@ -1739,6 +1934,16 @@
   // Histórico de versões (a primeira é a atual). A cada mudança, adicione uma versão no topo e no CHANGELOG.md.
   var VERSOES = [
    {
+    "v": "1.0.9",
+    "d": "12/12/2026",
+    "itens": ["Pedir troca / Não posso agora sugere o substituto na hora: alguém com a mesma função, livre na data e que serviu menos nas escalas publicadas", "Botão para avisar o substituto pelo WhatsApp, com a mensagem pronta e o link do app", "O substituto responde no app (Aceito substituir / Não posso). Se ele não puder, o app já sugere a próxima pessoa", "A troca só vale depois que o líder (administrador) aprova: ao aprovar, o substituto entra na escala já confirmado", "O líder também pode marcar que o substituto aceitou pelo WhatsApp, escolher outra pessoa ou recusar o pedido", "Cartão Trocas no Início e nas pendências (🔔) para quem pediu, para o substituto e para o líder; tela Trocas com tudo em andamento", "Administrador pode tocar em Achar substituto em qualquer pessoa da escala"]
+   },
+   {
+    "v": "1.0.8",
+    "d": "12/12/2026",
+    "itens": ["Escala automática mais justa: conta só as escalas PUBLICADAS para ver quem serviu menos (rascunhos não contam mais)", "Ao criar os cultos do mês com escala automática, o rodízio também divide entre os cultos novos do mês"]
+   },
+   {
     "v": "1.0.7",
     "d": "10/12/2026",
     "itens": ["Painel do admin organizado em seções: Resumo, Escalas, Pessoas, Repertório, Ministério e Sistema", "Resumo mostra o que precisa de atenção (pedidos, rascunhos, trocas, confirmações) ou \"Tudo em dia\"", "Escalas: lista dos próximos cultos com rascunho, quem falta confirmar e trocas", "Pessoas: aprovar ou recusar pedidos direto no painel e ver quem é administrador", "Repertório: quantas músicas estão sem cifra ou sem vídeo", "Tudo que altera o app (escalas, ensaios, cultos, músicas, membros, foto, dados) fica bloqueado para quem não é administrador", "Nova equipe já nasce como Grupo 1, Grupo 2, Grupo 3... e os grupos aparecem em botões pequenos na tela Equipe", "Acompanhamento dos membros (Painel → Acompanhamento): gráficos de quantas escalas cada um participou, quantas confirmou, recusou ou pediu troca, e as funções que exerceu, com filtro por período"]
@@ -1994,7 +2199,7 @@
   // Organizado em seções (abas): Resumo, Escalas, Pessoas, Repertório, Ministério e Sistema.
   // Endereço: #/admin/<seção>. Só administradores entram.
   // Ações que mudam o app: só o administrador pode usar (o banco também bloqueia).
-  var ADMIN_ACOES = ['ev-new', 'ev-edit', 'ev-del', 'ev-pub', 'ev-unpub', 'ev-auto', 'ev-month', 'ens-new', 'slot-add', 'slot-del', 'slot-edit',
+  var ADMIN_ACOES = ['ev-new', 'ev-edit', 'ev-del', 'tr-new', 'tr-aprovar', 'tr-recusar', 'ev-pub', 'ev-unpub', 'ev-auto', 'ev-month', 'ens-new', 'slot-add', 'slot-del', 'slot-edit',
     'ord-add', 'ord-edit', 'ord-del', 'ord-up', 'ord-down', 'song-new', 'song-edit', 'song-del', 'team-add', 'team-edit', 'team-del',
     'role-add', 'role-edit', 'role-del', 'member-add', 'member-del', 'm-approve', 'm-reject', 'logo-pick', 'logo-reset', 'org-edit', 'import', 'adm-harpa', 'acomp-p', 'acomp-m'];
   var ADM_SECOES = [
@@ -2046,7 +2251,7 @@
       var al = [];
       if (pend) al.push(lin('🙋', pend + ' pedido(s) para entrar', 'Aprovar ou recusar', 'href="#/admin/pessoas"', tagN(pend, 1)));
       if (rasc.length) al.push(lin('📝', rasc.length + ' escala(s) em rascunho', 'Ainda não publicadas para a equipe', 'href="#/admin/escalas"'));
-      if (trocas) al.push(lin('⇄', trocas + ' pedido(s) de troca / não pode', 'Achar substituto', 'href="#/admin/escalas"', tagN(trocas, 1)));
+      if (trocas) al.push(lin('⇄', trocas + ' pedido(s) de troca / não pode', 'Ver substitutos sugeridos', 'href="#/trocas"', tagN(trocas, 1)));
       if (semConf) al.push(lin('⏳', semConf + ' confirmação(ões) pendente(s)', 'Nas escalas publicadas', 'data-action="home-pend"'));
       html += al.length ? bloco('Precisa de atenção', al) : '<section class="card adm-ok"><span>✓</span><div><b>Tudo em dia</b><small>Nenhum pedido, troca ou confirmação pendente.</small></div></section>';
       html += bloco('Atalhos', [
@@ -2363,12 +2568,75 @@
         var ev3 = event(el.getAttribute('data-ev')), sl = ev3.slots.find(function (s) { return s.id === id; });
         var nv = el.getAttribute('data-v');
         ev3.slots.forEach(function (x) { if (x.memberId === sl.memberId) x.status = nv; });
+        // Pedir troca / Não posso: o app já cria o pedido com o substituto sugerido.
+        var trOld = trocaAberta(ev3, sl.memberId), novo = null, mudou = false;
+        if (nv === 'troca' || nv === 'recusado') { if (trOld) { trOld.raw.tipo = nv; mudou = true; } else { novo = criarTroca(ev3, sl.memberId, nv); mudou = true; } }
+        else if (trOld) { var mo = member(sl.memberId); mo.trocas = (mo.trocas || []).filter(function (x) { return x.id !== trOld.id; }); mudou = true; }
         writeCache(); render();
-        sb.rpc('set_my_status', { p_event: ev3.id, p_status: nv }).then(function (r) {
+        (mudou ? gravarMeu() : Promise.resolve()).then(function () { return sb.rpc('set_my_status', { p_event: ev3.id, p_status: nv }); }).then(function (r) {
           if (r.error) toast(isNetErr(r.error) ? 'Sem internet: tente de novo quando voltar' : 'Não salvou: ' + errMsg(r.error));
           else refresh();
         });
-        toast({ confirmado: 'Presença confirmada!', troca: 'Pedido de troca enviado ao líder', recusado: 'Avisamos o líder' }[sl.status]);
+        toast({ confirmado: 'Presença confirmada!', troca: 'Pedido de troca criado. Veja o substituto sugerido', recusado: 'Avisamos o líder. Veja o substituto sugerido' }[sl.status]);
+        if (novo) sheetTroca(novo);
+        break;
+      }
+      case 'tr-open': sheetTroca(id); break;
+      case 'tr-new': {
+        var evn = event(el.getAttribute('data-ev')), mid = el.getAttribute('data-m');
+        evn.slots.forEach(function (x) { if (x.memberId === mid) x.status = 'recusado'; });
+        var nid = criarTroca(evn, mid, 'recusado'); save(); render(); sheetTroca(nid);
+        break;
+      }
+      case 'tr-resp': {
+        var trr = trocaById(id), sid = trr && subAtual(trr), ok = el.getAttribute('data-v') === '1';
+        if (!trr || !sid) break;
+        if (sid === db.meId) {
+          var mr = me();
+          mr.resps = (mr.resps || []).filter(function (x) { var t2 = trocaById(x.troca); return t2 && !t2.dec.st && x.troca !== trr.id; });
+          mr.resps.push({ _resp: 1, from: '', id: uid(), troca: trr.id, ok: ok });
+          gravarMeu().then(function () { refresh(); });
+        } else if (isAdmin()) {
+          var ac = Object.assign({}, trr.dec.aceite || {}); ac[sid] = ok;
+          decidir(trr, { aceite: ac }); save();
+        } else break;
+        toast(ok ? 'Combinado! Agora falta o líder aprovar' : 'Tudo bem. O app já sugeriu outra pessoa');
+        render(); sheetTroca(id);
+        break;
+      }
+      case 'tr-pick': {
+        var trp = trocaById(id); if (!trp) break;
+        trp.raw.sub = el.getAttribute('data-m');
+        if (trp.from === db.meId) gravarMeu().then(function () { refresh(); }); else if (isAdmin()) save(); else break;
+        render(); sheetTroca(id); toast('Substituto trocado');
+        break;
+      }
+      case 'tr-cancel': {
+        var trc = trocaById(id); if (!trc) break;
+        if (trc.from === db.meId) {
+          var mc = me(), evc = trc.ev;
+          mc.trocas = (mc.trocas || []).filter(function (x) { return x.id !== trc.id; });
+          evc.slots.forEach(function (x) { if (x.memberId === db.meId) x.status = 'confirmado'; });
+          gravarMeu().then(function () { return sb.rpc('set_my_status', { p_event: evc.id, p_status: 'confirmado' }); }).then(function () { refresh(); });
+        } else if (isAdmin()) {
+          decidir(trc, { st: 'cancelada' });
+          trc.ev.slots.forEach(function (x) { if (x.memberId === trc.from) x.status = 'pendente'; });
+          save();
+        } else break;
+        closeSheet(); render(); toast('Pedido cancelado');
+        break;
+      }
+      case 'tr-aprovar': {
+        var tra = trocaById(id); if (!tra) break;
+        var nomeSub = (member(subAtual(tra)) || {}).name;
+        if (aprovarTroca(tra)) { save(); render(); sheetTroca(id); toast('Troca aprovada! ' + nomeSub + ' entrou na escala'); }
+        break;
+      }
+      case 'tr-recusar': {
+        var trx = trocaById(id); if (!trx) break;
+        decidir(trx, { st: 'recusada' });
+        trx.ev.slots.forEach(function (x) { if (x.memberId === trx.from) x.status = 'pendente'; });
+        save(); render(); sheetTroca(id); toast('Pedido recusado');
         break;
       }
       case 'unav-open': sheetUnavail(member(id)); break;
@@ -2618,7 +2886,7 @@
       var wds = Array.prototype.map.call(f.querySelectorAll('input[name=mwd]:checked'), function (x) { return +x.value; });
       var tm = f.querySelector('#mo-t').value, auto = f.querySelector('#mo-auto').checked, t0 = today(), made = 0;
       if (wds.length) { db.org.cultoDias = wds; db.org.cultoHora = tm; }
-      var louvor = db.teams[0];
+      var louvor = db.teams[0], lote = [];
       for (var day = 1; day <= 31; day++) {
         var dt = new Date(y, mo, day);
         if (dt.getMonth() !== mo) break;
@@ -2628,7 +2896,8 @@
         var ne = { id: uid(), title: 'Culto de ' + DIAS[dt.getDay()].toLowerCase(), date: ds, time: tm, notes: '', published: false,
           slots: (louvor ? louvor.roles : []).map(function (r) { return { id: uid(), roleId: r.id, memberId: null, status: 'pendente' }; }) };
         events().push(ne);
-        if (auto) autoFill(ne);
+        if (auto) autoFill(ne, lote);
+        lote.push(ne);
         made++;
       }
       save(); closeSheet(); render(); toast(made ? made + ' evento(s) criado(s)' : 'Nenhum dia novo nesse mês');
@@ -2715,7 +2984,7 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$sheet.hidden) closeSheet(); });
 
   // ---------- rotas ----------
-  var views = { inicio: viewInicio, escalas: viewEscalas, musicas: viewMusicas, equipe: viewEquipe, perfil: viewPerfil, admin: viewAdmin };
+  var views = { inicio: viewInicio, escalas: viewEscalas, musicas: viewMusicas, equipe: viewEquipe, perfil: viewPerfil, admin: viewAdmin, trocas: viewTrocas };
   function render() {
     applyLogo();
     document.body.setAttribute('data-tab', ((location.hash.replace(/^#\/?/, '') || 'inicio').split('/')[0]) || 'inicio');

@@ -454,9 +454,10 @@ a.hi-bell{display:flex;align-items:center;justify-content:center;text-decoration
   .nav a:hover{background:#ffffff08;color:var(--tx)}
   .nav a.on{background:var(--soft);color:var(--a)}
   /* Início em duas colunas */
-  body[data-tab=inicio] #app{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto auto auto 1fr;grid-template-areas:"h h" "a c" "b c" "x c" ". c";align-items:start}
+  body[data-tab=inicio] #app{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto auto auto auto 1fr;grid-template-areas:"h h" "a c" "t c" "b c" "x c" ". c";align-items:start}
   body[data-tab=inicio] .hi{grid-area:h;padding-top:18px}
   body[data-tab=inicio] .card.prox{grid-area:a}
+  body[data-tab=inicio] .card.trc{grid-area:t}
   body[data-tab=inicio] .card.calc{grid-area:b}
   body[data-tab=inicio] .card.dia-esc{grid-area:c}
   body[data-tab=inicio] .ini-x{grid-area:x}
