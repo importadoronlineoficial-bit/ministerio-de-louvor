@@ -596,3 +596,4 @@ body.tem-player .toast{bottom:calc(200px + var(--safe-b))}
 .off-ok{color:var(--ok);font-size:12px;font-weight:700}
 .off-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
 .ouv-ev{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
+.pl-hint{color:var(--a)}

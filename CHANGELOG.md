@@ -2,6 +2,12 @@
 
 A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOES` no `app/app.js`, que aparece no app em Perfil → ver novidades).
 
+## 1.0.22 — 12/12/2026
+- Fila (Ouvir todas, Aleatório, repertório do culto, Início): música sem link é pulada sozinha com o aviso "Pulei <nome>: sem link".
+- Também pula vídeo do YouTube indisponível e MP3 que não carrega; sem internet pula as que não estão no celular.
+- ⏮/⏭ pulam as sem link; última sem link termina com "Fim da lista".
+- Se o celular bloquear o início automático do vídeo seguinte, o app tenta dar play e mostra "Toque no vídeo para tocar".
+
 ## 1.0.21 — 12/12/2026
 - ▶ Ouvir todas também nas Músicas do culto do Início.
 - ⬇ Guardar no celular: MP3 baixado fica no aparelho (Cache Storage `ml-audios`) e toca sem internet (por música, repertório do culto ou lista toda).

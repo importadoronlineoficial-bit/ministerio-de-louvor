@@ -1850,25 +1850,45 @@
     syncPlayBtns();
   }
   // Fila: tocar várias músicas, uma depois da outra (Ouvir todas / repertório do culto)
+  // Música da fila que dá para tocar agora (tem MP3/YouTube; sem internet, só as guardadas no celular)
+  function tocavel(id) { var x = song(id); return !!x && podeOuvir(x) && (navigator.onLine || noCelular(x)); }
+  function motivoPulo(x) { return !x ? 'música apagada' : !podeOuvir(x) ? 'sem link' : !navigator.onLine && !noCelular(x) ? 'sem internet e não está no celular' : ''; }
   function tocarFila(ids, nome, misturar) {
-    ids = ids.filter(function (id) { return podeOuvir(song(id)) && (navigator.onLine || noCelular(song(id))); });
-    if (!ids.length) { toast(navigator.onLine ? 'Nenhuma destas músicas tem MP3 ou link do YouTube ainda' : 'Sem internet e nenhuma destas músicas está guardada no celular'); return; }
+    ids = ids.filter(function (id) { return !!song(id); });
+    if (!ids.some(tocavel)) { toast(navigator.onLine ? 'Nenhuma destas músicas tem MP3 ou link do YouTube ainda' : 'Sem internet e nenhuma destas músicas está guardada no celular'); return; }
     if (misturar) for (var i = ids.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = ids[i]; ids[i] = ids[j]; ids[j] = t; }
     pararPlayer();
-    player.fila = ids; player.pos = 0; player.nome = nome || '';
-    ouvir(ids[0], '', true);
-    toast((misturar ? '🔀 ' : '▶ ') + ids.length + ' música' + (ids.length === 1 ? '' : 's') + ' na fila');
+    player.fila = ids; player.pos = -1; player.nome = nome || '';
+    var nOk = ids.filter(tocavel).length;
+    filaPasso(1, null, true);
+    if (player.id) toast((misturar ? '🔀 ' : '▶ ') + nOk + ' música' + (nOk === 1 ? '' : 's') + ' na fila' + (nOk < ids.length ? ' · ' + (ids.length - nOk) + ' sem link vão ser puladas' : ''));
   }
-  function filaPasso(d) {
+  // Anda na fila (d = 1 próxima, -1 anterior), pulando as que não dá para tocar e avisando quais pulou.
+  // pulada = [nome, motivo] da música atual quando ela falhou.
+  function filaPasso(d, pulada, quieto) {
     if (!player.fila) return false;
-    var n = player.pos + d;
-    if (n < 0 || n >= player.fila.length) return false;
+    var puladas = pulada ? [pulada] : [], n = player.pos + d;
+    while (n >= 0 && n < player.fila.length && !tocavel(player.fila[n])) {
+      var x = song(player.fila[n]); puladas.push([x ? x.title : 'Música', motivoPulo(x)]); n += d;
+    }
+    var aviso = puladas.length === 1 ? 'Pulei ' + puladas[0][0] + ': ' + puladas[0][1] : puladas.length ? 'Pulei ' + puladas.length + ' músicas (' + puladas.map(function (p) { return p[0]; }).join(', ') + ')' : '';
+    if (n < 0 || n >= player.fila.length) {
+      if (d > 0) {
+        if (pulada) { pararPlayer(); toast((aviso ? aviso + ' · ' : '') + 'Fim da lista'); return false; }
+        if (aviso || !quieto) toast((aviso ? aviso + ' · ' : '') + 'Fim da lista');
+      } else if (aviso) toast(aviso);
+      return false;
+    }
     player.pos = n; ouvir(player.fila[n], '', true);
+    if (aviso && !quieto) toast(aviso);
+    else if (aviso && quieto) setTimeout(function () { toast(aviso); }, 1800);
     return true;
   }
-  function fimDaMusica() {
-    if (filaPasso(1)) return;
-    if (player.fila && player.fila.length > 1) toast('Fim da lista');
+  function fimDaMusica() { filaPasso(1); }
+  // A música atual falhou (sem link, vídeo indisponível, áudio que não carrega): na fila, pula para a próxima
+  function pularAtual(x, motivo) {
+    if (!player.fila) return false;
+    return filaPasso(1, [x ? x.title : 'Música', motivo]) || true;
   }
   // Avisa quando o vídeo do YouTube termina (para passar para a próxima da fila)
   function ouvirFimYt() {
@@ -1880,7 +1900,19 @@
       f.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'addEventListener', args: ['onStateChange'], id: 'pl', channel: 'widget' }), '*');
       f.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'addEventListener', args: ['onError'], id: 'pl', channel: 'widget' }), '*');
     };
+    player.ytState = null;
     f.addEventListener('load', function () { falar(); setTimeout(falar, 1500); });
+    // Se o celular não deixou o vídeo começar sozinho, tenta dar o play e avisa para tocar no vídeo
+    setTimeout(function () {
+      if (tk !== player.yt || player.kind !== 'yt') return;
+      if (player.ytState !== 1 && player.ytState !== 3 && f.contentWindow) {
+        f.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'playVideo', args: [], id: 'pl', channel: 'widget' }), '*');
+        setTimeout(function () {
+          if (tk !== player.yt || player.kind !== 'yt' || player.ytState === 1 || player.ytState === 3) return;
+          var sm = $pl.querySelector('.pl-info small'); if (sm) sm.innerHTML = '<b class="pl-hint">Toque no vídeo para tocar ▶</b>';
+        }, 2500);
+      }
+    }, 6000);
   }
   window.addEventListener('message', function (e) {
     if (player.kind !== 'yt' || !/youtube(-nocookie)?\.com$/.test((e.origin || '').replace(/^https?:\/\//, ''))) return;
@@ -1888,7 +1920,13 @@
     var d; try { d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch (x) { return; }
     if (!d) return;
     var fim = (d.event === 'onStateChange' && d.info === 0) || (d.event === 'infoDelivery' && d.info && d.info.playerState === 0);
-    if (d.event === 'onError') { var tk = player.yt; setTimeout(function () { if (tk === player.yt) fimDaMusica(); }, 1500); return; }
+    var st = d.event === 'onStateChange' ? d.info : d.event === 'infoDelivery' && d.info && typeof d.info.playerState === 'number' ? d.info.playerState : null;
+    if (st != null) player.ytState = st;
+    if (d.event === 'onError') {
+      var tk = player.yt, xs = song(player.id);
+      if (!player.fila) { toast('Este vídeo não pode tocar aqui. Toque em "Abrir no YouTube" na aba Vídeo.'); return; }
+      player.yt++; setTimeout(function () { if (tk + 1 === player.yt && player.kind === 'yt') pularAtual(xs, 'vídeo indisponível'); }, 800); return;
+    }
     if (fim) { player.yt++; fimDaMusica(); }
   });
   // Mostra a música e os botões na tela bloqueada / central de mídia do celular (quando o aparelho permite)
@@ -1902,8 +1940,8 @@
   }
   function ouvir(id, fonte, daFila) {
     var s = song(id);
-    if (!s || !podeOuvir(s)) { toast('Esta música ainda não tem áudio nem vídeo'); return; }
-    if (!navigator.onLine && !noCelular(s) && !fonte) { toast('Sem internet: só tocam as músicas guardadas no celular (✓)'); if (daFila && filaPasso(1)) return; return; }
+    if (!s || !podeOuvir(s)) { if (daFila && player.fila) { pularAtual(s, motivoPulo(s)); return; } toast('Esta música ainda não tem áudio nem vídeo'); return; }
+    if (!navigator.onLine && !noCelular(s) && !fonte) { if (daFila && player.fila) { pularAtual(s, motivoPulo(s)); return; } toast('Sem internet: só tocam as músicas guardadas no celular (✓)'); return; }
     var kind = fonte || (temAudio(s) ? 'mp3' : 'yt');
     if (kind === 'mp3' && !temAudio(s)) kind = 'yt';
     if (kind === 'yt' && !ytId(s.youtube)) kind = 'mp3';
@@ -1930,9 +1968,8 @@
         if (player.id !== id || player.kind !== 'mp3') return;
         $aud.src = url; return $aud.play();
       }).catch(function () {
-        if (player.id !== id) return;
-        if (!navigator.onLine && player.fila) { toast('Sem internet: esta música não está no celular. Pulando…'); if (filaPasso(1)) return; }
-        if (player.id !== id) return;
+        if (player.id !== id || player.kind !== 'mp3') return;
+        if (player.fila) { pularAtual(s, navigator.onLine ? 'o áudio não carregou' : 'sem internet'); return; }
         player.loading = false; desenhaPlayer();
         toast('Não consegui tocar este áudio. Veja a internet ou peça ao líder para enviar de novo.');
       });
@@ -1941,6 +1978,10 @@
       desenhaPlayer();
     }
   }
+  $aud.addEventListener('error', function () {
+    if (player.kind !== 'mp3' || player.loading || !player.fila || !$aud.getAttribute('src') || $aud.src === SILENCIO) return;
+    pularAtual(song(player.id), 'o áudio parou');
+  });
   $aud.addEventListener('playing', function () { if ($aud.src === SILENCIO) return; player.loading = false; player.playing = true; if (player.kind === 'mp3') desenhaPlayer(); });
   $aud.addEventListener('pause', function () { if (player.kind !== 'mp3' || player.loading) return; player.playing = false; desenhaPlayer(); });
   $aud.addEventListener('ended', function () { if ($aud.src === SILENCIO) return; player.playing = false; $aud.currentTime = 0; desenhaPlayer(); fimDaMusica(); });
@@ -2653,6 +2694,11 @@
 
   // Histórico de versões (a primeira é a atual). A cada mudança, adicione uma versão no topo e no CHANGELOG.md.
   var VERSOES = [
+   {
+    "v": "1.0.22",
+    "d": "12/12/2026",
+    "itens": ["Ouvir todas / Ouvir o repertório: música sem link agora é pulada sozinha, com o aviso Pulei <nome>: sem link", "Também pula sozinho quando o vídeo do YouTube está indisponível ou o MP3 não carrega", "Sem internet, pula as músicas que não estão guardadas no celular", "⏮ e ⏭ também pulam as músicas sem link", "Se a última da lista não tem link, a fila termina com o aviso Fim da lista", "Quando o celular não deixa o próximo vídeo começar sozinho, o app tenta dar o play e avisa: Toque no vídeo para tocar"]
+   },
    {
     "v": "1.0.21",
     "d": "12/12/2026",
