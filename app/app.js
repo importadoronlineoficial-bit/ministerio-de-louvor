@@ -607,6 +607,24 @@
     var de = iso(ini), admin = isAdmin();
     return events().filter(function (e) { return /ensaio/i.test(e.title) && (admin || e.published) && e.date >= de && e.date <= ev.date && e.id !== ev.id; }).sort(sortEv).pop() || null;
   }
+  // Local/observação do ensaio (esconde o texto automático antigo "Ensaio para ...").
+  function ensObs(en) { var n = String(en.notes || '').trim(); return /^Ensaio para /.test(n) ? '' : n; }
+  // Janelinha do ensaio (admin): marcar, mudar ou remover sem sair do Início.
+  function sheetEnsaio(ce) {
+    var en = ensaioDe(ce), ini = pd(ce.date); ini.setDate(ini.getDate() - 7);
+    var dd = pd(ce.date); dd.setDate(dd.getDate() - 1);
+    var dt = en ? en.date : iso(dd), tm = en ? en.time : ce.time, obs = en ? ensObs(en) : '';
+    openSheet('<h2>' + (en ? 'Editar ensaio' : 'Marcar ensaio') + '</h2>' +
+      '<p class="mut" style="margin-top:0">Para: ' + esc(ce.title) + ' · ' + esc(fmtLong(ce.date)) + '</p>' +
+      '<form id="f-ens" data-ev="' + ce.id + '" data-id="' + (en ? en.id : '') + '">' +
+      '<label for="en-nome">Nome</label><input type="text" id="en-nome" required value="' + esc(en ? en.title : 'Ensaio') + '" list="en-sug"><datalist id="en-sug"><option>Ensaio</option><option>Ensaio geral</option><option>Ensaio de vozes</option><option>Ensaio dos músicos</option></datalist>' +
+      '<div class="actions" style="margin:0"><div style="flex:1"><label for="en-date">Data</label><input type="date" id="en-date" required min="' + iso(ini) + '" max="' + esc(ce.date) + '" value="' + esc(dt) + '"></div>' +
+      '<div style="flex:1"><label for="en-time">Horário</label><input type="time" id="en-time" required value="' + esc(tm) + '"></div></div>' +
+      '<label for="en-obs">Local / observação (opcional)</label><input type="text" id="en-obs" value="' + esc(obs) + '" placeholder="Ex.: na igreja, sala do louvor">' +
+      '<div class="actions"><button type="button" class="btn sec" data-action="close">Cancelar</button><button class="btn" type="submit">' + (en ? 'Salvar' : 'Marcar ensaio') + '</button></div>' +
+      (en ? '<div class="actions"><button type="button" class="btn danger" data-action="ens-del" data-id="' + en.id + '">Remover ensaio</button></div>' : '') +
+      '</form>');
+  }
   function hhmm(t) { return String(t || '').replace(':', 'h'); }
   function viewInicio() {
     var m = me(), t = today(), now = new Date();
@@ -639,7 +657,7 @@
         '<div class="prox-d">' + esc(fmtLong(ev.date)) + '</div>' +
         '<div class="mut">' + qe(ev, 'title', esc(ev.title)) + (minhas.length ? ' · você no ' + esc(minhas.join(' + ').toLowerCase()) : (ev.published ? '' : ' · rascunho')) + '</div>' +
         '<div class="mini ic"><span>' + ico('relogio') + qe(ev, 'time', esc(hhmm(ev.time))) + '</span><span>' + ico('musica') + musicasNo(ev).length + ' músicas</span><span>' + ico('pessoas') + pessoasNo(ev).length + ' na escala</span>' +
-        (function () { var en = ensaioDe(ev); return en ? '<span>' + ico('agenda') + 'Ensaio ' + DIAS_C[pd(en.date).getDay()].toLowerCase() + ' ' + esc(hhmm(en.time)) + '</span>' : ''; })() + '</div>' +
+        (function () { var en = ensaioDe(ev); var tx = ico('agenda') + 'Ensaio ' + DIAS_C[pd(en ? en.date : ev.date).getDay()].toLowerCase() + ' ' + esc(hhmm(en ? en.time : '')); if (!isAdmin()) return en ? '<span>' + tx + '</span>' : ''; return '<span class="qe" data-action="ens-edit" data-ev="' + ev.id + '" role="button">' + (en ? tx : ico('agenda') + '+ Ensaio') + '</span>'; })() + '</div>' +
         (ms ? '<div class="prox-st' + (ms.status === 'confirmado' ? ' ok' : ms.status === 'troca' || ms.status === 'recusado' ? ' warn' : '') + '"><i></i>' +
           (ms.status === 'confirmado' ? 'Presença confirmada' : ms.status === 'troca' ? 'Você pediu troca' : ms.status === 'recusado' ? 'Você avisou que não pode' : 'Aguardando sua confirmação na escala do dia') + '</div>' : '') +
         '<div class="prox-b"><a class="btn sec sm" href="#/escalas/' + ev.id + '">Ver escala completa</a></div>';
@@ -701,9 +719,11 @@
       html += (n ? '<hr class="sep">' : '') + '<div class="mini tags ic"><span>' + qe(e, 'title', esc(e.title)) + '</span><span>' + ico('relogio') + qe(e, 'time', esc(hhmm(e.time))) + '</span>' + (e.published ? '' : '<span class="rasc">rascunho</span>') + '</div>';
       if (!/ensaio/i.test(e.title)) {
         var en = ensaioDe(e);
-        html += '<div class="ens"><span class="ens-ic">' + ico('agenda') + '</span><div><small>ENSAIO</small><div class="' + (en ? '' : 'mut') + '">' +
-          (en ? esc(fmtLong(en.date)) + ' · ' + esc(hhmm(en.time)) : 'Sem ensaio para este culto') + '</div></div>' +
-          (!en && isAdmin() ? '<button class="btn ghost sm" data-action="ens-new" data-ev="' + e.id + '" style="margin-left:auto">+ Marcar</button>' : '') + '</div>';
+        var enObs = en ? ensObs(en) : '';
+        html += '<div class="ens' + (isAdmin() ? ' tap' : '') + '"' + (isAdmin() ? ' data-action="ens-edit" data-ev="' + e.id + '" role="button" title="Toque para marcar ou mudar o ensaio"' : '') + '><span class="ens-ic">' + ico('agenda') + '</span><div class="grow"><small>ENSAIO</small><div class="' + (en ? '' : 'mut') + '">' +
+          (en ? (/^ensaio$/i.test(en.title.trim()) ? '' : esc(en.title) + ' · ') + esc(fmtLong(en.date)) + ' · ' + esc(hhmm(en.time)) : 'Sem ensaio para este culto') + '</div>' +
+          (enObs ? '<div class="ens-obs">' + esc(enObs) + '</div>' : '') + '</div>' +
+          (isAdmin() ? '<span class="btn ghost sm" style="margin-left:auto">' + (en ? '✎ Editar' : '+ Marcar') + '</span>' : '') + '</div>';
       }
       if (mine) html += '<div class="voce"><div class="voce-h"><span>♪</span><div><b>Você está nesta escala</b><small>' + esc(memberRolesIn(e, db.meId).join(' + ')) + ' · ' + esc(mine.status === 'confirmado' ? 'presença confirmada' : mine.status && mine.status !== 'pendente' ? STATUS[mine.status].toLowerCase() : 'aguardando sua confirmação') + '</small></div></div>' +
         (e.published && e.date >= t ? '<div class="prox-b" style="margin-top:10px">' +
@@ -1984,6 +2004,11 @@
   // Histórico de versões (a primeira é a atual). A cada mudança, adicione uma versão no topo e no CHANGELOG.md.
   var VERSOES = [
    {
+    "v": "1.0.13",
+    "d": "12/12/2026",
+    "itens": ["Administrador toca na linha ENSAIO da Escala do dia (ou em + Marcar / Editar) e abre uma janelinha ali mesmo no Início", "Na janelinha: nome, data, horário e local/observação do ensaio, com Salvar e Remover ensaio", "Ensaio marcado já aparece para todos os membros (antes ficava como rascunho)", "Local/observação do ensaio aparece embaixo da data", "No cartão do próximo culto, o admin também toca em Ensaio para mudar", "No dia do ensaio, nome e horário do ensaio também mudam com um toque (como no culto)"]
+   },
+   {
     "v": "1.0.12",
     "d": "12/12/2026",
     "itens": ["Início mais simples para os membros: cartão grande Seu próximo culto com data, hora e a sua função (Você toca)", "Botões grandes Confirmar e Não posso, e Pedir troca logo abaixo", "Lista Músicas do culto logo depois do cartão (toque para abrir a cifra)", "Calendário do mês e escala do dia foram para o fim da tela", "Cartão Convidar a equipe agora aparece só para o administrador", "Novo interruptor Letra grande em Perfil: deixa os textos maiores no celular", "O link da escala no WhatsApp agora abre direto no culto, com o botão Confirmar", "A tela do administrador continua igual"]
@@ -2259,7 +2284,7 @@
   // Organizado em seções (abas): Resumo, Escalas, Pessoas, Repertório, Ministério e Sistema.
   // Endereço: #/admin/<seção>. Só administradores entram.
   // Ações que mudam o app: só o administrador pode usar (o banco também bloqueia).
-  var ADMIN_ACOES = ['ev-new', 'ev-quick', 'ev-edit', 'ev-del', 'tr-new', 'tr-aprovar', 'tr-recusar', 'ev-pub', 'ev-unpub', 'ev-auto', 'ev-month', 'ens-new', 'slot-add', 'slot-del', 'slot-edit',
+  var ADMIN_ACOES = ['ev-new', 'ev-quick', 'ev-edit', 'ev-del', 'tr-new', 'tr-aprovar', 'tr-recusar', 'ev-pub', 'ev-unpub', 'ev-auto', 'ev-month', 'ens-new', 'ens-edit', 'ens-del', 'slot-add', 'slot-del', 'slot-edit',
     'ord-add', 'ord-edit', 'ord-del', 'ord-up', 'ord-down', 'song-new', 'song-edit', 'song-del', 'team-add', 'team-edit', 'team-del',
     'role-add', 'role-edit', 'role-del', 'member-add', 'member-del', 'm-approve', 'm-reject', 'logo-pick', 'logo-reset', 'org-edit', 'import', 'adm-harpa', 'acomp-p', 'acomp-m'];
   var ADM_SECOES = [
@@ -2576,6 +2601,13 @@
       case 'ev-new': if (e.preventDefault) e.preventDefault(); sheetEvent(null); break;
       case 'home-pend': sheetPend(); break;
       case 'letra-grande': try { localStorage.setItem(LETRA_KEY, letraGrande() ? '0' : '1'); } catch (e2) {} aplicarLetra(); render(); break;
+      case 'ens-edit': sheetEnsaio(event(el.getAttribute('data-ev'))); break;
+      case 'ens-del':
+        if (confirm('Remover este ensaio?')) {
+          db.events = events().filter(function (x) { return x.id !== id; });
+          save(); closeSheet(); render(); toast('Ensaio removido');
+        }
+        break;
       case 'ens-new': {
         var ce = event(el.getAttribute('data-ev')), dd = pd(ce.date); dd.setDate(dd.getDate() - 1);
         sheetEvent(null, { title: 'Ensaio', date: iso(dd), time: ce.time, notes: 'Ensaio para ' + ce.title + ' (' + fmtDate(ce.date) + ')' });
@@ -2961,6 +2993,20 @@
       if (qfld === 'time' && f.querySelector('#q-padrao').checked) { db.org.horas = Object.assign({}, db.org.horas || {}); db.org.horas[qwd2] = qval; }
       save(); closeSheet(); render();
       toast((qfld === 'time' ? 'Horário' : 'Nome') + ' salvo' + (qall.length > 1 ? ' em ' + qall.length + ' eventos' : ''));
+      return;
+    }
+    if (f.id === 'f-ens') {
+      var enId = f.getAttribute('data-id'), ence = event(f.getAttribute('data-ev'));
+      var ens = enId ? event(enId) : { id: uid(), title: 'Ensaio', published: true, slots: [] };
+      var enNome = f.querySelector('#en-nome').value.trim() || 'Ensaio';
+      ens.title = /ensaio/i.test(enNome) ? enNome : 'Ensaio · ' + enNome; // precisa ter "ensaio" no nome para ligar ao culto
+      ens.date = f.querySelector('#en-date').value;
+      ens.time = f.querySelector('#en-time').value;
+      ens.notes = f.querySelector('#en-obs').value.trim();
+      ens.published = true; // ensaio não tem escala: já aparece para todos
+      if (!enId) events().push(ens);
+      save(); closeSheet(); render();
+      toast(enId ? 'Ensaio salvo' : 'Ensaio marcado para ' + fmtDate(ens.date));
       return;
     }
     if (f.id === 'f-event') {

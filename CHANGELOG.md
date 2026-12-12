@@ -2,6 +2,15 @@
 
 A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOES` no `app/app.js`, que aparece no app em Perfil → ver novidades).
 
+## 1.0.13 — 12/12/2026
+- Administrador toca na linha ENSAIO da Escala do dia (ou em "+ Marcar" / "✎ Editar") e abre uma janelinha no próprio Início.
+- Janelinha com nome, data, horário e local/observação, botões Salvar e Remover ensaio.
+- Ensaio marcado já aparece para todos os membros (antes ficava como rascunho).
+- Local/observação aparece embaixo da data do ensaio.
+- No cartão do próximo culto, o admin também toca em "Ensaio" para mudar.
+- No dia do ensaio (calendário e lista de escalas), nome e horário do ensaio mudam com um toque, igual ao culto.
+- Inclui a 1.0.11 (tocar no nome/horário do culto para mudar).
+
 ## 1.0.12 — 12/12/2026
 - Início mais simples para os membros: cartão grande "Seu próximo culto" com data, hora e "Você toca: <função>".
 - Botões grandes Confirmar e Não posso, e "⇄ Pedir troca" logo abaixo.

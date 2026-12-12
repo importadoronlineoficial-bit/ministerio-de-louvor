@@ -509,3 +509,9 @@ html.lg #app,html.lg .sheet-box{zoom:1.12}
 .qe { cursor: pointer; border-bottom: 1px dashed currentColor; }
 .qe::after { content: " ✎"; font-size: .8em; opacity: .55; }
 .qe:hover { opacity: .85; }
+
+/* v1.0.13: ensaio editável pelo Início (admin) */
+.ens.tap{cursor:pointer}
+.ens.tap:active{background:#ffffff14}
+.ens .grow{flex:1;min-width:0}
+.ens-obs{color:var(--mut);font-size:13px;margin-top:2px}
