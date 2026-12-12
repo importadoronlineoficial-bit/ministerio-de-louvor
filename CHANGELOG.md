@@ -2,6 +2,14 @@
 
 A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOES` no `app/app.js`, que aparece no app em Perfil → ver novidades).
 
+## 1.0.17 — 12/12/2026
+- Botão ▶ para ouvir a música ali mesmo: lista de Músicas e da Harpa, músicas do culto (Início), ordem do culto e Modo culto de oração.
+- Dentro da música: botão ▶ Ouvir ao lado do Tom; o som continua enquanto você lê a cifra.
+- Player pequeno em cima da barra de baixo (pausar, barra para avançar, fechar). Uma música por vez.
+- Com MP3 toca o MP3; sem MP3, abre o vídeo do YouTube num quadrinho.
+- Líder e administrador enviam/trocam/removem o MP3 na aba Áudio (até 15 MB, bucket privado `audios`) ou colam um link de MP3.
+- Inclui as versões 1.0.10 e 1.0.14 juntas com a 1.0.15.
+
 ## 1.0.15 — 12/12/2026
 - Novo papel de **Líder**, entre Membro e Administrador.
 - O administrador escolhe quem é líder em Equipe (toca no membro → marca "Líder").

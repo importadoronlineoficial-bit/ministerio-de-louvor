@@ -799,7 +799,7 @@
       var mus = musicasNo(e);
       if (mus.length) html += '<div class="sub-t">Músicas do culto · ' + mus.length + '</div><ul class="list pl">' + mus.map(function (o) {
         var sg = song(o.songId), tom = o.key || sg.key;
-        return '<li class="pes tap" data-action="ord-open" data-ev="' + e.id + '" data-id="' + sg.id + '"><span class="mtile">♪</span><div class="grow"><div class="name ell">' + esc(sg.title) + '</div><div class="sub">' + esc([sg.category, tom ? 'Tom ' + tom : ''].filter(Boolean).join(' · ') || sg.artist || '') + (o.note ? ' · <b class="ori">com orientação</b>' : '') + '</div></div><span class="chev">›</span></li>';
+        return '<li class="pes tap" data-action="ord-open" data-ev="' + e.id + '" data-id="' + sg.id + '"><span class="mtile">♪</span><div class="grow"><div class="name ell">' + esc(sg.title) + '</div><div class="sub">' + esc([sg.category, tom ? 'Tom ' + tom : ''].filter(Boolean).join(' · ') || sg.artist || '') + (o.note ? ' · <b class="ori">com orientação</b>' : '') + '</div></div>' + playBtn(sg) + '<span class="chev">›</span></li>';
       }).join('') + '</ul>';
       else html += '<div class="sub-t">Músicas do culto</div><p class="mut" style="margin:0">Ainda sem músicas. <a href="#/escalas/' + e.id + '">Montar repertório</a></p>';
     });
@@ -839,7 +839,7 @@
       (mus.length ? '<ul class="list pl">' + mus.map(function (o, i) {
         var sg = song(o.songId), tom = o.key || sg.key;
         return '<li class="pes tap" data-action="ord-open" data-ev="' + ev.id + '" data-id="' + sg.id + '"><span class="mtile">' + (i + 1) + '</span><div class="grow"><div class="name ell">' + esc(sg.title) + '</div><div class="sub">' +
-          esc([tom ? 'Tom ' + tom : '', sg.artist || sg.category].filter(Boolean).join(' · ')) + (o.note ? ' · <b class="ori">com orientação</b>' : '') + '</div></div><span class="chev">›</span></li>';
+          esc([tom ? 'Tom ' + tom : '', sg.artist || sg.category].filter(Boolean).join(' · ')) + (o.note ? ' · <b class="ori">com orientação</b>' : '') + '</div></div>' + playBtn(sg) + '<span class="chev">›</span></li>';
       }).join('') + '</ul>' : '<p class="mut" style="margin:0">O líder ainda não escolheu as músicas.</p>') + '</section>';
     return h;
   }
@@ -1788,6 +1788,140 @@
     return m ? m[1] : '';
   }
 
+  // ---------- ouvir música (v1.0.17) ----------
+  // Player pequeno que fica em cima da barra de baixo. Toca o MP3 da música (enviado pelo líder/admin
+  // ou link de MP3) ou, se não tiver, o vídeo do YouTube num quadrinho. Só uma música por vez.
+  var SILENCIO = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+  var player = { id: null, kind: '', playing: false, loading: false, urls: {} };
+  var $aud = new Audio(); $aud.preload = 'none';
+  var $pl = document.createElement('div'); $pl.id = 'player'; $pl.className = 'player'; $pl.hidden = true;
+  document.body.appendChild($pl);
+  function temAudio(s) { return !!(s && (s.audioPath || s.audioUrl)); }
+  function podeOuvir(s) { return temAudio(s) || !!(s && ytId(s.youtube)); }
+  function playBtn(s, cls) {
+    if (!podeOuvir(s)) return '';
+    var on = player.id === s.id && (player.playing || player.loading || player.kind === 'yt');
+    return '<button class="pbtn' + (on ? ' on' : '') + (cls ? ' ' + cls : '') + '" data-action="ouvir" data-id="' + s.id + '" aria-label="' + (on ? 'Parar ' : 'Ouvir ') + esc(s.title) + '">' + (on ? '❚❚' : '▶') + '</button>';
+  }
+  function syncPlayBtns() {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-action="ouvir"]'), function (b) {
+      var on = player.id === b.getAttribute('data-id') && (player.playing || player.loading || player.kind === 'yt');
+      if (b.classList.contains('pbig')) { b.innerHTML = on ? '❚❚ Pausar' : '▶ Ouvir'; b.classList.toggle('on', on); return; }
+      b.classList.toggle('on', on); b.textContent = on ? '❚❚' : '▶';
+    });
+  }
+  function audioSrc(s) {
+    if (s.audioPath && sb) {
+      var c = player.urls[s.audioPath];
+      if (c && c.ate > Date.now()) return Promise.resolve(c.url);
+      return sb.storage.from('audios').createSignedUrl(s.audioPath, 6 * 3600).then(function (r) {
+        if (r.error || !r.data) throw r.error || new Error('sem link');
+        player.urls[s.audioPath] = { url: r.data.signedUrl, ate: Date.now() + 5 * 3600 * 1000 };
+        return r.data.signedUrl;
+      });
+    }
+    return Promise.resolve(s.audioUrl || '');
+  }
+  function pararPlayer() {
+    $aud.pause(); $aud.removeAttribute('src'); try { $aud.load(); } catch (e) {}
+    player.id = null; player.kind = ''; player.playing = false; player.loading = false;
+    $pl.hidden = true; $pl.innerHTML = ''; document.body.classList.remove('tem-player');
+    syncPlayBtns();
+  }
+  function fmtT(x) { x = Math.max(0, Math.floor(x || 0)); return Math.floor(x / 60) + ':' + ('0' + x % 60).slice(-2); }
+  function desenhaPlayer() {
+    var s = song(player.id);
+    if (!s) { pararPlayer(); return; }
+    var info = '<button class="pl-info" data-action="song-open" data-id="' + s.id + '"><b class="ell">' + esc(s.title) + '</b><small class="ell">' +
+      (player.kind === 'yt' ? 'YouTube' + (s.artist ? ' · ' + esc(s.artist) : '') : (player.loading ? 'Carregando…' : '<span id="pl-t">' + fmtT($aud.currentTime) + (isFinite($aud.duration) ? ' / ' + fmtT($aud.duration) : '') + '</span>' + (s.artist ? ' · ' + esc(s.artist) : ''))) + '</small></button>';
+    var outra = player.kind === 'yt' ? (temAudio(s) ? '<button class="pl-x pl-sw" data-action="ouvir" data-id="' + s.id + '" data-v="mp3" aria-label="Ouvir o MP3">MP3</button>' : '')
+      : (ytId(s.youtube) ? '<button class="pl-x pl-sw" data-action="ouvir" data-id="' + s.id + '" data-v="yt" aria-label="Ver no YouTube">YT</button>' : '');
+    $pl.innerHTML = (player.kind === 'yt'
+      ? '<div class="pl-yt"><iframe src="https://www.youtube-nocookie.com/embed/' + ytId(s.youtube) + '?autoplay=1&playsinline=1" title="Vídeo" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>'
+      : '<button class="pl-pp" data-action="pl-pp" aria-label="' + (player.playing ? 'Pausar' : 'Tocar') + '">' + (player.loading ? '…' : player.playing ? '❚❚' : '▶') + '</button>') +
+      info + outra + '<button class="pl-x" data-action="pl-fechar" aria-label="Fechar o player">✕</button>' +
+      (player.kind === 'mp3' ? '<input type="range" class="pl-bar" id="pl-bar" min="0" max="1000" value="' + ($aud.duration ? Math.round($aud.currentTime / $aud.duration * 1000) : 0) + '" aria-label="Posição da música">' : '');
+    $pl.hidden = false; document.body.classList.add('tem-player');
+    syncPlayBtns();
+  }
+  function ouvir(id, fonte) {
+    var s = song(id);
+    if (!s || !podeOuvir(s)) { toast('Esta música ainda não tem áudio nem vídeo'); return; }
+    var kind = fonte || (temAudio(s) ? 'mp3' : 'yt');
+    if (kind === 'mp3' && !temAudio(s)) kind = 'yt';
+    if (kind === 'yt' && !ytId(s.youtube)) kind = 'mp3';
+    if (player.id === id && player.kind === kind && !fonte) {
+      if (kind === 'yt') { pararPlayer(); return; }
+      if (player.loading) { pararPlayer(); return; }
+      if (player.playing) { $aud.pause(); } else { $aud.play().catch(function () {}); }
+      return;
+    }
+    $aud.pause();
+    player.id = id; player.kind = kind; player.playing = false; player.loading = kind === 'mp3';
+    if (kind === 'mp3') {
+      // destrava o som no iPhone ainda dentro do toque, antes de buscar o link
+      $aud.src = SILENCIO; $aud.play().catch(function () {});
+      desenhaPlayer();
+      audioSrc(s).then(function (url) {
+        if (player.id !== id || player.kind !== 'mp3') return;
+        $aud.src = url; return $aud.play();
+      }).catch(function () {
+        if (player.id !== id) return;
+        player.loading = false; desenhaPlayer();
+        toast('Não consegui tocar este áudio. Veja a internet ou peça ao líder para enviar de novo.');
+      });
+    } else {
+      $aud.removeAttribute('src');
+      desenhaPlayer();
+    }
+  }
+  $aud.addEventListener('playing', function () { if ($aud.src === SILENCIO) return; player.loading = false; player.playing = true; if (player.kind === 'mp3') desenhaPlayer(); });
+  $aud.addEventListener('pause', function () { if (player.kind !== 'mp3' || player.loading) return; player.playing = false; desenhaPlayer(); });
+  $aud.addEventListener('ended', function () { if ($aud.src === SILENCIO) return; player.playing = false; $aud.currentTime = 0; desenhaPlayer(); });
+  $aud.addEventListener('timeupdate', function () {
+    if (player.kind !== 'mp3' || !$aud.duration || $aud.src === SILENCIO) return;
+    var b = document.getElementById('pl-bar'), t = document.getElementById('pl-t');
+    if (b && !b.matches(':active')) b.value = Math.round($aud.currentTime / $aud.duration * 1000);
+    if (t) t.textContent = fmtT($aud.currentTime) + ' / ' + fmtT($aud.duration);
+  });
+  $pl.addEventListener('input', function (e) {
+    if (e.target.id === 'pl-bar' && $aud.duration) $aud.currentTime = e.target.value / 1000 * $aud.duration;
+  });
+
+  document.addEventListener('change', function (e) {
+    if (e.target && e.target.id === 'aud-file') {
+      if (!isLider()) { toast('Só o líder ou o administrador pode fazer isso'); return; }
+      var sgf = song(e.target.getAttribute('data-id')); if (sgf) enviarMp3(sgf, e.target.files && e.target.files[0]);
+    }
+  });
+  // Líder/admin: enviar, trocar ou remover o MP3 de uma música (bucket privado "audios", pasta da igreja)
+  function apagarArquivoAudio(path) {
+    if (path && sb) sb.storage.from('audios').remove([path]).then(function () {}, function () {});
+  }
+  function enviarMp3(sg, file) {
+    if (!file) return;
+    if (!/^audio\//.test(file.type || '') && !/\.(mp3|m4a|aac|ogg|wav)$/i.test(file.name)) { toast('Escolha um arquivo de áudio (MP3)'); return; }
+    if (file.size > 15 * 1024 * 1024) { toast('O arquivo passa de 15 MB. Use um MP3 menor.'); return; }
+    if (!sb || !cloud.user || cloud.offline) { toast('Precisa de internet para enviar o MP3'); return; }
+    var ext = (/\.(\w{2,4})$/.exec(file.name) || [0, 'mp3'])[1].toLowerCase();
+    var path = db.org.id + '/' + sg.id + '-' + Date.now() + '.' + ext;
+    var tipo = file.type || (ext === 'm4a' ? 'audio/mp4' : 'audio/mpeg');
+    ui2.audEnviando = sg.id; render();
+    sb.storage.from('audios').upload(path, file, { contentType: tipo, upsert: false }).then(function (r) {
+      ui2.audEnviando = null;
+      if (r.error) {
+        render();
+        toast(/row-level|policy|403|Unauthorized/i.test(r.error.message || '') ? 'O banco ainda não deixa você enviar áudio (falta o ajuste do líder no Supabase)' : 'Não deu para enviar: ' + (r.error.message || 'erro'));
+        return;
+      }
+      var velho = sg.audioPath;
+      if (player.id === sg.id) pararPlayer();
+      sg.audioPath = path; sg.audioUrl = '';
+      save(); render(); toast('MP3 enviado. Todos já podem ouvir');
+      if (velho && velho !== path) apagarArquivoAudio(velho);
+    });
+  }
+
   function viewMusicas() {
     var admin = isLider();
     var q = ui2.q.toLowerCase();
@@ -1817,7 +1951,7 @@
           '<div class="grow"><div class="name ell">' + esc(s.title) + '</div><div class="sub">' + esc(s.artist || (isHarpa(s) ? 'Harpa Cristã' : 'Sem cantor')) + (ytId(s.youtube) ? ' · ▶ vídeo' : '') + '</div></div></li>';
         return '<li class="item tap mrow" data-action="song-open" data-id="' + s.id + '"><div class="mtile" title="Nº ' + nums[s.id] + '">♪<i>' + nums[s.id] + '</i></div>' +
           '<div class="grow"><div class="name ell">' + esc(s.title) + '</div><div class="sub">' + esc([s.category || (isHarpa(s) ? 'Harpa Cristã' : ''), s.key ? 'Tom ' + s.key : '', s.artist].filter(Boolean).join(' · ')) +
-          (ult[s.id] ? ' · ' + ultimaTxt(ult[s.id]) : '') + (ytId(s.youtube) ? ' · ▶' : '') + '</div></div>' +
+          (ult[s.id] ? ' · ' + ultimaTxt(ult[s.id]) : '') + '</div></div>' + playBtn(s) +
           '<button class="rowprint" data-action="print-open" data-what="song" data-id="' + s.id + '" aria-label="Imprimir ' + esc(s.title) + '">🖨</button><span class="chev">›</span></li>';
       }).join('') : '<li class="item mut">Nada encontrado.</li>') + '</ul></section>';
     }
@@ -1840,7 +1974,7 @@
     var base = semisBetween(s.key, item && item.key);
     var semis = base + ui2.semis;
     var curKey = keyPlus(s.key, semis);
-    var vid = ytId(s.youtube), aud = s.audioUrl;
+    var vid = ytId(s.youtube), aud = temAudio(s);
     ui2.songId = s.id; ui2.evId = ev ? ev.id : null;
     var hasS = !!(s.chordsSimple || '').trim(), txt = ui2.simple && hasS ? s.chordsSimple : (s.chords || s.chordsSimple);
     var autoSimple = ui2.simple && !hasS;
@@ -1876,12 +2010,12 @@
       (s.artist ? '<div class="mut">' + esc(s.artist) + '</div>' : '') +
       (ultS ? '<div class="mut ult-t">🕘 Última vez tocada: ' + esc(fmtDate(ultS.d)) + (ultS.n > 1 ? ' · ' + ultS.n + ' vezes no histórico' : '') + '</div>' : '') +
       (item && item.note ? '<div class="ori-box"><small>ORIENTAÇÃO PARA ESTE CULTO</small>' + esc(item.note) + '</div>' : '') +
-      '<div class="mini"><button class="mini-b" data-action="tom-open">Tom ' + esc(curKey || '?') + ' ▾</button>' + (s.bpm ? '<span>' + esc(s.bpm) + ' BPM</span>' : '') + (s.category ? '<span>' + esc(s.category) + '</span>' : '') + '</div></header>';
+      '<div class="mini"><button class="mini-b" data-action="tom-open">Tom ' + esc(curKey || '?') + ' ▾</button>' + (podeOuvir(s) ? '<button class="mini-b pbig' + (player.id === s.id && (player.playing || player.loading || player.kind === 'yt') ? ' on' : '') + '" data-action="ouvir" data-id="' + s.id + '">' + (player.id === s.id && (player.playing || player.loading || player.kind === 'yt') ? '❚❚ Pausar' : '▶ Ouvir') + '</button>' : '') + (s.bpm ? '<span>' + esc(s.bpm) + ' BPM</span>' : '') + (s.category ? '<span>' + esc(s.category) + '</span>' : '') + '</div></header>';
 
     var tabs = [['cifra', 'Cifra'], ['audio', 'Áudio'], ['video', 'Vídeo']];
     var tab = ui2.mtab || 'cifra';
     html += '<div class="seg tabs3">' + tabs.map(function (t) {
-      var off = (t[0] === 'audio' && !aud) || (t[0] === 'video' && !vid);
+      var off = (t[0] === 'audio' && !aud && !isLider()) || (t[0] === 'video' && !vid);
       return '<button data-action="song-mtab" data-v="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + (off ? ' off' : '') + '">' + t[1] + '</button>';
     }).join('') + '</div>';
 
@@ -1890,8 +2024,20 @@
         '<p class="center"><a class="btn sec sm" target="_blank" rel="noopener" href="https://www.youtube.com/watch?v=' + vid + '">Abrir no YouTube</a></p>'
         : '<section class="card center"><p class="mut">Esta música ainda não tem vídeo.' + (isLider() ? ' Em Editar você coloca o link do YouTube.' : '') + '</p></section>';
     } else if (tab === 'audio') {
-      html += aud ? '<section class="card"><div class="t">Áudio</div><audio controls preload="none" src="' + esc(aud) + '" style="width:100%"></audio></section>'
-        : '<section class="card center"><p class="mut">Esta música ainda não tem áudio.' + (isLider() ? ' Em Editar você envia um MP3.' : '') + '</p></section>';
+      var tocandoEsta = player.id === s.id && player.kind === 'mp3' && (player.playing || player.loading);
+      html += '<section class="card aud-card">' + (aud
+        ? '<div class="t">Áudio da música</div><button class="btn full pbig' + (tocandoEsta ? ' on' : '') + '" data-action="ouvir" data-id="' + s.id + '" data-v="mp3">' + (tocandoEsta ? '❚❚ Pausar' : '▶ Ouvir') + '</button>' +
+          '<p class="mut" style="margin:8px 0 0">' + (s.audioPath ? '🎵 MP3 enviado para o app' : '🔗 MP3 por link') + '. O áudio continua tocando enquanto você vê a cifra.</p>'
+        : '<p class="mut center" style="margin:0">Esta música ainda não tem áudio.' + (isLider() ? '' : ' O líder pode enviar um MP3.') + '</p>');
+      if (isLider()) {
+        html += '<div class="aud-adm"><div class="t" style="margin-top:14px">Só líder e administrador</div>' +
+          (ui2.audEnviando === s.id ? '<p class="mut">⏳ Enviando o MP3… não feche o app.</p>'
+            : '<label class="btn sec full aud-up">⬆ ' + (s.audioPath ? 'Trocar o MP3' : 'Enviar MP3 do celular/computador') + '<input type="file" id="aud-file" data-id="' + s.id + '" accept="audio/*,.mp3,.m4a" hidden></label>' +
+              '<p class="mut" style="margin:6px 0 10px">Até 15 MB. Fica guardado no app; só a equipe ouve.</p>' +
+              '<label for="aud-link">Ou cole o link de um MP3</label><div class="actions" style="margin:4px 0 0"><input type="text" id="aud-link" inputmode="url" placeholder="https://.../musica.mp3" value="' + esc(s.audioPath ? '' : (s.audioUrl || '')) + '" style="flex:1"><button class="btn sm" data-action="aud-link" data-id="' + s.id + '">Salvar</button></div>' +
+              (aud ? '<div class="actions"><button class="btn danger sm" data-action="aud-del" data-id="' + s.id + '">Remover áudio</button></div>' : '')) + '</div>';
+      }
+      html += '</section>';
     } else {
       html += '<section class="card tc">' +
         '<div class="tc-row"><button class="grow tom-open" data-action="tom-open"><small>Tom · toque para escolher</small><b>' + esc(curKey || '?') + ' ▾</b></button><button class="cal-nav" data-action="song-t" data-v="-1" aria-label="Baixar tom">−</button><button class="cal-nav" data-action="song-t" data-v="1" aria-label="Subir tom">+</button></div>' +
@@ -1959,6 +2105,7 @@
       '<p class="mut">Se deixar vazio, o app gera a simplificada a partir da original.</p></div>' +
       '<div id="so-pane-o"' + (tabO ? '' : ' hidden') + '><div class="hlwrap"><pre class="hl mono" aria-hidden="true"></pre><textarea id="so-ch" rows="12" wrap="off" spellcheck="false" class="mono hlta" aria-label="Cifra original" placeholder="Cole aqui a cifra ORIGINAL (completa)\n\n[Intro]\nG9  D/F#  Em7  C7M\n\n[Verso]\nG9             D/F#\nLetra da música aqui...">' + esc(s.chords) + '</textarea></div></div>' +
       '<p class="mut">Cole com os acordes na linha de cima da letra. Use [Refrão], [Verso] etc. para as partes.</p>' +
+      '<p class="mut">🎵 O MP3 da música você envia na aba Áudio, dentro da música.</p>' +
       '<label for="so-n">Observações (opcional)</label><input type="text" id="so-n" placeholder="Ex.: começa só voz e violão" value="' + esc(s.notes) + '">' +
       '<div class="actions"><button type="button" class="btn sec" data-action="close">Cancelar</button><button class="btn" type="submit">Salvar</button></div>' +
       (isNew ? '' : '<div class="actions"><button type="button" class="btn danger" data-action="song-del" data-id="' + s.id + '">Excluir música</button></div>') + '</form>');
@@ -2067,7 +2214,7 @@
     var sub = [h != null ? 'Harpa Cristã' + (h ? ' nº ' + h : '') : 'Nº ' + nums[s.id] + (s.artist ? ' · ' + s.artist : ''), ultimaTxt(ult[s.id])].filter(Boolean).join(' · ');
     return '<li class="item or-it"><button class="or-open" data-action="or-open" data-id="' + s.id + '"><div class="mtile">' + (h != null ? '📖' : '♪') + '<i>' + nums[s.id] + '</i></div>' +
       '<div class="grow"><div class="name ell">' + esc(s.title) + '</div><div class="sub ell">' + esc(sub || ' ') + '</div></div>' +
-      '<span class="key">' + esc(s.key || '–') + '</span></button>' +
+      '<span class="key">' + esc(s.key || '–') + '</span></button>' + playBtn(s, 'pbtn-or') +
       (modo === 'hoje' ? '<button class="or-mk" data-action="or-tirar" data-id="' + s.id + '" aria-label="Tirar de Tocadas hoje">✕</button>'
         : '<button class="or-mk' + (marcada ? ' on' : '') + '" data-action="or-marcar" data-id="' + s.id + '" aria-label="' + (marcada ? 'Já está em Tocadas hoje' : 'Marcar como tocada hoje') + '">' + (marcada ? '✓' : '+') + '</button>') + '</li>';
   }
@@ -2221,7 +2368,7 @@
       var sub = o.type === 'musica' ? (s ? (s.artist || '') : '') : OTYPES[o.type];
       html += '<li class="item"><div class="num">' + (i + 1) + '</div>' +
         '<div class="grow' + (s ? ' tap' : '') + '"' + (s ? ' data-action="ord-open" data-ev="' + e.id + '" data-id="' + s.id + '"' : '') + '><div class="name ell">' + esc(label) + '</div><div class="sub">' + esc(sub) + '</div></div>' +
-        (o.type === 'musica' && o.key ? '<span class="key sm">' + esc(o.key) + '</span>' : '') +
+        (o.type === 'musica' && o.key ? '<span class="key sm">' + esc(o.key) + '</span>' : '') + (s ? playBtn(s) : '') +
         (admin ? '<div class="ordbtn"><button data-action="ord-up" data-ev="' + e.id + '" data-i="' + i + '" aria-label="Subir">▲</button><button data-action="ord-down" data-ev="' + e.id + '" data-i="' + i + '" aria-label="Descer">▼</button><button data-action="ord-edit" data-ev="' + e.id + '" data-i="' + i + '" aria-label="Editar">✎</button></div>' : '') + '</li>';
     });
     html += '</ul>';
@@ -2332,6 +2479,11 @@
 
   // Histórico de versões (a primeira é a atual). A cada mudança, adicione uma versão no topo e no CHANGELOG.md.
   var VERSOES = [
+   {
+    "v": "1.0.17",
+    "d": "12/12/2026",
+    "itens": ["Botão ▶ para ouvir a música ali mesmo: na lista de Músicas e da Harpa, nas músicas do culto, na ordem do culto e no Modo culto de oração", "Dentro da música tem o botão ▶ Ouvir ao lado do Tom; o som continua tocando enquanto você lê a cifra", "Player pequeno em cima da barra de baixo, com pausar, avançar a música e fechar; toca uma música por vez", "Se a música tem MP3, toca o MP3; se não tem, abre o vídeo do YouTube num quadrinho", "Líder e administrador enviam, trocam ou removem o MP3 na aba Áudio da música (até 15 MB) ou colam um link de MP3", "Todos da equipe podem ouvir; só quem está logado na igreja consegue abrir os MP3 enviados"]
+   },
    {
     "v": "1.0.15",
     "d": "12/12/2026",
@@ -2632,7 +2784,7 @@
     'ord-add', 'ord-edit', 'ord-del', 'ord-up', 'ord-down', 'song-new', 'song-edit', 'song-del', 'team-add', 'team-edit', 'team-del',
     'role-add', 'role-edit', 'role-del', 'member-add', 'member-del', 'm-approve', 'm-reject', 'logo-pick', 'logo-reset', 'org-edit', 'import', 'adm-harpa', 'acomp-p', 'acomp-m', 'disp-new', 'disp-end', 'disp-wa', 'disp-lemb', 'disp-lemb-grupo', 'disp-go'];
   // Ações liberadas também para o LÍDER (repertório do culto, músicas e aprovar trocas).
-  var LIDER_ACOES = ['ord-add', 'ord-edit', 'ord-del', 'ord-up', 'ord-down', 'song-new', 'song-edit', 'song-del', 'tr-aprovar', 'tr-recusar'];
+  var LIDER_ACOES = ['ord-add', 'ord-edit', 'ord-del', 'ord-up', 'ord-down', 'song-new', 'song-edit', 'song-del', 'tr-aprovar', 'tr-recusar', 'aud-link', 'aud-del'];
   var ADM_SECOES = [
     { id: 'resumo', ic: '◉', nome: 'Resumo' },
     { id: 'escalas', ic: '📅', nome: 'Escalas' },
@@ -3180,6 +3332,7 @@
       case 'song-edit': sheetSong(song(id)); break;
       case 'song-del':
         if (confirm('Excluir esta música do acervo?')) {
+          var apag = song(id); if (player.id === id) pararPlayer(); if (apag && apag.audioPath) apagarArquivoAudio(apag.audioPath);
           db.songs = songs().filter(function (x) { return x.id !== id; });
           events().forEach(function (ev) { ev.order = (ev.order || []).filter(function (o) { return o.songId !== id; }); });
           save(); closeSheet(); location.hash = '#/musicas'; toast('Música excluída');
@@ -3201,6 +3354,30 @@
       case 'tom-set': { var ts = song(ui2.songId); ui2.semis = semisBetween(keyPlus(ts.key, tomBase(ts)), el.getAttribute('data-v')); render(); sheetTom(); break; }
       case 'tom-reset': ui2.semis = 0; render(); sheetTom(); break;
       case 'song-mtab': ui2.mtab = el.getAttribute('data-v'); render(); break;
+      case 'ouvir': e.preventDefault(); e.stopPropagation(); ouvir(id, el.getAttribute('data-v') || ''); break;
+      case 'pl-pp': if (player.loading) break; if (player.playing) $aud.pause(); else $aud.play().catch(function () {}); break;
+      case 'pl-fechar': pararPlayer(); break;
+      case 'aud-link': {
+        var sgl = song(id), lk = ($app.querySelector('#aud-link') || {}).value || '';
+        lk = lk.trim();
+        if (lk && !/^https?:\/\//i.test(lk)) { toast('Cole um link que comece com https://'); break; }
+        if (lk && ytId(lk)) { toast('Link do YouTube vai em Editar → Link do YouTube'); break; }
+        var velhoL = sgl.audioPath;
+        if (player.id === id) pararPlayer();
+        sgl.audioUrl = lk; if (lk) sgl.audioPath = '';
+        save(); render(); toast(lk ? 'Link do MP3 salvo' : 'Link removido');
+        if (lk && velhoL) apagarArquivoAudio(velhoL);
+        break;
+      }
+      case 'aud-del': {
+        var sgd = song(id), velhoD = sgd.audioPath;
+        if (!confirm('Remover o áudio desta música?')) break;
+        if (player.id === id) pararPlayer();
+        sgd.audioPath = ''; sgd.audioUrl = '';
+        save(); render(); toast('Áudio removido');
+        apagarArquivoAudio(velhoD);
+        break;
+      }
       case 'song-capo': { var cps = song((location.hash.split('/')[2] || '')); var ct = capoOf(cps ? (ui2.simple && (cps.chordsSimple || '').trim() ? cps.chordsSimple : (cps.chords || cps.chordsSimple)) : ''); var cv = (ui2.capoSel == null ? ct : ui2.capoSel) + +el.getAttribute('data-v'); ui2.capoSel = Math.max(0, Math.min(9, cv)); render(); break; }
       case 'song-full': ui2.full = el.getAttribute('data-v') === '1'; stopScroll(); render(); window.scrollTo(0, 0); break;
       case 'song-roll': if (ui2.scrollT) stopScroll(); else startScroll(); render(); break;

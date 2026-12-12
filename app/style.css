@@ -555,3 +555,34 @@ html.lg #app,html.lg .sheet-box{zoom:1.12}
 .ult-t{font-size:13px;margin-top:4px}
 .or-ultinfo{font-size:13px;margin:6px 0 0}
 .or-ok{color:var(--a);font-weight:700;font-size:13px;margin:8px 0 0}
+
+/* v1.0.17: ouvir música (botão ▶ e player pequeno) */
+.pbtn{flex:none;width:36px;height:36px;border-radius:50%;border:1px solid #DCF82766;background:transparent;color:var(--a);font-size:13px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0 0 0 2px}
+.pbtn.on{background:var(--a);color:var(--on-a);padding:0}
+.pbtn-or{width:42px;height:42px;margin-right:6px}
+.mini-b.pbig{background:var(--soft);color:var(--a);border:1px solid #DCF82766}
+.mini-b.pbig.on,.btn.pbig.on{background:var(--a);color:var(--on-a)}
+.aud-card .btn.pbig{font-size:17px}
+.aud-up{display:flex;justify-content:center;cursor:pointer}
+.player{position:fixed;left:8px;right:8px;bottom:calc(72px + var(--safe-b));z-index:20;display:flex;align-items:center;gap:4px 8px;flex-wrap:wrap;background:#0A2A34;border:1px solid #DCF82740;border-radius:16px;padding:6px 8px;box-shadow:0 8px 24px #0008;max-width:544px;margin:0 auto}
+.player[hidden]{display:none}
+body:has(#nav[hidden]) .player{bottom:calc(92px + var(--safe-b))}
+body.tem-player{padding-bottom:calc(140px + var(--safe-b))}
+.pl-pp{flex:none;width:38px;height:38px;border-radius:50%;border:0;background:var(--a);color:var(--on-a);font-size:15px;font-weight:800}
+.pl-info{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;background:none;border:0;color:var(--tx);text-align:left;padding:0}
+.pl-info b{font-size:14px;max-width:100%}
+.pl-info small{color:var(--mut);font-size:12px;max-width:100%}
+.pl-x{flex:none;width:34px;height:34px;border-radius:10px;border:0;background:var(--soft);color:var(--tx);font-size:14px}
+.pl-sw{width:auto;padding:0 8px;font-size:11px;font-weight:800;color:var(--a)}
+.pl-bar{flex-basis:100%;width:100%;margin:0 2px;accent-color:var(--a);height:10px}
+.pl-yt{flex:none;width:96px;height:54px;border-radius:10px;overflow:hidden;background:#000}
+.pl-yt iframe{width:100%;height:100%;border:0;display:block}
+.toast{z-index:40}
+body.tem-player .toast{bottom:calc(200px + var(--safe-b))}
+@media (min-width:1000px){
+  .player{left:232px;right:0;bottom:16px;max-width:620px}
+  body:has(#nav[hidden]) .player{left:0}
+  body.tem-player{padding-bottom:110px}
+  body.tem-player .toast{bottom:120px}
+}
+@media print{.player{display:none !important}}
