@@ -624,6 +624,7 @@
 
     // seu próximo culto
     var ev = next || (isAdmin() ? proxGeral : null);
+    var iProx = html.length; // marcadores: o Início do membro reorganiza as partes no fim
     html += '<section class="card prox">';
     if (ev) {
       var ms = ev.slots.find(function (s) { return s.memberId === db.meId; });
@@ -642,10 +643,12 @@
     }
     html += '</section>';
 
+    var iTrc = html.length;
     // trocas em andamento (quem pediu, substituto e líder)
     var trs = trocas().filter(envolvido);
     if (trs.length) html += '<section class="card trc"><div class="prox-h"><div class="t">⇄ Trocas</div><a class="btn ghost sm" href="#/trocas">Ver todas</a></div><ul class="list">' + trs.slice(0, 4).map(trocaLinha).join('') + '</ul></section>';
 
+    var iCal = html.length;
     // calendário
     var porDia = {};
     vis.forEach(function (e) { (porDia[e.date] = porDia[e.date] || []).push(e); });
@@ -719,13 +722,49 @@
     });
     html += '</section>';
 
+    var iX = html.length;
     html += '<div class="ini-x">';
     if (isAdmin() && (db.pending || []).length) html += '<section class="card"><div class="t">Pedidos para entrar</div><p style="margin-top:0">' + db.pending.length + ' pessoa(s) aguardando sua aprovação.</p><a class="btn sm" href="#/equipe/membros">Ver pedidos</a></section>';
     html += '<section class="card"><div class="t">Convidar a equipe</div>' +
       '<p class="mut" style="margin-top:0">Mande o link do app. A pessoa cria a conta com nome e senha e você aprova aqui.</p>' +
       '<button class="btn sec sm" data-action="invite-share">Convidar pelo WhatsApp</button></section></div>';
+    if (!isAdmin()) html = html.slice(0, iProx) + inicioMembro(next) + html.slice(iTrc, iCal) + html.slice(iCal, iX);
     $app.innerHTML = html;
   }
+  // Início do membro (não admin), simples: próximo culto com botões grandes, músicas do culto e,
+  // no fim, o calendário. O convite da equipe fica só para o admin.
+  function inicioMembro(ev) {
+    if (!ev) return '<section class="card prox pm"><div class="t">Seu próximo culto</div><div class="prox-d">Nenhuma escala ainda</div>' +
+      '<p class="mut" style="margin-bottom:0">Quando o líder publicar a escala, ela aparece aqui para você confirmar.</p></section>';
+    var ms = ev.slots.find(function (s) { return s.memberId === db.meId; }), st = ms.status || 'pendente';
+    var trA = trocaAberta(ev, db.meId);
+    var h = '<section class="card prox pm"><div class="prox-h"><div class="t">Seu próximo culto</div><span class="falta">' + faltam(ev.date) + '</span></div>' +
+      '<div class="prox-d">' + esc(fmtLong(ev.date)) + '</div>' +
+      '<div class="pm-hora">' + ico('relogio') + esc(hhmm(ev.time)) + ' · ' + esc(ev.title) + '</div>' +
+      '<div class="pm-fn"><small>Você toca</small><b>' + esc(memberRolesIn(ev, db.meId).join(' + ')) + '</b></div>' +
+      '<div class="prox-st' + (st === 'confirmado' ? ' ok' : st === 'troca' || st === 'recusado' ? ' warn' : '') + '"><i></i>' +
+      (st === 'confirmado' ? 'Presença confirmada' : st === 'troca' ? 'Você pediu troca' : st === 'recusado' ? 'Você avisou que não pode' : 'Falta você confirmar') + '</div>' +
+      '<div class="pm-b">' +
+      (st === 'confirmado' ? '<span class="btn ok-btn">✓ Confirmado</span>' : '<button class="btn" data-action="slot-status" data-v="confirmado" data-ev="' + ev.id + '" data-id="' + ms.id + '">✓ Confirmar</button>') +
+      (st === 'recusado' ? '<span class="btn sec">Não posso (avisado)</span>' : '<button class="btn sec" data-action="slot-status" data-v="recusado" data-ev="' + ev.id + '" data-id="' + ms.id + '">✕ Não posso</button>') + '</div>' +
+      (trA ? '<button class="btn ghost full" data-action="tr-open" data-id="' + trA.id + '">⇄ Troca: ' + esc(trocaEstado(trA).txt) + '</button>'
+        : '<button class="btn ghost full" data-action="slot-status" data-v="troca" data-ev="' + ev.id + '" data-id="' + ms.id + '">⇄ Pedir troca</button>') +
+      '<a class="pm-ver" href="#/escalas/' + ev.id + '">Ver quem mais está na escala ›</a></section>';
+    // Músicas do culto (o botão ▶ ouvir é ideia para depois: fica o espaço à direita de cada linha)
+    var mus = musicasNo(ev);
+    h += '<section class="card pm-mus"><div class="t">Músicas do culto' + (mus.length ? ' · ' + mus.length : '') + '</div>' +
+      (mus.length ? '<ul class="list pl">' + mus.map(function (o, i) {
+        var sg = song(o.songId), tom = o.key || sg.key;
+        return '<li class="pes tap" data-action="ord-open" data-ev="' + ev.id + '" data-id="' + sg.id + '"><span class="mtile">' + (i + 1) + '</span><div class="grow"><div class="name ell">' + esc(sg.title) + '</div><div class="sub">' +
+          esc([tom ? 'Tom ' + tom : '', sg.artist || sg.category].filter(Boolean).join(' · ')) + (o.note ? ' · <b class="ori">com orientação</b>' : '') + '</div></div><span class="chev">›</span></li>';
+      }).join('') + '</ul>' : '<p class="mut" style="margin:0">O líder ainda não escolheu as músicas.</p>') + '</section>';
+    return h;
+  }
+  // Letra grande: aumenta os textos do app neste aparelho (Perfil).
+  var LETRA_KEY = 'ml.letra';
+  function letraGrande() { try { return localStorage.getItem(LETRA_KEY) === '1'; } catch (e) { return false; } }
+  function aplicarLetra() { document.documentElement.classList.toggle('lg', letraGrande()); }
+  aplicarLetra();
   function sheetPend() {
     var p = pendencias();
     $box.innerHTML = '<h2>Pendências</h2>' + (p.length ? '<ul class="list">' + p.map(function (x) {
@@ -965,7 +1004,7 @@
       ord.forEach(function (o, i) { var sg = song(o.songId); lines.push((i + 1) + '. ' + sg.title + (o.key || sg.key ? ' (' + (o.key || sg.key) + ')' : '')); });
     }
     if (ev.notes) lines.push('', ev.notes);
-    lines.push('', 'Confirme sua presença no *louvorHup* 🙏', location.origin + location.pathname);
+    lines.push('', 'Confirme sua presença no *louvorHup* 🙏', location.origin + location.pathname + '#/escalas/' + ev.id);
     return lines.join('\n');
   }
 
@@ -1021,6 +1060,9 @@
 
   function viewEvento(id) {
     var e = event(id);
+    // Link do WhatsApp: se o culto ainda não chegou neste aparelho, busca no banco antes de desistir.
+    if (!e && !ui.evBusca && cloud.user) { ui.evBusca = 1; $app.innerHTML = '<section class="card center"><p class="mut">Abrindo o culto…</p></section>'; refresh(true); return; }
+    ui.evBusca = 0;
     if (!e) { location.hash = '#/escalas'; return; }
     var admin = isAdmin();
     var html = '<header class="top"><a class="back" href="#/escalas">‹ Escalas</a><div class="row"><h1>' + esc(e.title) + '</h1>' +
@@ -1934,6 +1976,11 @@
   // Histórico de versões (a primeira é a atual). A cada mudança, adicione uma versão no topo e no CHANGELOG.md.
   var VERSOES = [
    {
+    "v": "1.0.12",
+    "d": "12/12/2026",
+    "itens": ["Início mais simples para os membros: cartão grande Seu próximo culto com data, hora e a sua função (Você toca)", "Botões grandes Confirmar e Não posso, e Pedir troca logo abaixo", "Lista Músicas do culto logo depois do cartão (toque para abrir a cifra)", "Calendário do mês e escala do dia foram para o fim da tela", "Cartão Convidar a equipe agora aparece só para o administrador", "Novo interruptor Letra grande em Perfil: deixa os textos maiores no celular", "O link da escala no WhatsApp agora abre direto no culto, com o botão Confirmar", "A tela do administrador continua igual"]
+   },
+   {
     "v": "1.0.9",
     "d": "12/12/2026",
     "itens": ["Pedir troca / Não posso agora sugere o substituto na hora: alguém com a mesma função, livre na data e que serviu menos nas escalas publicadas", "Botão para avisar o substituto pelo WhatsApp, com a mensagem pronta e o link do app", "O substituto responde no app (Aceito substituir / Não posso). Se ele não puder, o app já sugere a próxima pessoa", "A troca só vale depois que o líder (administrador) aprova: ao aprovar, o substituto entra na escala já confirmado", "O líder também pode marcar que o substituto aceitou pelo WhatsApp, escolher outra pessoa ou recusar o pedido", "Cartão Trocas no Início e nas pendências (🔔) para quem pediu, para o substituto e para o líder; tela Trocas com tudo em andamento", "Administrador pode tocar em Achar substituto em qualquer pessoa da escala"]
@@ -2365,6 +2412,8 @@
       '<div class="name">' + (wd.length ? 'Toda ' + esc(wd.join(', ')) : 'Nenhum dia fixo') + '</div>' +
       '<div class="sub">' + nUn + ' data(s) marcada(s)</div></div>' +
       '<button class="btn ghost sm" data-action="unav-open" data-id="' + m.id + '">Editar</button></div></section>';
+    html += '<section class="card"><div class="pf-lg"><span class="grow"><b>Letra grande</b><br><small class="mut">Deixa os textos do app maiores neste celular</small></span>' +
+      '<button class="sw' + (letraGrande() ? ' on' : '') + '" role="switch" aria-checked="' + letraGrande() + '" aria-label="Letra grande" data-action="letra-grande"><i></i></button></div></section>';
     html += '<section class="card"><div class="t">Conta</div><p class="mut" style="margin-top:0">Conectado como <b>' + esc(myName()) + '</b>. Os dados ficam no banco online e toda a equipe vê as mesmas informações.</p>' +
       '<div class="actions" style="margin-top:10px"><button class="btn sec sm" data-action="pass-set">Criar ou trocar senha</button><button class="btn sec sm" data-action="logout">Sair da conta</button></div></section>';
     html += '<p class="mut center"><a href="#" data-action="versoes" style="color:var(--mut)">louvorHup · versão ' + esc(VERSAO) + ' · ver novidades</a></p>';
@@ -2513,6 +2562,7 @@
       }
       case 'ev-new': if (e.preventDefault) e.preventDefault(); sheetEvent(null); break;
       case 'home-pend': sheetPend(); break;
+      case 'letra-grande': try { localStorage.setItem(LETRA_KEY, letraGrande() ? '0' : '1'); } catch (e2) {} aplicarLetra(); render(); break;
       case 'ens-new': {
         var ce = event(el.getAttribute('data-ev')), dd = pd(ce.date); dd.setDate(dd.getDate() - 1);
         sheetEvent(null, { title: 'Ensaio', date: iso(dd), time: ce.time, notes: 'Ensaio para ' + ce.title + ' (' + fmtDate(ce.date) + ')' });

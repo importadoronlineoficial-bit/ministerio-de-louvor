@@ -490,3 +490,17 @@ a.hi-bell{display:flex;align-items:center;justify-content:center;text-decoration
 .ac-fn{display:grid;grid-template-columns:96px 1fr 28px;align-items:center;gap:10px;font-size:13px}
 .ac-fn b{text-align:right}
 .ac-fn .ac-trk i.f{background:#3FA9C9}
+/* 1.0.12 — Início do membro simples + Letra grande */
+.pm .prox-d{font-size:24px}
+.pm-hora{display:flex;align-items:center;gap:6px;color:var(--mut);font-size:15px;font-weight:600;margin-top:2px}
+.pm-fn{margin-top:14px;padding:12px 14px;border-radius:14px;background:#ffffff0d}
+.pm-fn small{display:block;color:var(--mut);font-size:13px;font-weight:600}
+.pm-fn b{font-size:20px;color:var(--a)}
+.pm-b{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.pm-b .btn{min-height:54px;font-size:17px;white-space:nowrap;padding:11px 8px;display:flex;align-items:center;justify-content:center;text-align:center}
+.pm .btn.full{margin-top:10px;min-height:46px;font-size:16px}
+.pm-ver{display:block;text-align:center;margin-top:12px;color:var(--mut);font-size:14px;text-decoration:none}
+.pm-mus .mtile{font-weight:800}
+.pm-mus .name{font-size:16px}.pm-mus .sub{font-size:14px}
+.pf-lg{display:flex;align-items:center;gap:12px}.pf-lg .grow{flex:1}.pf-lg small{font-size:13px}
+html.lg #app,html.lg .sheet-box{zoom:1.12}

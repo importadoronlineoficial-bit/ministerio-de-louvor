@@ -2,6 +2,15 @@
 
 A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOES` no `app/app.js`, que aparece no app em Perfil → ver novidades).
 
+## 1.0.12 — 12/12/2026
+- Início mais simples para os membros: cartão grande "Seu próximo culto" com data, hora e "Você toca: <função>".
+- Botões grandes Confirmar e Não posso, e "⇄ Pedir troca" logo abaixo.
+- "Músicas do culto" logo depois do cartão; calendário e escala do dia no fim.
+- "Convidar a equipe" só para o administrador.
+- Interruptor "Letra grande" em Perfil (textos maiores neste aparelho).
+- Link da escala no WhatsApp abre direto no culto (#/escalas/<id>), com o botão Confirmar.
+- Visão do administrador sem mudanças.
+
 ## 1.0.9 — 12/12/2026
 - Pedir troca / Não posso agora sugere o substituto na hora: alguém com a mesma função, livre na data e que serviu menos nas escalas publicadas
 - Botão para avisar o substituto pelo WhatsApp, com a mensagem pronta e o link do app
