@@ -2,6 +2,13 @@
 
 A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOES` no `app/app.js`, que aparece no app em Perfil → ver novidades).
 
+## 1.0.23 — 12/12/2026
+- Músicas: botão "+" discreto ao lado do ▶ (só líder/admin) abre os próximos cultos; tocar no culto põe/tira a música do repertório (ordem do culto). Vira "✓" quando já está no culto escolhido (ou no próximo).
+- ☑ Escolher: botão "+ Culto" põe todas as marcadas de uma vez.
+- Aviso quando a música foi tocada há menos de 30 dias (usa o histórico "última vez tocada").
+- Ordem do culto: botão ⇄ em cada música troca por outra no mesmo lugar, mantendo a orientação; o tom volta ao original da nova música.
+- Sem mudança no banco (Supabase).
+
 ## 1.0.22 — 12/12/2026
 - Fila (Ouvir todas, Aleatório, repertório do culto, Início): música sem link é pulada sozinha com o aviso "Pulei <nome>: sem link".
 - Também pula vídeo do YouTube indisponível e MP3 que não carrega; sem internet pula as que não estão no celular.

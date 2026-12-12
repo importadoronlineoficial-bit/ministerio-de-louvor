@@ -2128,6 +2128,104 @@
     });
   }
 
+  // ---------- Repertório do culto: adicionar pela lista de Músicas e trocar música ----------
+  // Próximos cultos (sem ensaios). Líder/admin também vê rascunhos.
+  function cultosProximos() {
+    var hoje = today(), lid = isLider();
+    return events().filter(function (e) { return e.date >= hoje && !/ensaio/i.test(e.title || '') && (lid || e.published); }).sort(sortEv).slice(0, 10);
+  }
+  // Culto para onde o "+" aponta: o último escolhido (se ainda vem pela frente) ou o próximo culto.
+  function repAlvo() {
+    var l = cultosProximos();
+    return l.find(function (e) { return e.id === ui2.repAlvo; }) || l[0] || null;
+  }
+  function noRep(ev, sid) { return !!(ev && (ev.order || []).some(function (o) { return o.type === 'musica' && o.songId === sid; })); }
+  function repBtn(s) {
+    if (!isLider()) return '';
+    var alvo = repAlvo(), on = noRep(alvo, s.id);
+    var onde = alvo ? alvo.title + ' ' + fmtDM(alvo.date) : 'um culto';
+    return '<button class="repbtn' + (on ? ' on' : '') + '" data-action="rep-open" data-id="' + s.id + '" aria-label="' + (on ? 'Já está no repertório de ' : 'Pôr no repertório de ') + esc(onde) + '" title="' + (on ? 'Já está no repertório: ' : 'Pôr no repertório: ') + esc(onde) + '">' + (on ? '✓' : '+') + '</button>';
+  }
+  function avisoRecente(sid, ev) {
+    var u = ultimasTocadas()[sid];
+    if (!u || !u.d) return '';
+    var dias = Math.round((pd(ev ? ev.date : today()) - pd(u.d)) / 864e5);
+    if (dias < 0 || dias > 30) return '';
+    return 'tocada ' + (dias === 0 ? 'no mesmo dia' : dias === 1 ? 'no dia anterior' : 'há ' + dias + ' dias') + ' (' + fmtDM(u.d) + ')' + (u.n > 1 ? ', ' + u.n + 'x no total' : '');
+  }
+  // Janela: escolher o culto e pôr/tirar a(s) música(s) do repertório.
+  function sheetRep(ids) {
+    var l = cultosProximos(), alvo = repAlvo();
+    var um = ids.length === 1, sg = um ? song(ids[0]) : null;
+    if (um && !sg) return;
+    var html = '<h2>Repertório do culto</h2><p class="mut" style="margin-top:-4px">' + (um ? '<b>' + esc(sg.title) + '</b>' + (sg.key ? ' · Tom ' + esc(sg.key) : '') : ids.length + ' músicas escolhidas') + '</p>';
+    if (um) { var av = avisoRecente(sg.id, alvo); if (av) html += '<p class="rep-av">⚠ Atenção: ' + esc(av) + '</p>'; }
+    if (!l.length) html += '<p class="mut">Nenhum culto marcado daqui para frente. Crie os cultos em Escalas primeiro.</p>';
+    else html += '<p class="mut" style="margin:6px 0">Toque no culto para ' + (um ? 'pôr ou tirar a música' : 'pôr as músicas') + ':</p><ul class="list rep-l">' + l.map(function (e, k) {
+      var tem = ids.filter(function (x) { return noRep(e, x); }).length, todas = tem === ids.length;
+      var nM = (e.order || []).filter(function (o) { return o.type === 'musica'; }).length;
+      return '<li class="item tap' + (todas ? ' rep-on' : '') + '" data-action="rep-toggle" data-ev="' + e.id + '" data-ids="' + ids.join(',') + '"><div class="selbox' + (todas ? ' on' : '') + '">' + (todas ? '✓' : '') + '</div>' +
+        '<div class="grow"><div class="name ell">' + esc(e.title) + (k === 0 ? ' <span class="rep-tag">próximo</span>' : '') + (e.published ? '' : ' <span class="rep-tag rasc">rascunho</span>') + '</div>' +
+        '<div class="sub">' + esc(fmtDate(e.date) + (e.time ? ' · ' + e.time : '')) + ' · ' + nM + (nM === 1 ? ' música' : ' músicas') + (!um && tem && !todas ? ' · ' + tem + ' já estão' : '') + (todas ? (um ? ' · já está (toque para tirar)' : ' · todas já estão') : '') + '</div></div></li>';
+    }).join('') + '</ul>';
+    html += '<div class="actions">' + (alvo ? '<a class="btn sec" href="#/escalas/' + alvo.id + '" data-action="close-go">Ver repertório</a>' : '') + '<button type="button" class="btn" data-action="close">Pronto</button></div>';
+    openSheet(html);
+  }
+  function repToggle(evId, ids) {
+    var ev = event(evId); if (!ev) return;
+    ev.order = ev.order || [];
+    ui2.repAlvo = ev.id;
+    var falta = ids.filter(function (x) { return song(x) && !noRep(ev, x); });
+    if (!falta.length && ids.length === 1) {
+      ev.order = ev.order.filter(function (o) { return !(o.type === 'musica' && o.songId === ids[0]); });
+      toast('Tirei do repertório de ' + ev.title);
+    } else if (!falta.length) { toast('Todas já estão no repertório'); return; }
+    else {
+      falta.forEach(function (x) { ev.order.push({ id: uid(), type: 'musica', songId: x, key: '', text: '' }); });
+      toast(falta.length === 1 ? 'Pus no repertório de ' + ev.title + ' ' + fmtDM(ev.date) : 'Pus ' + falta.length + ' músicas no repertório de ' + ev.title);
+    }
+    save(); render(); sheetRep(ids);
+  }
+  // Janela: trocar uma música do repertório por outra, no mesmo lugar (mantém a orientação).
+  function sheetTrocarMus(evId, i, q, pick) {
+    var ev = event(evId), o = ev && (ev.order || [])[i];
+    if (!o) return;
+    var velha = song(o.songId), ult = ultimasTocadas();
+    ui2.trocaQ = q || '';
+    if (pick) {
+      var nova = song(pick), av = avisoRecente(pick, ev);
+      if (!nova) return;
+      openSheet('<h2>Trocar música</h2><p>Sai <b>' + esc(velha ? velha.title : 'Música removida') + '</b><br>Entra <b>' + esc(nova.title) + '</b>' + (nova.key ? ' · Tom ' + esc(nova.key) : '') + '</p>' +
+        (av ? '<p class="rep-av">⚠ ' + esc(nova.title) + ' foi ' + esc(av) + '. Quer trocar mesmo assim?</p>' : '') +
+        '<div class="actions"><button type="button" class="btn sec" data-action="ord-trocar" data-ev="' + ev.id + '" data-i="' + i + '">Voltar</button><button type="button" class="btn" data-action="ord-trocar-ok" data-ev="' + ev.id + '" data-i="' + i + '" data-id="' + pick + '">Trocar</button></div>');
+      return;
+    }
+    var lista = (ui2.trocaQ.trim() ? orBusca(ui2.trocaQ) : songs().slice().sort(function (a, b) { return a.title.localeCompare(b.title); }))
+      .filter(function (s) { return s && s.id !== o.songId; }).slice(0, 60);
+    openSheet('<h2>Trocar música</h2><p class="mut" style="margin-top:-4px">No lugar de <b>' + esc(velha ? velha.title : 'Música removida') + '</b> (' + (i + 1) + 'º item de ' + esc(ev.title) + '). A posição e a orientação para a equipe continuam.</p>' +
+      '<input type="search" class="srch" id="troca-q" placeholder="Buscar por nome, cantor ou número" value="' + esc(ui2.trocaQ) + '">' +
+      '<ul class="list rep-l">' + lista.map(function (s) {
+        var ja = noRep(ev, s.id), av = avisoRecente(s.id, ev);
+        return '<li class="item tap" data-action="ord-trocar-pick" data-ev="' + ev.id + '" data-i="' + i + '" data-id="' + s.id + '"><div class="grow"><div class="name ell">' + esc(s.title) + '</div><div class="sub">' +
+          esc([s.key ? 'Tom ' + s.key : '', s.artist, ult[s.id] ? ultimaTxt(ult[s.id], true) : ''].filter(Boolean).join(' · ')) + (ja ? ' · <b>já está neste culto</b>' : '') + (av ? ' · <b class="rep-avt">⚠ recente</b>' : '') + '</div></div><span class="chev">›</span></li>';
+      }).join('') + (lista.length ? '' : '<li class="item mut">Nada encontrado.</li>') + '</ul>' +
+      '<div class="actions"><button type="button" class="btn sec" data-action="close">Cancelar</button></div>');
+    var inp = $box.querySelector('#troca-q');
+    if (ui2.trocaQ) { inp.focus(); try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (er) {} }
+    inp.addEventListener('input', function () { sheetTrocarMus(evId, i, inp.value); });
+  }
+  function trocarMus(evId, i, sid) {
+    var ev = event(evId), o = ev && (ev.order || [])[i];
+    if (!o || !song(sid)) return;
+    var velha = song(o.songId);
+    var dup = ev.order.findIndex(function (x, j) { return j !== i && x.type === 'musica' && x.songId === sid; });
+    o.songId = sid; o.type = 'musica'; o.key = '';
+    if (dup >= 0) ev.order.splice(dup, 1);
+    ui2.trocaQ = '';
+    save(); closeSheet(); render();
+    toast('Troquei ' + (velha ? velha.title : 'a música') + ' por ' + song(sid).title + (dup >= 0 ? ' (tirei a repetida)' : ''));
+  }
+
   function viewMusicas() {
     var admin = isLider();
     var q = ui2.q.toLowerCase();
@@ -2161,7 +2259,7 @@
           '<div class="grow"><div class="name ell">' + esc(s.title) + '</div><div class="sub">' + esc(s.artist || (isHarpa(s) ? 'Harpa Cristã' : 'Sem cantor')) + (ytId(s.youtube) ? ' · ▶ vídeo' : '') + '</div></div></li>';
         return '<li class="item tap mrow" data-action="song-open" data-id="' + s.id + '"><div class="mtile" title="Nº ' + nums[s.id] + '">♪<i>' + nums[s.id] + '</i></div>' +
           '<div class="grow"><div class="name ell">' + esc(s.title) + '</div><div class="sub">' + esc([s.category || (isHarpa(s) ? 'Harpa Cristã' : ''), s.key ? 'Tom ' + s.key : '', s.artist].filter(Boolean).join(' · ')) +
-          (ult[s.id] ? ' · ' + ultimaTxt(ult[s.id]) : '') + offTag(s) + '</div></div>' + playBtn(s) +
+          (ult[s.id] ? ' · ' + ultimaTxt(ult[s.id]) : '') + offTag(s) + '</div></div>' + repBtn(s) + playBtn(s) +
           '<button class="rowprint" data-action="print-open" data-what="song" data-id="' + s.id + '" aria-label="Imprimir ' + esc(s.title) + '">🖨</button><span class="chev">›</span></li>';
       }).join('') : '<li class="item mut">Nada encontrado.</li>') + '</ul></section>';
     }
@@ -2170,6 +2268,7 @@
       html = html.replace('</header>', '</header><p class="selhint">Toque nas músicas para marcar e depois envie a lista para os músicos e cantores.</p>');
       html += '<div style="height:70px"></div><div class="toolbar"><span class="mut" style="font-size:13px;font-weight:700">' + nSel + ' escolhida' + (nSel === 1 ? '' : 's') + '</span>' +
         '<button class="tb" data-action="sel-all">' + (list.length && list.every(function (x) { return sel[x.id]; }) ? 'Desmarcar' : 'Todas') + '</button>' +
+        (admin ? '<button class="tb" data-action="sel-rep"' + (nSel ? '' : ' disabled') + '>+ Culto</button>' : '') +
         '<button class="tb' + (nSel ? ' on' : '') + '" data-action="sel-wa"' + (nSel ? '' : ' disabled') + '>WhatsApp</button>' +
         '<button class="tb" data-action="sel-print"' + (nSel ? '' : ' disabled') + ' aria-label="Imprimir escolhidas">🖨</button></div>';
     }
@@ -2582,7 +2681,7 @@
       html += '<li class="item"><div class="num">' + (i + 1) + '</div>' +
         '<div class="grow' + (s ? ' tap' : '') + '"' + (s ? ' data-action="ord-open" data-ev="' + e.id + '" data-id="' + s.id + '"' : '') + '><div class="name ell">' + esc(label) + '</div><div class="sub">' + esc(sub) + '</div></div>' +
         (o.type === 'musica' && o.key ? '<span class="key sm">' + esc(o.key) + '</span>' : '') + (s ? playBtn(s) : '') +
-        (admin ? '<div class="ordbtn"><button data-action="ord-up" data-ev="' + e.id + '" data-i="' + i + '" aria-label="Subir">▲</button><button data-action="ord-down" data-ev="' + e.id + '" data-i="' + i + '" aria-label="Descer">▼</button><button data-action="ord-edit" data-ev="' + e.id + '" data-i="' + i + '" aria-label="Editar">✎</button></div>' : '') + '</li>';
+        (admin ? '<div class="ordbtn"><button data-action="ord-up" data-ev="' + e.id + '" data-i="' + i + '" aria-label="Subir">▲</button><button data-action="ord-down" data-ev="' + e.id + '" data-i="' + i + '" aria-label="Descer">▼</button>' + (o.type === 'musica' ? '<button data-action="ord-trocar" data-ev="' + e.id + '" data-i="' + i + '" aria-label="Trocar música" title="Trocar música">⇄</button>' : '') + '<button data-action="ord-edit" data-ev="' + e.id + '" data-i="' + i + '" aria-label="Editar">✎</button></div>' : '') + '</li>';
     });
     html += '</ul>';
     var vids = ord.map(function (o) { var s = o.songId && song(o.songId); return s ? ytId(s.youtube) : ''; }).filter(Boolean);
@@ -2694,6 +2793,11 @@
 
   // Histórico de versões (a primeira é a atual). A cada mudança, adicione uma versão no topo e no CHANGELOG.md.
   var VERSOES = [
+   {
+    "v": "1.0.23",
+    "d": "12/12/2026",
+    "itens": ["Músicas: botão + discreto ao lado do ▶ para pôr a música no repertório de um culto (só líder e administrador)", "Ao tocar no +, aparecem os próximos cultos (o próximo vem marcado). Tocar no culto põe a música; tocar de novo tira", "Quando a música já está no repertório do culto, o + vira ✓", "☑ Escolher: novo botão + Culto põe todas as marcadas no repertório de uma vez", "Aviso quando a música foi tocada há menos de 30 dias", "Ordem do culto: botão ⇄ Trocar em cada música. Escolha a nova pela busca e ela entra no mesmo lugar, mantendo a orientação para a equipe"]
+   },
    {
     "v": "1.0.22",
     "d": "12/12/2026",
@@ -3019,7 +3123,7 @@
     'ord-add', 'ord-edit', 'ord-del', 'ord-up', 'ord-down', 'song-new', 'song-edit', 'song-del', 'team-add', 'team-edit', 'team-del',
     'role-add', 'role-edit', 'role-del', 'member-add', 'member-del', 'm-approve', 'm-reject', 'logo-pick', 'logo-reset', 'org-edit', 'import', 'adm-harpa', 'acomp-p', 'acomp-m', 'disp-new', 'disp-end', 'disp-wa', 'disp-lemb', 'disp-lemb-grupo', 'disp-go'];
   // Ações liberadas também para o LÍDER (repertório do culto, músicas e aprovar trocas).
-  var LIDER_ACOES = ['ord-add', 'ord-edit', 'ord-del', 'ord-up', 'ord-down', 'song-new', 'song-edit', 'song-del', 'tr-aprovar', 'tr-recusar', 'aud-link', 'aud-del'];
+  var LIDER_ACOES = ['rep-open', 'rep-toggle', 'sel-rep', 'ord-trocar', 'ord-trocar-pick', 'ord-trocar-ok', 'ord-add', 'ord-edit', 'ord-del', 'ord-up', 'ord-down', 'song-new', 'song-edit', 'song-del', 'tr-aprovar', 'tr-recusar', 'aud-link', 'aud-del'];
   var ADM_SECOES = [
     { id: 'resumo', ic: '◉', nome: 'Resumo' },
     { id: 'escalas', ic: '📅', nome: 'Escalas' },
@@ -3559,6 +3663,13 @@
       case 'sel-song': if (ui2.sel[id]) delete ui2.sel[id]; else ui2.sel[id] = 1; render(); break;
       case 'sel-wa': window.open('https://wa.me/?text=' + encodeURIComponent(selText(Object.keys(ui2.sel))), '_blank'); break;
       case 'sel-print': sheetPrint('sel'); break;
+      case 'sel-rep': if (ui2.sel && Object.keys(ui2.sel).length) sheetRep(Object.keys(ui2.sel)); break;
+      case 'rep-open': sheetRep([id]); break;
+      case 'rep-toggle': repToggle(el.getAttribute('data-ev'), el.getAttribute('data-ids').split(',')); break;
+      case 'close-go': closeSheet(); break;
+      case 'ord-trocar': sheetTrocarMus(el.getAttribute('data-ev'), +el.getAttribute('data-i'), ui2.trocaQ || ''); break;
+      case 'ord-trocar-pick': sheetTrocarMus(el.getAttribute('data-ev'), +el.getAttribute('data-i'), ui2.trocaQ || '', id); break;
+      case 'ord-trocar-ok': trocarMus(el.getAttribute('data-ev'), +el.getAttribute('data-i'), id); break;
       case 'print-open': sheetPrint(el.getAttribute('data-what'), id, el.getAttribute('data-ev')); break;
       case 'or-open': orMarcar(id); ui2.semis = 0; ui2.capoSel = null; ui2.full = false; ui2.mtab = 'cifra'; ui2.simple = true; stopScroll(); location.hash = '#/musicas/' + id + '/oracao'; break;
       case 'or-marcar': orMarcar(id, orHoje().ids.indexOf(id) >= 0); render(); break;
