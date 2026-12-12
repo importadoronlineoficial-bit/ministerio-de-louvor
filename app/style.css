@@ -490,3 +490,8 @@ a.hi-bell{display:flex;align-items:center;justify-content:center;text-decoration
 .ac-fn{display:grid;grid-template-columns:96px 1fr 28px;align-items:center;gap:10px;font-size:13px}
 .ac-fn b{text-align:right}
 .ac-fn .ac-trk i.f{background:#3FA9C9}
+
+/* v1.0.11: nome/horário do culto tocável (admin) */
+.qe { cursor: pointer; border-bottom: 1px dashed currentColor; }
+.qe::after { content: " ✎"; font-size: .8em; opacity: .55; }
+.qe:hover { opacity: .85; }

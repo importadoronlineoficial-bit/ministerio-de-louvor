@@ -2,6 +2,12 @@
 
 A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOES` no `app/app.js`, que aparece no app em Perfil → ver novidades).
 
+## 1.0.11 — 12/12/2026
+- Administrador toca no NOME ou no HORÁRIO do culto (no Início, na lista de escalas e na tela do culto) e muda na hora
+- Ao mudar o horário, dá para mudar também os próximos cultos do mesmo dia da semana e guardar como horário padrão desse dia
+- Criar cultos do mês usa o horário padrão de cada dia (ex.: domingo 19:00, quarta 19:30)
+- Ao mudar o nome, sugestões prontas (Culto de oração, Santa ceia...) e opção de mudar os próximos eventos com o mesmo nome
+
 ## 1.0.9 — 12/12/2026
 - Pedir troca / Não posso agora sugere o substituto na hora: alguém com a mesma função, livre na data e que serviu menos nas escalas publicadas
 - Botão para avisar o substituto pelo WhatsApp, com a mensagem pronta e o link do app
