@@ -2,6 +2,11 @@
 
 A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOES` no `app/app.js`, que aparece no app em Perfil → ver novidades).
 
+## 1.0.24 — 12/12/2026
+- Animação de abertura: logo com pulso e ondas de som, nome "louvorHup" em verde-limão embaixo (~1 s).
+- Só uma vez por abertura do app (sessionStorage `ml.abertura`), some com um toque, respeita "reduzir movimento", menor/mais rápida no PC.
+- Fica toda no `index.html` (CSS e script pequenos); o app carrega por trás ao mesmo tempo, sem atraso. Funciona sem internet (usa `app/icon.svg` do cache).
+
 ## 1.0.22 — 12/12/2026
 - Fila (Ouvir todas, Aleatório, repertório do culto, Início): música sem link é pulada sozinha com o aviso "Pulei <nome>: sem link".
 - Também pula vídeo do YouTube indisponível e MP3 que não carrega; sem internet pula as que não estão no celular.

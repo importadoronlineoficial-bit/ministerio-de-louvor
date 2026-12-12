@@ -2695,6 +2695,11 @@
   // Histórico de versões (a primeira é a atual). A cada mudança, adicione uma versão no topo e no CHANGELOG.md.
   var VERSOES = [
    {
+    "v": "1.0.24",
+    "d": "12/12/2026",
+    "itens": ["Animação de abertura: ao abrir o app, a logo aparece com um pulso e ondas de som e o nome louvorHup surge embaixo (cerca de 1 segundo)", "Aparece só uma vez quando você abre o app, não a cada tela", "Um toque na tela pula a animação", "Quem ativou Reduzir movimento no celular não vê a animação; no computador ela é menor e mais rápida"]
+   },
+   {
     "v": "1.0.22",
     "d": "12/12/2026",
     "itens": ["Ouvir todas / Ouvir o repertório: música sem link agora é pulada sozinha, com o aviso Pulei <nome>: sem link", "Também pula sozinho quando o vídeo do YouTube está indisponível ou o MP3 não carrega", "Sem internet, pula as músicas que não estão guardadas no celular", "⏮ e ⏭ também pulam as músicas sem link", "Se a última da lista não tem link, a fila termina com o aviso Fim da lista", "Quando o celular não deixa o próximo vídeo começar sozinho, o app tenta dar o play e avisa: Toque no vídeo para tocar"]
