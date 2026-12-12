@@ -557,11 +557,13 @@ html.lg #app,html.lg .sheet-box{zoom:1.12}
 .or-ok{color:var(--a);font-weight:700;font-size:13px;margin:8px 0 0}
 
 /* v1.0.17: ouvir música (botão ▶ e player pequeno) */
-.pbtn{flex:none;width:36px;height:36px;border-radius:50%;border:1px solid #DCF82766;background:transparent;color:var(--a);font-size:13px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0 0 0 2px}
-.pbtn.on{background:var(--a);color:var(--on-a);padding:0}
-.pbtn-or{width:42px;height:42px;margin-right:6px}
-.mini-b.pbig{background:var(--soft);color:var(--a);border:1px solid #DCF82766}
-.mini-b.pbig.on,.btn.pbig.on{background:var(--a);color:var(--on-a)}
+.pbtn{flex:none;width:32px;height:32px;border-radius:8px;border:0;background:transparent;color:var(--mut);font-size:12px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;opacity:.8}
+.pbtn:hover{opacity:1;color:var(--a)}
+.pbtn.on{color:var(--a);opacity:1;background:#DCF82714}
+.pbtn-or{width:36px;height:42px;margin-right:2px}
+.mini-b.pbig{background:var(--soft);color:var(--tx);font-weight:600}
+.mini-b.pbig.on{background:var(--soft);color:var(--a)}
+.btn.pbig.on{background:var(--a);color:var(--on-a)}
 .aud-card .btn.pbig{font-size:17px}
 .aud-up{display:flex;justify-content:center;cursor:pointer}
 .player{position:fixed;left:8px;right:8px;bottom:calc(72px + var(--safe-b));z-index:20;display:flex;align-items:center;gap:4px 8px;flex-wrap:wrap;background:#0A2A34;border:1px solid #DCF82740;border-radius:16px;padding:6px 8px;box-shadow:0 8px 24px #0008;max-width:544px;margin:0 auto}

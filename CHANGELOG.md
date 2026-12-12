@@ -2,6 +2,11 @@
 
 A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOES` no `app/app.js`, que aparece no app em Perfil → ver novidades).
 
+## 1.0.19 — 12/12/2026
+- Botão ▶ mais discreto nas listas (pequeno, sem círculo, cor do texto; verde só na que está tocando).
+- Botão Ouvir dentro da música mais suave.
+- O ▶ só aparece em músicas com MP3 ou link do YouTube.
+
 ## 1.0.17 — 12/12/2026
 - Botão ▶ para ouvir a música ali mesmo: lista de Músicas e da Harpa, músicas do culto (Início), ordem do culto e Modo culto de oração.
 - Dentro da música: botão ▶ Ouvir ao lado do Tom; o som continua enquanto você lê a cifra.

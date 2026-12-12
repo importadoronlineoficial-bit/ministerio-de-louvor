@@ -2480,6 +2480,11 @@
   // Histórico de versões (a primeira é a atual). A cada mudança, adicione uma versão no topo e no CHANGELOG.md.
   var VERSOES = [
    {
+    "v": "1.0.19",
+    "d": "12/12/2026",
+    "itens": ["Botão ▶ de ouvir mais discreto nas listas: pequeno, sem círculo, na cor do texto; fica verde só na música que está tocando", "Botão Ouvir dentro da música também ficou mais suave", "O ▶ só aparece nas músicas que têm MP3 ou link do YouTube"]
+   },
+   {
     "v": "1.0.17",
     "d": "12/12/2026",
     "itens": ["Botão ▶ para ouvir a música ali mesmo: na lista de Músicas e da Harpa, nas músicas do culto, na ordem do culto e no Modo culto de oração", "Dentro da música tem o botão ▶ Ouvir ao lado do Tom; o som continua tocando enquanto você lê a cifra", "Player pequeno em cima da barra de baixo, com pausar, avançar a música e fechar; toca uma música por vez", "Se a música tem MP3, toca o MP3; se não tem, abre o vídeo do YouTube num quadrinho", "Líder e administrador enviam, trocam ou removem o MP3 na aba Áudio da música (até 15 MB) ou colam um link de MP3", "Todos da equipe podem ouvir; só quem está logado na igreja consegue abrir os MP3 enviados"]
