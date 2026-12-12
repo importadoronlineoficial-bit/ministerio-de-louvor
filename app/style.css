@@ -516,3 +516,42 @@ html.lg #app,html.lg .sheet-box{zoom:1.12}
 .ens.tap:active{background:#ffffff14}
 .ens .grow{flex:1;min-width:0}
 .ens-obs{color:var(--mut);font-size:13px;margin-top:2px}
+
+/* disponibilidade do mês (v1.0.10) */
+.dia.dsp span{box-shadow:inset 0 0 0 1px #9FC0C640}
+.dia.dsp.cul span{font-weight:800;box-shadow:inset 0 0 0 1.5px #9FC0C6aa}
+.dia.dsp.on span{background:var(--a);color:var(--on-a);box-shadow:none}
+.dia.dsp.on i{background:var(--a)}
+.dia.fora span{box-shadow:none}
+.dsp-bar{height:8px;border-radius:999px;background:var(--soft);overflow:hidden;margin:8px 0 4px}
+.dsp-bar i{display:block;height:100%;background:var(--a);border-radius:999px}
+.dsp-cta{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--tx);border:1px solid #DCF82766;background:#DCF82714}
+.dsp-cta b{display:block;color:var(--a)}
+.dsp-cta small{color:var(--mut);font-size:12px}
+.dsp-ic{font-size:24px}
+
+/* v1.0.14 — Modo culto de oração e histórico de músicas tocadas */
+.or-cta{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--tx);border:1px solid #DCF82740}
+.or-cta b{display:block;color:var(--a)}
+.or-cta small{color:var(--mut);font-size:12px}
+.or-cta.sm{padding:10px 14px}
+.or-ic{font-size:24px}
+.or-q{font-size:20px!important;min-height:54px;padding-left:44px!important;background-position:14px center!important}
+.or-dica{margin:12px 2px 2px;font-size:14px}
+.or-busca .list{margin-top:8px}
+.or-it{display:flex;align-items:center;gap:8px;padding:0}
+.or-open{flex:1;min-width:0;display:flex;align-items:center;gap:12px;background:none;border:0;color:inherit;text-align:left;padding:10px 0;cursor:pointer;font:inherit}
+.or-open .name{font-size:16px;font-weight:700}
+.or-mk{flex:none;width:42px;height:42px;border-radius:12px;border:1px solid #DCF82755;background:transparent;color:var(--a);font-size:20px;font-weight:800;cursor:pointer}
+.or-mk.on{background:var(--a);color:var(--on-a)}
+.or-save{margin-top:14px;border-top:1px solid #ffffff14;padding-top:12px}
+.or-save .btn.full{margin-top:10px;min-height:50px;font-size:16px}
+.or-h{padding:10px 0;border-top:1px solid #ffffff10}
+.or-h:first-of-type{border-top:0}
+.or-hd{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px}
+.or-hd small{font-size:12px}
+.or-hm{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.or-del{opacity:.7}
+.ult-t{font-size:13px;margin-top:4px}
+.or-ultinfo{font-size:13px;margin:6px 0 0}
+.or-ok{color:var(--a);font-weight:700;font-size:13px;margin:8px 0 0}

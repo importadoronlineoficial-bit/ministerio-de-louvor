@@ -10,6 +10,14 @@ A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOE
 - Selo LÍDER ao lado do nome em Equipe e no Perfil.
 - Banco: precisa rodar uma vez `supabase/lider.sql` no Supabase (SQL Editor). Antes disso o líder age como membro comum (nada quebra).
 
+## 1.0.14 — 12/12/2026
+- Novo Modo culto de oração (botão 🙏 no Início e na tela Músicas): para quando os cânticos são escolhidos na hora, sem escala
+- Busca grande por nome ou pelo número do hino da Harpa; cada resultado mostra o tom e quando foi tocada pela última vez
+- Toque na música e a cifra abre na hora; ela entra sozinha na lista Tocadas hoje (o + marca sem abrir)
+- Botão Guardar no histórico do dia: registra as músicas tocadas na data escolhida (ex.: domingo 13/12)
+- Os cultos publicados que já passaram também entram no histórico sozinhos
+- Na lista de Músicas, na cifra e ao montar o repertório aparece Última vez tocada, com aviso quando foi há menos de 3 semanas
+
 ## 1.0.13 — 12/12/2026
 - Administrador toca na linha ENSAIO da Escala do dia (ou em "+ Marcar" / "✎ Editar") e abre uma janelinha no próprio Início.
 - Janelinha com nome, data, horário e local/observação, botões Salvar e Remover ensaio.
@@ -33,6 +41,15 @@ A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOE
 - Ao mudar o horário, dá para mudar também os próximos cultos do mesmo dia da semana e guardar como horário padrão desse dia
 - Criar cultos do mês usa o horário padrão de cada dia (ex.: domingo 19:00, quarta 19:30)
 - Ao mudar o nome, sugestões prontas (Culto de oração, Santa ceia...) e opção de mudar os próximos eventos com o mesmo nome
+
+## 1.0.10 — 12/12/2026
+- Novo pedido "Confirme sua disponibilidade" (só o administrador): escolhe o período (de hoje até o fim do mês, ou o mês que vem) e o app abre o WhatsApp com a mensagem pronta e o link
+- Cada membro abre o link e vê o calendário do período: toca nos dias em que PODE servir (os dias de culto têm um pontinho) e envia
+- Cartão "Confirme sua disponibilidade" no Início e nas pendências (🔔) para quem ainda não respondeu
+- Painel → Escalas → Disponibilidade: quantos já responderam, quem falta, botão Lembrar (WhatsApp da pessoa) ou lembrete no grupo citando só quem falta
+- O administrador pode marcar os dias por alguém que respondeu pelo WhatsApp
+- Resumo por dia de culto: quantos podem e quem não pode
+- A escala automática e o substituto da troca passam a respeitar a disponibilidade: dentro do período, dia não marcado conta como "não posso"
 
 ## 1.0.9 — 12/12/2026
 - Pedir troca / Não posso agora sugere o substituto na hora: alguém com a mesma função, livre na data e que serviu menos nas escalas publicadas
