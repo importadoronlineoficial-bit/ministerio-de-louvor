@@ -2,6 +2,15 @@
 
 A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOES` no `app/app.js`, que aparece no app em Perfil → ver novidades).
 
+## 1.0.18 — 12/12/2026
+- **Avisos no celular**: o app avisa quando a pessoa é escalada, quando pedem para ela substituir, sobre trocas (pedido/aprovação), pendências do líder/admin e no dia antes do culto.
+- Por enquanto o aviso aparece quando o app está aberto ou é aberto (ele confere a cada minuto e ao voltar para a tela). Com o app fechado ainda depende do WhatsApp.
+- Número de pendências no ícone do app (celulares que permitem).
+- Perfil → **Avisos no celular**: interruptor, botão "Testar aviso" e passo a passo para colocar o app na tela de início (iPhone: Safari → Compartilhar → Adicionar à Tela de Início; Android: Chrome → Instalar app).
+- Líder/admin: **Lembrar quem não confirmou** dentro da escala publicada (WhatsApp de cada pessoa ou um só para o grupo).
+- Tocar no aviso abre o app direto na tela certa.
+- Base para avisos com o app fechado (Web Push): `sw.js` recebe avisos, `supabase/avisos.sql` (tabela dos celulares) e `supabase/functions/avisar` (envio). Só liga quando a chave `VAPID_PUBLICA` for preenchida em `app/app.js`.
+
 ## 1.0.15 — 12/12/2026
 - Novo papel de **Líder**, entre Membro e Administrador.
 - O administrador escolhe quem é líder em Equipe (toca no membro → marca "Líder").

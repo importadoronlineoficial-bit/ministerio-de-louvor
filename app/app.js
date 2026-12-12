@@ -373,6 +373,8 @@
       var busy = !$sheet.hidden || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
       if (force || (r === 'changed' && !busy)) render();
       syncBadge();
+      avisosChecar();
+      if (!cloud.avAss) { cloud.avAss = true; avAssinar(); }
     }).catch(function (e) {
       if (isNetErr(e)) { cloud.offline = true; syncBadge(); } else toast('Erro ao buscar dados: ' + errMsg(e));
     });
@@ -838,6 +840,116 @@
     openSheet($box.innerHTML);
   }
 
+  // ---------- avisos no celular (1.0.18) ----------
+  // Parte 1 (já funciona): quando o app está aberto ou volta para a tela, ele compara as pendências
+  // com as que a pessoa já viu e mostra um aviso do celular para cada novidade + número no ícone.
+  // Parte 2 (envio com o app FECHADO): precisa da chave VAPID abaixo e da função "avisar" no Supabase
+  // (ver supabase/avisos.sql e supabase/functions/avisar). Enquanto VAPID_PUBLICA estiver vazia, nada disso roda.
+  var VAPID_PUBLICA = '';
+  var AV_KEY = 'ml.avisos.v1';
+  var avInstalar = null; // convite de instalação do Chrome (Android/PC)
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); avInstalar = e; if (location.hash.indexOf('perfil') >= 0) render(); });
+  function avLer() { try { return JSON.parse(localStorage.getItem(AV_KEY)) || {}; } catch (e) { return {}; } }
+  function avGravar(o) { try { localStorage.setItem(AV_KEY, JSON.stringify(o)); } catch (e) {} }
+  function avSuporta() { return 'Notification' in window && 'serviceWorker' in navigator; }
+  function avInstalado() { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; }
+  function avIOS() { return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+  function avPermissao() { return avSuporta() ? Notification.permission : 'indisponivel'; }
+  // Tudo o que vira aviso para mim: pendências + lembrete de culto hoje/amanhã em que estou escalado.
+  function avisosLista() {
+    var l = pendencias().map(function (p) { return { k: p.txt + '|' + p.href, t: 'louvorHup', b: p.txt, u: p.href }; });
+    var t = today(), am = iso(new Date(pd(t).getTime() + 864e5));
+    events().filter(function (e) { return e.published && (e.date === t || e.date === am) && !/ensaio/i.test(e.title) && pessoasNo(e).indexOf(db.meId) >= 0; }).forEach(function (e) {
+      var s = e.slots.find(function (x) { return x.memberId === db.meId; });
+      if (s && (s.status === 'troca' || s.status === 'recusado')) return;
+      l.push({ k: 'culto|' + e.id + '|' + e.date + '|' + (e.date === t ? 'h' : 'a'), t: (e.date === t ? 'Hoje' : 'Amanhã') + ' você serve no louvor 🎶',
+        b: e.title + ' às ' + hhmm(e.time) + ' · ' + memberRolesIn(e, db.meId).join(' + '), u: '#/escalas/' + e.id });
+    });
+    return l;
+  }
+  function avMostrar(it) {
+    if (avPermissao() !== 'granted') return Promise.resolve(false);
+    return navigator.serviceWorker.ready.then(function (reg) {
+      return reg.showNotification(it.t, { body: it.b, tag: it.k, icon: 'app/icon-192.png', badge: 'app/icon-192.png', data: { url: it.u } });
+    }).then(function () { return true; }).catch(function () { return false; });
+  }
+  function avBadge(n) {
+    try { if (navigator.setAppBadge) { if (n) navigator.setAppBadge(n).catch(function () {}); else navigator.clearAppBadge().catch(function () {}); } } catch (e) {}
+  }
+  // Roda depois de cada atualização de dados (ao abrir, ao voltar para o app e a cada minuto).
+  function avisosChecar() {
+    if (!db || !db.meId) return;
+    var st = avLer(), chave = 'v_' + db.meId, vistos = st[chave], lista = avisosLista(), agora = {};
+    lista.forEach(function (it) { agora[it.k] = 1; });
+    avBadge(pendencias().length);
+    st[chave] = agora; avGravar(st);
+    if (!vistos) return; // primeira vez neste aparelho: só guarda, sem avisar tudo de uma vez
+    var novos = lista.filter(function (it) { return !vistos[it.k]; });
+    if (!novos.length) return;
+    if (avPermissao() === 'granted' && st.ligado !== false) {
+      (novos.length > 3 ? [{ k: 'resumo', t: 'louvorHup', b: novos.length + ' novidades para você. Toque para ver.', u: '#/inicio' }] : novos).forEach(avMostrar);
+    } else toast('🔔 ' + (novos.length > 1 ? novos.length + ' novidades: toque no sino' : novos[0].b));
+  }
+  // Base do envio com o app fechado: registra este celular no banco (tabela push_subs).
+  function avB64(s) { s = (s + '===='.slice((s.length % 4) || 4)).replace(/-/g, '+').replace(/_/g, '/'); var r = atob(s), a = new Uint8Array(r.length); for (var i = 0; i < r.length; i++) a[i] = r.charCodeAt(i); return a; }
+  function avAssinar() {
+    if (!VAPID_PUBLICA || !sb || !cloud.user || !db || avPermissao() !== 'granted' || !('PushManager' in window)) return Promise.resolve(false);
+    return navigator.serviceWorker.ready.then(function (reg) {
+      return reg.pushManager.getSubscription().then(function (s) { return s || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: avB64(VAPID_PUBLICA) }); });
+    }).then(function (s) {
+      var j = s.toJSON();
+      return sb.from('push_subs').upsert({ endpoint: j.endpoint, sub: j, member_id: db.meId, org_id: db.org.id, user_id: cloud.user.id }, { onConflict: 'endpoint' });
+    }).then(function (r) { return !(r && r.error); }).catch(function () { return false; });
+  }
+  // Pede ao servidor para avisar estas pessoas (só funciona depois da parte 2 configurada).
+  function avisarPush(ids, titulo, texto, href) {
+    ids = (ids || []).filter(function (x, i, a) { return x && x !== db.meId && a.indexOf(x) === i; });
+    if (!VAPID_PUBLICA || !sb || !cloud.user || !ids.length) return Promise.resolve(false);
+    return sb.functions.invoke('avisar', { body: { org: db.org.id, membros: ids, titulo: titulo, texto: texto, url: href || '#/inicio' } })
+      .then(function (r) { return !r.error; }).catch(function () { return false; });
+  }
+  function lideresIds() { return db.members.filter(isLiderM).map(function (m) { return m.id; }); }
+  function avPerfilHtml() {
+    var p = avPermissao(), st = avLer(), ios = avIOS(), inst = avInstalado(), on = p === 'granted' && st.ligado !== false;
+    var h = '<section class="card" id="avisos"><div class="t">🔔 Avisos no celular</div>';
+    h += '<div class="pf-lg"><span class="grow"><b>Receber avisos</b><br><small class="mut">' +
+      (on ? 'Ligado neste aparelho' : p === 'denied' ? 'Bloqueado nas configurações do celular' : p === 'indisponivel' ? (ios && !inst ? 'No iPhone, primeiro coloque o app na tela de início' : 'Este navegador não mostra avisos') : 'Desligado') + '</small></span>' +
+      (p === 'indisponivel' || p === 'denied' ? '' : '<button class="sw' + (on ? ' on' : '') + '" role="switch" aria-checked="' + on + '" aria-label="Receber avisos" data-action="av-ligar"><i></i></button>') + '</div>';
+    if (p === 'denied') h += '<p class="mut">Para liberar: abra as configurações do celular → Notificações → ' + (inst ? 'louvorHup' : 'navegador (Chrome/Safari)') + ' → permitir. Depois volte aqui.</p>';
+    if (!inst) {
+      h += '<div class="av-guia"><b>📲 Coloque o louvorHup na tela de início</b>' + (ios
+        ? '<ol><li>Abra este link no <b>Safari</b></li><li>Toque em <b>Compartilhar</b> (quadrado com seta ⬆️)</li><li>Toque em <b>Adicionar à Tela de Início</b> → Adicionar</li><li>Abra o louvorHup pelo ícone novo e ligue os avisos aqui</li></ol><small class="mut">No iPhone os avisos só funcionam assim (iOS 16.4 ou mais novo).</small>'
+        : avInstalar ? '<p class="mut" style="margin:6px 0">Fica com ícone próprio, abre em tela cheia e recebe avisos melhor.</p><button class="btn sm" data-action="av-instalar">Instalar o app</button>'
+        : '<ol><li>No <b>Chrome</b>, toque no menu <b>⋮</b> (três pontinhos)</li><li>Toque em <b>Instalar app</b> ou <b>Adicionar à tela inicial</b></li><li>Abra o louvorHup pelo ícone novo</li></ol>') + '</div>';
+    }
+    if (on) h += '<div class="actions" style="margin-top:10px"><button class="btn sec sm" data-action="av-teste">Testar aviso</button></div>';
+    h += '<p class="mut" style="margin-bottom:0;font-size:12px">Você é avisado quando for escalado, quando alguém pedir para você substituir, sobre trocas e no dia antes do culto. ' +
+      (VAPID_PUBLICA ? 'Os avisos chegam mesmo com o app fechado.' : 'Por enquanto o aviso aparece quando o app está aberto ou é aberto; com o app fechado ainda depende do WhatsApp.') + '</p></section>';
+    return h;
+  }
+  // Líder/admin: lembrar quem ainda não confirmou (WhatsApp de cada um + aviso no app).
+  function semConfirmar(ev) { return pessoasNo(ev).filter(function (mid) { var s = ev.slots.find(function (x) { return x.memberId === mid; }); return !s.status || s.status === 'pendente'; }); }
+  function lembreteTexto(ev, m) {
+    return ['🎶 *louvorHup* · ' + db.org.name, '', 'Oi, ' + (m ? m.name.split(' ')[0] : '') + '! Você está na escala do *' + ev.title + '* (' + fmtLong(ev.date) + ' às ' + ev.time + ')' + (m ? ' como ' + memberRolesIn(ev, m.id).join(' + ').toLowerCase() : '') + '.',
+      'Ainda falta confirmar sua presença. Pode confirmar no app? 🙏', location.origin + location.pathname + '#/escalas/' + ev.id].join('\n');
+  }
+  function sheetLembrete(ev) {
+    var ids = semConfirmar(ev);
+    var h = '<h2>Lembrar quem não confirmou</h2><p class="mut" style="margin-top:0">' + esc(ev.title) + ' · ' + esc(fmtLong(ev.date)) + '</p>';
+    if (!ids.length) h += '<p>Todo mundo já respondeu 🙌</p>';
+    else {
+      h += '<ul class="list">' + ids.map(function (mid) {
+        var m = member(mid);
+        return '<li class="item"><div class="grow"><div class="name">' + esc(m.name) + '</div><div class="sub">' + esc(memberRolesIn(ev, mid).join(' + ')) + (m.phone ? '' : ' · sem WhatsApp no cadastro') + '</div></div>' +
+          '<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/' + foneWa(m.phone) + '?text=' + encodeURIComponent(lembreteTexto(ev, m)) + '">WhatsApp</a></li>';
+      }).join('') + '</ul>';
+      h += '<div class="actions"><a class="btn sec" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent('🎶 *louvorHup* · ' + ev.title + ' (' + fmtLong(ev.date) + ')\nAinda falta confirmar: ' + ids.map(function (x) { return member(x).name; }).join(', ') + '.\nConfirme no app 🙏 ' + location.origin + location.pathname + '#/escalas/' + ev.id) + '">Mandar um só no grupo</a>' +
+        (VAPID_PUBLICA ? '<button class="btn" data-action="lemb-push" data-id="' + ev.id + '">Avisar todos no app</button>' : '') + '</div>';
+    }
+    h += '<button class="btn sec full" data-action="close" style="margin-top:12px">Fechar</button>';
+    openSheet(h);
+  }
+
   function memberRolesIn(ev, mid) {
     return ev.slots.filter(function (x) { return x.memberId === mid; }).map(function (x) { var r = role(x.roleId); return r ? r.role.name : '?'; });
   }
@@ -1169,6 +1281,8 @@
     });
     if (!e.slots.length) html += '<section class="card center"><p class="mut">Nenhuma função nesta escala ainda.</p></section>';
     html += orderHtml(e);
+    var faltaConf = e.published && e.date >= today() && isLider() ? semConfirmar(e).length : 0;
+    if (faltaConf) html += '<section class="card"><div class="t">Confirmações</div><p class="mut" style="margin-top:0">' + faltaConf + ' pessoa(s) ainda não confirmaram.</p><button class="btn sm" data-action="lemb-open" data-id="' + e.id + '">🔔 Lembrar quem não confirmou</button></section>';
 
     if (admin) {
       var empty = e.slots.filter(function (s) { return !s.memberId; }).length;
@@ -2042,6 +2156,11 @@
   // Histórico de versões (a primeira é a atual). A cada mudança, adicione uma versão no topo e no CHANGELOG.md.
   var VERSOES = [
    {
+    "v": "1.0.18",
+    "d": "12/12/2026",
+    "itens": ["Avisos no celular: o app avisa quando você é escalado, quando alguém pede para você substituir, sobre trocas e no dia antes do culto", "Número de pendências aparece no ícone do app (nos celulares que permitem)", "Perfil → Avisos no celular: liga e desliga os avisos, botão Testar aviso e passo a passo para colocar o app na tela de início (iPhone e Android)", "Líder e administrador: botão Lembrar quem não confirmou na escala, com WhatsApp pronto para cada pessoa ou um só para o grupo", "Tocar no aviso abre o app direto na tela certa", "Base pronta para avisos com o app fechado (falta ligar no servidor)"]
+   },
+   {
     "v": "1.0.15",
     "d": "12/12/2026",
     "itens": ["Novo papel de LÍDER, entre membro e administrador", "O administrador escolhe quem é líder em Equipe: toca no membro e marca Líder", "Líder monta o repertório (ordem do culto), cadastra e edita músicas e aprova ou recusa trocas", "Líder não mexe na equipe, nas contas, nas escalas nem no Painel do admin", "Selo LÍDER aparece ao lado do nome em Equipe e no Perfil", "Membro comum continua só vendo repertório e músicas"]
@@ -2331,7 +2450,7 @@
     'ord-add', 'ord-edit', 'ord-del', 'ord-up', 'ord-down', 'song-new', 'song-edit', 'song-del', 'team-add', 'team-edit', 'team-del',
     'role-add', 'role-edit', 'role-del', 'member-add', 'member-del', 'm-approve', 'm-reject', 'logo-pick', 'logo-reset', 'org-edit', 'import', 'adm-harpa', 'acomp-p', 'acomp-m'];
   // Ações liberadas também para o LÍDER (repertório do culto, músicas e aprovar trocas).
-  var LIDER_ACOES = ['ord-add', 'ord-edit', 'ord-del', 'ord-up', 'ord-down', 'song-new', 'song-edit', 'song-del', 'tr-aprovar', 'tr-recusar'];
+  var LIDER_ACOES = ['lemb-open', 'lemb-push', 'ord-add', 'ord-edit', 'ord-del', 'ord-up', 'ord-down', 'song-new', 'song-edit', 'song-del', 'tr-aprovar', 'tr-recusar'];
   var ADM_SECOES = [
     { id: 'resumo', ic: '◉', nome: 'Resumo' },
     { id: 'escalas', ic: '📅', nome: 'Escalas' },
@@ -2497,6 +2616,7 @@
       '<button class="btn ghost sm" data-action="unav-open" data-id="' + m.id + '">Editar</button></div></section>';
     html += '<section class="card"><div class="pf-lg"><span class="grow"><b>Letra grande</b><br><small class="mut">Deixa os textos do app maiores neste celular</small></span>' +
       '<button class="sw' + (letraGrande() ? ' on' : '') + '" role="switch" aria-checked="' + letraGrande() + '" aria-label="Letra grande" data-action="letra-grande"><i></i></button></div></section>';
+    html += avPerfilHtml();
     html += '<section class="card"><div class="t">Conta</div><p class="mut" style="margin-top:0">Conectado como <b>' + esc(myName()) + '</b>. Os dados ficam no banco online e toda a equipe vê as mesmas informações.</p>' +
       '<div class="actions" style="margin-top:10px"><button class="btn sec sm" data-action="pass-set">Criar ou trocar senha</button><button class="btn sec sm" data-action="logout">Sair da conta</button></div></section>';
     html += '<p class="mut center"><a href="#" data-action="versoes" style="color:var(--mut)">louvorHup · versão ' + esc(VERSAO) + ' · ver novidades</a></p>';
@@ -2719,7 +2839,30 @@
         toast(n ? n + ' vaga(s) preenchida(s)' : 'Ninguém disponível para as vagas vazias');
         break;
       }
-      case 'ev-pub': event(id).published = true; save(); render(); toast('Escala publicada!'); break;
+      case 'ev-pub': {
+        var evp = event(id); evp.published = true; save(); render(); toast('Escala publicada!');
+        avisarPush(pessoasNo(evp), 'Você está na escala 🎶', evp.title + ' · ' + fmtLong(evp.date) + ' às ' + evp.time + '. Toque para confirmar.', '#/escalas/' + evp.id);
+        break;
+      }
+      case 'lemb-open': sheetLembrete(event(id)); break;
+      case 'lemb-push': {
+        var evl = event(id);
+        avisarPush(semConfirmar(evl), 'Falta confirmar sua presença', evl.title + ' · ' + fmtLong(evl.date) + ' às ' + evl.time, '#/escalas/' + evl.id)
+          .then(function (ok) { toast(ok ? 'Aviso enviado!' : 'Não deu para enviar o aviso agora'); });
+        break;
+      }
+      case 'av-ligar': {
+        var stl = avLer();
+        if (avPermissao() === 'granted') { stl.ligado = stl.ligado === false; avGravar(stl); render(); toast(stl.ligado ? 'Avisos ligados' : 'Avisos desligados'); break; }
+        Notification.requestPermission().then(function (pr) {
+          stl.ligado = pr === 'granted'; avGravar(stl); render();
+          if (pr === 'granted') { avMostrar({ k: 'teste', t: 'Avisos ligados ✓', b: 'Pronto! O louvorHup vai te avisar das suas escalas.', u: '#/perfil' }); avAssinar(); }
+          else toast('Avisos não liberados');
+        });
+        break;
+      }
+      case 'av-teste': avMostrar({ k: 'teste', t: 'Teste do louvorHup 🎶', b: 'Se você está vendo isto, os avisos funcionam neste celular.', u: '#/perfil' }).then(function (ok) { if (!ok) toast('Não deu para mostrar o aviso'); }); break;
+      case 'av-instalar': if (avInstalar) { avInstalar.prompt(); avInstalar.userChoice.then(function () { avInstalar = null; render(); }); } break;
       case 'ev-unpub': event(id).published = false; save(); render(); toast('Voltou a rascunho'); break;
       case 'slot-edit': { var ev1 = event(el.getAttribute('data-ev')); sheetSlot(ev1, ev1.slots.find(function (s) { return s.id === id; })); break; }
       case 'slot-add': sheetSlotAdd(event(el.getAttribute('data-ev'))); break;
@@ -2742,7 +2885,12 @@
           else refresh();
         });
         toast({ confirmado: 'Presença confirmada!', troca: 'Pedido de troca criado. Veja o substituto sugerido', recusado: 'Avisamos o líder. Veja o substituto sugerido' }[sl.status]);
-        if (novo) sheetTroca(novo);
+        if (novo) {
+          sheetTroca(novo);
+          var trn = trocaById(novo), qm = (member(sl.memberId) || {}).name || 'Alguém', qd = ev3.title + ' · ' + fmtLong(ev3.date);
+          if (trn && subAtual(trn)) avisarPush([subAtual(trn)], 'Pedido para substituir 🙏', qm + ' não pode no ' + qd + '. Você pode substituir?', '#/trocas');
+          avisarPush(lideresIds(), 'Pedido de troca', qm + ' · ' + qd, '#/trocas');
+        }
         break;
       }
       case 'tr-open': sheetTroca(id); break;
@@ -2793,7 +2941,11 @@
       case 'tr-aprovar': {
         var tra = trocaById(id); if (!tra) break;
         var nomeSub = (member(subAtual(tra)) || {}).name;
-        if (aprovarTroca(tra)) { save(); render(); sheetTroca(id); toast('Troca aprovada! ' + nomeSub + ' entrou na escala'); }
+        var subA = subAtual(tra);
+        if (aprovarTroca(tra)) {
+          save(); render(); sheetTroca(id); toast('Troca aprovada! ' + nomeSub + ' entrou na escala');
+          avisarPush([tra.from, subA], 'Troca aprovada ✓', tra.ev.title + ' · ' + fmtLong(tra.ev.date) + ': ' + nomeSub + ' vai servir.', '#/escalas/' + tra.ev.id);
+        }
         break;
       }
       case 'tr-recusar': {
