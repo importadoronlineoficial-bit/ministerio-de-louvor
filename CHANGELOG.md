@@ -2,6 +2,13 @@
 
 A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOES` no `app/app.js`, que aparece no app em Perfil → ver novidades).
 
+## 1.0.20 — 12/12/2026
+- ▶ Ouvir todas na tela Músicas: toca a lista inteira em sequência (respeita aba, busca e classificação).
+- 🔀 Aleatório: mesma lista em ordem misturada.
+- ▶ Ouvir o repertório na tela do culto.
+- Player com "3 de 14", ⏮ anterior e ⏭ próxima; passa sozinho para a próxima ao terminar (MP3 e YouTube).
+- Músicas sem MP3/YouTube ficam de fora da fila.
+
 ## 1.0.19 — 12/12/2026
 - Botão ▶ mais discreto nas listas (pequeno, sem círculo, cor do texto; verde só na que está tocando).
 - Botão Ouvir dentro da música mais suave.

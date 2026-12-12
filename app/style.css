@@ -588,3 +588,7 @@ body.tem-player .toast{bottom:calc(200px + var(--safe-b))}
   body.tem-player .toast{bottom:120px}
 }
 @media print{.player{display:none !important}}
+/* v1.0.20: ouvir todas */
+.ouv-todas{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 14px 4px}
+.ouv-todas .mut{font-size:12px}
+.pl-x:disabled{opacity:.35}
