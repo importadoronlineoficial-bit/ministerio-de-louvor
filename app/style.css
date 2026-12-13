@@ -617,3 +617,4 @@ body.tem-player .toast{bottom:calc(200px + var(--safe-b))}
   .mrow>.num{display:none}
   .mkey i{display:block}
 }
+.av-guia{margin-top:12px;padding:12px;border-radius:12px;background:#ffffff0d}.av-guia ol{margin:8px 0 6px;padding-left:20px;line-height:1.55}.av-guia small{font-size:12px}

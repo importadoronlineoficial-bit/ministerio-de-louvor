@@ -44,6 +44,15 @@ A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOE
 - Botão Ouvir dentro da música mais suave.
 - O ▶ só aparece em músicas com MP3 ou link do YouTube.
 
+## 1.0.18 — 12/12/2026
+- **Avisos no celular**: o app avisa quando a pessoa é escalada, quando pedem para ela substituir, sobre trocas (pedido/aprovação), pendências do líder/admin e no dia antes do culto.
+- Por enquanto o aviso aparece quando o app está aberto ou é aberto (ele confere a cada minuto e ao voltar para a tela). Com o app fechado ainda depende do WhatsApp.
+- Número de pendências no ícone do app (celulares que permitem).
+- Perfil → **Avisos no celular**: interruptor, botão "Testar aviso" e passo a passo para colocar o app na tela de início (iPhone: Safari → Compartilhar → Adicionar à Tela de Início; Android: Chrome → Instalar app).
+- Líder/admin: **Lembrar quem não confirmou** dentro da escala publicada (WhatsApp de cada pessoa ou um só para o grupo).
+- Tocar no aviso abre o app direto na tela certa.
+- Base para avisos com o app fechado (Web Push): `sw.js` recebe avisos, `supabase/avisos.sql` (tabela dos celulares) e `supabase/functions/avisar` (envio). Só liga quando a chave `VAPID_PUBLICA` for preenchida em `app/app.js`.
+
 ## 1.0.17 — 12/12/2026
 - Botão ▶ para ouvir a música ali mesmo: lista de Músicas e da Harpa, músicas do culto (Início), ordem do culto e Modo culto de oração.
 - Dentro da música: botão ▶ Ouvir ao lado do Tom; o som continua enquanto você lê a cifra.
