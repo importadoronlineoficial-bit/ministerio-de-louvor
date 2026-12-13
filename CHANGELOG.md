@@ -2,6 +2,136 @@
 
 A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOES` no `app/app.js`, que aparece no app em Perfil → ver novidades).
 
+## 1.0.25 — 12/12/2026
+- Lista de Músicas/Harpa no visual do modo "☑ Escolher": número pequeno + quadrado com o tom em limão + nome; embaixo cantor · ▶ vídeo / ♪ MP3 · última vez tocada.
+- Mantidos + do repertório, ▶ ouvir, 🖨 e ›. Modo Escolher sem mudança.
+
+## 1.0.24 — 12/12/2026
+- Animação de abertura: logo com pulso e ondas de som, nome "louvorHup" em verde-limão embaixo (~1 s).
+- Só uma vez por abertura do app (sessionStorage `ml.abertura`), some com um toque, respeita "reduzir movimento", menor/mais rápida no PC.
+- Fica toda no `index.html` (CSS e script pequenos); o app carrega por trás ao mesmo tempo, sem atraso. Funciona sem internet (usa `app/icon.svg` do cache).
+
+## 1.0.23 — 12/12/2026
+- Músicas: botão "+" discreto ao lado do ▶ (só líder/admin) abre os próximos cultos; tocar no culto põe/tira a música do repertório (ordem do culto). Vira "✓" quando já está no culto escolhido (ou no próximo).
+- ☑ Escolher: botão "+ Culto" põe todas as marcadas de uma vez.
+- Aviso quando a música foi tocada há menos de 30 dias (usa o histórico "última vez tocada").
+- Ordem do culto: botão ⇄ em cada música troca por outra no mesmo lugar, mantendo a orientação; o tom volta ao original da nova música.
+- Sem mudança no banco (Supabase).
+
+## 1.0.22 — 12/12/2026
+- Fila (Ouvir todas, Aleatório, repertório do culto, Início): música sem link é pulada sozinha com o aviso "Pulei <nome>: sem link".
+- Também pula vídeo do YouTube indisponível e MP3 que não carrega; sem internet pula as que não estão no celular.
+- ⏮/⏭ pulam as sem link; última sem link termina com "Fim da lista".
+- Se o celular bloquear o início automático do vídeo seguinte, o app tenta dar play e mostra "Toque no vídeo para tocar".
+
+## 1.0.21 — 12/12/2026
+- ▶ Ouvir todas também nas Músicas do culto do Início.
+- ⬇ Guardar no celular: MP3 baixado fica no aparelho (Cache Storage `ml-audios`) e toca sem internet (por música, repertório do culto ou lista toda).
+- ✓ no celular nas listas; sem internet o player toca só as guardadas.
+- Perfil: músicas guardadas, espaço usado, Apagar.
+- YouTube não pode ser guardado (só MP3).
+- sw.js não apaga mais o cache de músicas ao atualizar o app.
+
+## 1.0.20 — 12/12/2026
+- ▶ Ouvir todas na tela Músicas: toca a lista inteira em sequência (respeita aba, busca e classificação).
+- 🔀 Aleatório: mesma lista em ordem misturada.
+- ▶ Ouvir o repertório na tela do culto.
+- Player com "3 de 14", ⏮ anterior e ⏭ próxima; passa sozinho para a próxima ao terminar (MP3 e YouTube).
+- Músicas sem MP3/YouTube ficam de fora da fila.
+
+## 1.0.19 — 12/12/2026
+- Botão ▶ mais discreto nas listas (pequeno, sem círculo, cor do texto; verde só na que está tocando).
+- Botão Ouvir dentro da música mais suave.
+- O ▶ só aparece em músicas com MP3 ou link do YouTube.
+
+## 1.0.18 — 12/12/2026
+- **Avisos no celular**: o app avisa quando a pessoa é escalada, quando pedem para ela substituir, sobre trocas (pedido/aprovação), pendências do líder/admin e no dia antes do culto.
+- Por enquanto o aviso aparece quando o app está aberto ou é aberto (ele confere a cada minuto e ao voltar para a tela). Com o app fechado ainda depende do WhatsApp.
+- Número de pendências no ícone do app (celulares que permitem).
+- Perfil → **Avisos no celular**: interruptor, botão "Testar aviso" e passo a passo para colocar o app na tela de início (iPhone: Safari → Compartilhar → Adicionar à Tela de Início; Android: Chrome → Instalar app).
+- Líder/admin: **Lembrar quem não confirmou** dentro da escala publicada (WhatsApp de cada pessoa ou um só para o grupo).
+- Tocar no aviso abre o app direto na tela certa.
+- Base para avisos com o app fechado (Web Push): `sw.js` recebe avisos, `supabase/avisos.sql` (tabela dos celulares) e `supabase/functions/avisar` (envio). Só liga quando a chave `VAPID_PUBLICA` for preenchida em `app/app.js`.
+
+## 1.0.17 — 12/12/2026
+- Botão ▶ para ouvir a música ali mesmo: lista de Músicas e da Harpa, músicas do culto (Início), ordem do culto e Modo culto de oração.
+- Dentro da música: botão ▶ Ouvir ao lado do Tom; o som continua enquanto você lê a cifra.
+- Player pequeno em cima da barra de baixo (pausar, barra para avançar, fechar). Uma música por vez.
+- Com MP3 toca o MP3; sem MP3, abre o vídeo do YouTube num quadrinho.
+- Líder e administrador enviam/trocam/removem o MP3 na aba Áudio (até 15 MB, bucket privado `audios`) ou colam um link de MP3.
+- Inclui as versões 1.0.10 e 1.0.14 juntas com a 1.0.15.
+
+## 1.0.16 — 12/12/2026
+- Nova tela **Relatórios** (só líder e administrador): Perfil → Relatórios, ou Painel do admin → Resumo/Escalas.
+- **Relatório do culto**: o app já preenche quem estava escalado e as músicas da ordem do culto; o líder desmarca quem faltou e as músicas que não foram, dá uma nota (Ótimo / Bom / Regular / Precisa melhorar) e escreve "O que foi bem" e "Sugestões / o que mudar".
+- Sugestões prontas para tocar (tom alto, atraso, som, retorno, faltou ensaio...).
+- "O app notou": avisos automáticos (quem não confirmou, trocas, função sem ninguém, sem ensaio, música repetida em menos de 30 dias, música sem tom).
+- Lista dos cultos com busca por mês; enviar o relatório no WhatsApp; aviso "Fazer relatório" nas pendências.
+- **Quem serviu**: quantas vezes cada pessoa serviu no mês ou no ano (só escalas publicadas de cultos que já aconteceram; quem disse "não posso" ou faltou não conta).
+- Dados ficam nas configurações do ministério (`settings.relatorios`), sem tabela nova. Para o líder (não admin) salvar, o `supabase/lider.sql` agora também libera `relatorios`.
+
+## 1.0.15 — 12/12/2026
+- Novo papel de **Líder**, entre Membro e Administrador.
+- O administrador escolhe quem é líder em Equipe (toca no membro → marca "Líder").
+- Líder pode: montar o repertório/ordem do culto, cadastrar/editar/apagar músicas, aprovar ou recusar trocas.
+- Líder não pode: mexer na equipe ou nas contas, criar/apagar/publicar escalas, entrar no Painel do admin.
+- Selo LÍDER ao lado do nome em Equipe e no Perfil.
+- Banco: precisa rodar uma vez `supabase/lider.sql` no Supabase (SQL Editor). Antes disso o líder age como membro comum (nada quebra).
+
+## 1.0.14 — 12/12/2026
+- Novo Modo culto de oração (botão 🙏 no Início e na tela Músicas): para quando os cânticos são escolhidos na hora, sem escala
+- Busca grande por nome ou pelo número do hino da Harpa; cada resultado mostra o tom e quando foi tocada pela última vez
+- Toque na música e a cifra abre na hora; ela entra sozinha na lista Tocadas hoje (o + marca sem abrir)
+- Botão Guardar no histórico do dia: registra as músicas tocadas na data escolhida (ex.: domingo 13/12)
+- Os cultos publicados que já passaram também entram no histórico sozinhos
+- Na lista de Músicas, na cifra e ao montar o repertório aparece Última vez tocada, com aviso quando foi há menos de 3 semanas
+
+## 1.0.13 — 12/12/2026
+- Administrador toca na linha ENSAIO da Escala do dia (ou em "+ Marcar" / "✎ Editar") e abre uma janelinha no próprio Início.
+- Janelinha com nome, data, horário e local/observação, botões Salvar e Remover ensaio.
+- Ensaio marcado já aparece para todos os membros (antes ficava como rascunho).
+- Local/observação aparece embaixo da data do ensaio.
+- No cartão do próximo culto, o admin também toca em "Ensaio" para mudar.
+- No dia do ensaio (calendário e lista de escalas), nome e horário do ensaio mudam com um toque, igual ao culto.
+- Inclui a 1.0.11 (tocar no nome/horário do culto para mudar).
+
+## 1.0.12 — 12/12/2026
+- Início mais simples para os membros: cartão grande "Seu próximo culto" com data, hora e "Você toca: <função>".
+- Botões grandes Confirmar e Não posso, e "⇄ Pedir troca" logo abaixo.
+- "Músicas do culto" logo depois do cartão; calendário e escala do dia no fim.
+- "Convidar a equipe" só para o administrador.
+- Interruptor "Letra grande" em Perfil (textos maiores neste aparelho).
+- Link da escala no WhatsApp abre direto no culto (#/escalas/<id>), com o botão Confirmar.
+- Visão do administrador sem mudanças.
+
+## 1.0.11 — 12/12/2026
+- Administrador toca no NOME ou no HORÁRIO do culto (no Início, na lista de escalas e na tela do culto) e muda na hora
+- Ao mudar o horário, dá para mudar também os próximos cultos do mesmo dia da semana e guardar como horário padrão desse dia
+- Criar cultos do mês usa o horário padrão de cada dia (ex.: domingo 19:00, quarta 19:30)
+- Ao mudar o nome, sugestões prontas (Culto de oração, Santa ceia...) e opção de mudar os próximos eventos com o mesmo nome
+
+## 1.0.10 — 12/12/2026
+- Novo pedido "Confirme sua disponibilidade" (só o administrador): escolhe o período (de hoje até o fim do mês, ou o mês que vem) e o app abre o WhatsApp com a mensagem pronta e o link
+- Cada membro abre o link e vê o calendário do período: toca nos dias em que PODE servir (os dias de culto têm um pontinho) e envia
+- Cartão "Confirme sua disponibilidade" no Início e nas pendências (🔔) para quem ainda não respondeu
+- Painel → Escalas → Disponibilidade: quantos já responderam, quem falta, botão Lembrar (WhatsApp da pessoa) ou lembrete no grupo citando só quem falta
+- O administrador pode marcar os dias por alguém que respondeu pelo WhatsApp
+- Resumo por dia de culto: quantos podem e quem não pode
+- A escala automática e o substituto da troca passam a respeitar a disponibilidade: dentro do período, dia não marcado conta como "não posso"
+
+## 1.0.9 — 12/12/2026
+- Pedir troca / Não posso agora sugere o substituto na hora: alguém com a mesma função, livre na data e que serviu menos nas escalas publicadas
+- Botão para avisar o substituto pelo WhatsApp, com a mensagem pronta e o link do app
+- O substituto responde no app (Aceito substituir / Não posso). Se ele não puder, o app já sugere a próxima pessoa
+- A troca só vale depois que o líder (administrador) aprova: ao aprovar, o substituto entra na escala já confirmado
+- O líder também pode marcar que o substituto aceitou pelo WhatsApp, escolher outra pessoa ou recusar o pedido
+- Cartão Trocas no Início e nas pendências (🔔) para quem pediu, para o substituto e para o líder; tela Trocas com tudo em andamento
+- Administrador pode tocar em Achar substituto em qualquer pessoa da escala
+
+## 1.0.8 — 12/12/2026
+- Escala automática mais justa: conta só as escalas PUBLICADAS para ver quem serviu menos (rascunhos não contam mais)
+- Ao criar os cultos do mês com escala automática, o rodízio também divide entre os cultos novos do mês
+
 ## 1.0.7 — 10/12/2026
 - Painel do admin organizado em seções: Resumo, Escalas, Pessoas, Repertório, Ministério e Sistema
 - Resumo mostra o que precisa de atenção (pedidos, rascunhos, trocas, confirmações) ou "Tudo em dia"

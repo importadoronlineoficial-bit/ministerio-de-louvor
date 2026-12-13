@@ -104,6 +104,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--a)}
 .st-confirmado{background:#3DD68C22;color:var(--ok)}
 .st-recusado{background:#FF5A5F22;color:var(--bad)}
 .st-troca{background:#DCF82722;color:var(--a2)}
+.badge.lid{background:#0C83A1;color:#fff}
 .badge.draft{background:var(--soft);color:var(--mut)}
 .back{color:var(--mut);text-decoration:none;font-size:14px;font-weight:600;display:inline-block;margin-bottom:6px}
 .pill{display:inline-flex;margin:0;cursor:pointer}
@@ -454,9 +455,10 @@ a.hi-bell{display:flex;align-items:center;justify-content:center;text-decoration
   .nav a:hover{background:#ffffff08;color:var(--tx)}
   .nav a.on{background:var(--soft);color:var(--a)}
   /* Início em duas colunas */
-  body[data-tab=inicio] #app{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto auto auto 1fr;grid-template-areas:"h h" "a c" "b c" "x c" ". c";align-items:start}
+  body[data-tab=inicio] #app{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto auto auto auto 1fr;grid-template-areas:"h h" "a c" "t c" "b c" "x c" ". c";align-items:start}
   body[data-tab=inicio] .hi{grid-area:h;padding-top:18px}
   body[data-tab=inicio] .card.prox{grid-area:a}
+  body[data-tab=inicio] .card.trc{grid-area:t}
   body[data-tab=inicio] .card.calc{grid-area:b}
   body[data-tab=inicio] .card.dia-esc{grid-area:c}
   body[data-tab=inicio] .ini-x{grid-area:x}
@@ -489,3 +491,145 @@ a.hi-bell{display:flex;align-items:center;justify-content:center;text-decoration
 .ac-fn{display:grid;grid-template-columns:96px 1fr 28px;align-items:center;gap:10px;font-size:13px}
 .ac-fn b{text-align:right}
 .ac-fn .ac-trk i.f{background:#3FA9C9}
+/* 1.0.12 — Início do membro simples + Letra grande */
+.pm .prox-d{font-size:24px}
+.pm-hora{display:flex;align-items:center;gap:6px;color:var(--mut);font-size:15px;font-weight:600;margin-top:2px}
+.pm-fn{margin-top:14px;padding:12px 14px;border-radius:14px;background:#ffffff0d}
+.pm-fn small{display:block;color:var(--mut);font-size:13px;font-weight:600}
+.pm-fn b{font-size:20px;color:var(--a)}
+.pm-b{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.pm-b .btn{min-height:54px;font-size:17px;white-space:nowrap;padding:11px 8px;display:flex;align-items:center;justify-content:center;text-align:center}
+.pm .btn.full{margin-top:10px;min-height:46px;font-size:16px}
+.pm-ver{display:block;text-align:center;margin-top:12px;color:var(--mut);font-size:14px;text-decoration:none}
+.pm-mus .mtile{font-weight:800}
+.pm-mus .name{font-size:16px}.pm-mus .sub{font-size:14px}
+.pf-lg{display:flex;align-items:center;gap:12px}.pf-lg .grow{flex:1}.pf-lg small{font-size:13px}
+html.lg #app,html.lg .sheet-box{zoom:1.12}
+
+/* v1.0.11: nome/horário do culto tocável (admin) */
+.qe { cursor: pointer; border-bottom: 1px dashed currentColor; }
+.qe::after { content: " ✎"; font-size: .8em; opacity: .55; }
+.qe:hover { opacity: .85; }
+
+/* v1.0.13: ensaio editável pelo Início (admin) */
+.ens.tap{cursor:pointer}
+.ens.tap:active{background:#ffffff14}
+.ens .grow{flex:1;min-width:0}
+.ens-obs{color:var(--mut);font-size:13px;margin-top:2px}
+
+/* disponibilidade do mês (v1.0.10) */
+.dia.dsp span{box-shadow:inset 0 0 0 1px #9FC0C640}
+.dia.dsp.cul span{font-weight:800;box-shadow:inset 0 0 0 1.5px #9FC0C6aa}
+.dia.dsp.on span{background:var(--a);color:var(--on-a);box-shadow:none}
+.dia.dsp.on i{background:var(--a)}
+.dia.fora span{box-shadow:none}
+.dsp-bar{height:8px;border-radius:999px;background:var(--soft);overflow:hidden;margin:8px 0 4px}
+.dsp-bar i{display:block;height:100%;background:var(--a);border-radius:999px}
+.dsp-cta{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--tx);border:1px solid #DCF82766;background:#DCF82714}
+.dsp-cta b{display:block;color:var(--a)}
+.dsp-cta small{color:var(--mut);font-size:12px}
+.dsp-ic{font-size:24px}
+
+/* v1.0.14 — Modo culto de oração e histórico de músicas tocadas */
+.or-cta{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--tx);border:1px solid #DCF82740}
+.or-cta b{display:block;color:var(--a)}
+.or-cta small{color:var(--mut);font-size:12px}
+.or-cta.sm{padding:10px 14px}
+.or-ic{font-size:24px}
+.or-q{font-size:20px!important;min-height:54px;padding-left:44px!important;background-position:14px center!important}
+.or-dica{margin:12px 2px 2px;font-size:14px}
+.or-busca .list{margin-top:8px}
+.or-it{display:flex;align-items:center;gap:8px;padding:0}
+.or-open{flex:1;min-width:0;display:flex;align-items:center;gap:12px;background:none;border:0;color:inherit;text-align:left;padding:10px 0;cursor:pointer;font:inherit}
+.or-open .name{font-size:16px;font-weight:700}
+.or-mk{flex:none;width:42px;height:42px;border-radius:12px;border:1px solid #DCF82755;background:transparent;color:var(--a);font-size:20px;font-weight:800;cursor:pointer}
+.or-mk.on{background:var(--a);color:var(--on-a)}
+.or-save{margin-top:14px;border-top:1px solid #ffffff14;padding-top:12px}
+.or-save .btn.full{margin-top:10px;min-height:50px;font-size:16px}
+.or-h{padding:10px 0;border-top:1px solid #ffffff10}
+.or-h:first-of-type{border-top:0}
+.or-hd{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px}
+.or-hd small{font-size:12px}
+.or-hm{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.or-del{opacity:.7}
+.ult-t{font-size:13px;margin-top:4px}
+.or-ultinfo{font-size:13px;margin:6px 0 0}
+.or-ok{color:var(--a);font-weight:700;font-size:13px;margin:8px 0 0}
+
+/* v1.0.17: ouvir música (botão ▶ e player pequeno) */
+.pbtn{flex:none;width:32px;height:32px;border-radius:8px;border:0;background:transparent;color:var(--mut);font-size:12px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;opacity:.8}
+.pbtn:hover{opacity:1;color:var(--a)}
+.pbtn.on{color:var(--a);opacity:1;background:#DCF82714}
+.pbtn-or{width:36px;height:42px;margin-right:2px}
+.mini-b.pbig{background:var(--soft);color:var(--tx);font-weight:600}
+.mini-b.pbig.on{background:var(--soft);color:var(--a)}
+.btn.pbig.on{background:var(--a);color:var(--on-a)}
+.aud-card .btn.pbig{font-size:17px}
+.aud-up{display:flex;justify-content:center;cursor:pointer}
+.player{position:fixed;left:8px;right:8px;bottom:calc(72px + var(--safe-b));z-index:20;display:flex;align-items:center;gap:4px 8px;flex-wrap:wrap;background:#0A2A34;border:1px solid #DCF82740;border-radius:16px;padding:6px 8px;box-shadow:0 8px 24px #0008;max-width:544px;margin:0 auto}
+.player[hidden]{display:none}
+body:has(#nav[hidden]) .player{bottom:calc(92px + var(--safe-b))}
+body.tem-player{padding-bottom:calc(140px + var(--safe-b))}
+.pl-pp{flex:none;width:38px;height:38px;border-radius:50%;border:0;background:var(--a);color:var(--on-a);font-size:15px;font-weight:800}
+.pl-info{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;background:none;border:0;color:var(--tx);text-align:left;padding:0}
+.pl-info b{font-size:14px;max-width:100%}
+.pl-info small{color:var(--mut);font-size:12px;max-width:100%}
+.pl-x{flex:none;width:34px;height:34px;border-radius:10px;border:0;background:var(--soft);color:var(--tx);font-size:14px}
+.pl-sw{width:auto;padding:0 8px;font-size:11px;font-weight:800;color:var(--a)}
+.pl-bar{flex-basis:100%;width:100%;margin:0 2px;accent-color:var(--a);height:10px}
+.pl-yt{flex:none;width:96px;height:54px;border-radius:10px;overflow:hidden;background:#000}
+.pl-yt iframe{width:100%;height:100%;border:0;display:block}
+.toast{z-index:40}
+body.tem-player .toast{bottom:calc(200px + var(--safe-b))}
+@media (min-width:1000px){
+  .player{left:232px;right:0;bottom:16px;max-width:620px}
+  body:has(#nav[hidden]) .player{left:0}
+  body.tem-player{padding-bottom:110px}
+  body.tem-player .toast{bottom:120px}
+}
+@media print{.player{display:none !important}}
+/* v1.0.20: ouvir todas */
+.ouv-todas{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 14px 4px}
+.ouv-todas .mut{font-size:12px}
+.pl-x:disabled{opacity:.35}
+/* v1.0.21: guardar no celular */
+.off-ok{color:var(--ok);font-size:12px;font-weight:700}
+.off-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
+.ouv-ev{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
+.pl-hint{color:var(--a)}
+/* 1.0.23: pôr música no repertório do culto (+ discreto na lista) e trocar música */
+.repbtn{flex:none;width:30px;height:32px;border-radius:8px;border:0;background:transparent;color:var(--mut);font-size:19px;font-weight:700;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;opacity:.8}
+.repbtn:hover{opacity:1;color:var(--a)}
+.repbtn.on{color:var(--a);opacity:1;font-size:15px}
+.rep-av{background:#F5A62322;color:#FFD27A;border-radius:10px;padding:8px 10px;font-size:13px;margin:8px 0}
+.rep-avt{color:#FFD27A}
+.rep-tag{display:inline-block;font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;background:#DCF82722;color:var(--a);vertical-align:middle;margin-left:4px}
+.rep-tag.rasc{background:var(--soft);color:var(--mut)}
+.rep-l{max-height:52vh;overflow:auto}
+.rep-l .item.rep-on .name{color:var(--a)}
+.list.c2>.item,.list.c2 .grow{min-width:0}
+.list.c2 .sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 1.0.25: lista de Músicas com o tom no quadrado (visual do Escolher) */
+.mkey{position:relative}
+.mkey i{display:none;position:absolute;right:-5px;bottom:-5px;min-width:18px;height:18px;padding:0 4px;border-radius:999px;background:#0A2A34;color:var(--mut);font-size:10px;font-style:normal;font-weight:800;line-height:18px;text-align:center}
+@media (max-width:560px){
+  .mrow{gap:8px}
+  .mrow>.num{display:none}
+  .mkey i{display:block}
+}
+.av-guia{margin-top:12px;padding:12px;border-radius:12px;background:#ffffff0d}.av-guia ol{margin:8px 0 6px;padding-left:20px;line-height:1.55}.av-guia small{font-size:12px}
+/* relatórios (v1.0.16) */
+.rel-chip{cursor:pointer;font-size:13px;padding:7px 12px}
+.rel-chip input{display:none}
+.rel-ck{display:flex;flex-direction:column;gap:2px;margin:4px 0 6px}
+.rel-ck label{display:flex;align-items:center;gap:10px;margin:0;padding:8px 4px;border-bottom:1px solid var(--soft);font-weight:600;color:var(--tx);cursor:pointer}
+.rel-ck label:last-child{border-bottom:0}
+.rel-ck input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:var(--a);margin:0}
+.rel-ck small{display:block;font-weight:400;color:var(--mut);font-size:12px}
+.rel-ck .av.sm{width:30px;height:30px;font-size:11px}
+.rel-notou{display:flex;flex-direction:column;gap:6px;margin:4px 0 6px}
+.rel-sug{text-align:left;border:1px dashed var(--s);background:transparent;color:var(--tx);border-radius:10px;padding:8px 10px;font-size:13px;cursor:pointer}
+.rel-sug.used,.chip.used{opacity:.45}
+.rel-ol{margin:4px 0 0;padding-left:22px}
+.rel-txt{white-space:pre-wrap;background:var(--soft);border-radius:10px;padding:10px 12px}
+.rel-txt.warn{border-left:3px solid var(--a)}
