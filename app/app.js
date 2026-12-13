@@ -2799,6 +2799,11 @@
     "itens": ["Lista de Músicas e Harpa com o visual do Escolher: número pequeno, quadrado com o TOM em destaque, nome e embaixo o cantor com ▶ vídeo ou ♪ MP3", "Botões +, ▶, imprimir e a seta continuam no mesmo lugar"]
    },
    {
+    "v": "1.0.24",
+    "d": "12/12/2026",
+    "itens": ["Animação de abertura: ao abrir o app, a logo aparece com um pulso e ondas de som e o nome louvorHup surge embaixo (cerca de 1 segundo)", "Aparece só uma vez quando você abre o app, não a cada tela", "Um toque na tela pula a animação", "Quem ativou Reduzir movimento no celular não vê a animação; no computador ela é menor e mais rápida"]
+   },
+   {
     "v": "1.0.23",
     "d": "12/12/2026",
     "itens": ["Músicas: botão + discreto ao lado do ▶ para pôr a música no repertório de um culto (só líder e administrador)", "Ao tocar no +, aparecem os próximos cultos (o próximo vem marcado). Tocar no culto põe a música; tocar de novo tira", "Quando a música já está no repertório do culto, o + vira ✓", "☑ Escolher: novo botão + Culto põe todas as marcadas no repertório de uma vez", "Aviso quando a música foi tocada há menos de 30 dias", "Ordem do culto: botão ⇄ Trocar em cada música. Escolha a nova pela busca e ela entra no mesmo lugar, mantendo a orientação para a equipe"]

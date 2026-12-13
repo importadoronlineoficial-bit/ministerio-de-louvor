@@ -6,6 +6,11 @@ A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOE
 - Lista de Músicas/Harpa no visual do modo "☑ Escolher": número pequeno + quadrado com o tom em limão + nome; embaixo cantor · ▶ vídeo / ♪ MP3 · última vez tocada.
 - Mantidos + do repertório, ▶ ouvir, 🖨 e ›. Modo Escolher sem mudança.
 
+## 1.0.24 — 12/12/2026
+- Animação de abertura: logo com pulso e ondas de som, nome "louvorHup" em verde-limão embaixo (~1 s).
+- Só uma vez por abertura do app (sessionStorage `ml.abertura`), some com um toque, respeita "reduzir movimento", menor/mais rápida no PC.
+- Fica toda no `index.html` (CSS e script pequenos); o app carrega por trás ao mesmo tempo, sem atraso. Funciona sem internet (usa `app/icon.svg` do cache).
+
 ## 1.0.23 — 12/12/2026
 - Músicas: botão "+" discreto ao lado do ▶ (só líder/admin) abre os próximos cultos; tocar no culto põe/tira a música do repertório (ordem do culto). Vira "✓" quando já está no culto escolhido (ou no próximo).
 - ☑ Escolher: botão "+ Culto" põe todas as marcadas de uma vez.
