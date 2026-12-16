@@ -2,6 +2,23 @@
 
 A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOES` no `app/app.js`, que aparece no app em Perfil → ver novidades).
 
+## 1.2.0 — 16/12/2026 · Convidados, banda convidada e banner
+- Convidados por evento (nome, função, telefone, observação) e banda convidada (nome, cidade, contato, combinados). Ficam em `orgs.settings.convidados[idDoEvento]`, fora de `events.slots`: não contam no rodízio, não precisam de login, não recebem avisos.
+- Aparecem no evento (cartões Convidados e Banda convidada) e no texto "Avisar no WhatsApp".
+- Banner do evento: campo no formulário Novo/Editar evento; imagem reduzida a 1280 px (JPEG) e enviada ao bucket público `banners/<org>/` (precisa de `supabase/banners.sql`). Aparece no topo do evento.
+- Página pública `evento.html?o=<org>&e=<evento>`: lê `banners/<org>/<evento>.json` (sem login) e mostra banner, data, horário, convite, equipe (só se publicada; pode esconder) e banda. Botões: agenda (.ics) e compartilhar. O app atualiza o arquivo quando o admin mexe num evento que já tem link.
+- Só admin (ações em `ADMIN_ACOES`; o banco também só deixa admin enviar ao bucket).
+
+## 1.1.0 — 16/12/2026 · Design System 2.0
+- Só aparência: funções, regras, banco (Supabase) e fluxos iguais. Paleta da logo mantida (#0C83A1, #DCF827, #061D25); logo e ícones da barra de baixo iguais à 1.0.4.
+- Fundo com luz ambiente (degradê em malha das cores da logo + grão sutil), superfícies em vidro escuro sem borda, sombras suaves.
+- Cardless: listas de pessoas/músicas/escalas e a busca ficam soltas no fundo; linhas internas (pessoas no culto, painel, versões, funções) viraram linhas com separador fino em vez de caixinhas.
+- Tipografia Geist (texto) e Geist Mono (cifras), guardadas em `app/fonts` (funcionam sem internet). Títulos 30–36 px com hierarquia clara; rótulos em cinza, não mais em limão.
+- Regra de cor: limão sólido = ação principal; limão suave (`--a-tint`) = selecionado/você; status com bolinha.
+- Campos com anel de foco, botões com toque elástico, janelas sobem com alça, entrada suave ao trocar de tela (só quando muda a tela), respeita "reduzir movimento".
+- PC: menu lateral em vidro, telas de detalhe com largura de leitura (880 px).
+- Tudo numa camada no fim do `app/style.css` ("Design System 2.0"); `app.js` só ganhou a classe de animação de entrada e duas classes (`sub-acao`, `busca`).
+
 ## 1.0.25 — 12/12/2026
 - Lista de Músicas/Harpa no visual do modo "☑ Escolher": número pequeno + quadrado com o tom em limão + nome; embaixo cantor · ▶ vídeo / ♪ MP3 · última vez tocada.
 - Mantidos + do repertório, ▶ ouvir, 🖨 e ›. Modo Escolher sem mudança.

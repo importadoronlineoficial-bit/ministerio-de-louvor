@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0A2A34">
+<meta name="theme-color" content="#072a35">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>louvorHup</title>
@@ -11,6 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="app/icon.svg">
 <link rel="apple-touch-icon" href="app/apple-touch-icon.png">
+<link rel="preload" href="app/fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="app/style.css">
 <style>
 /* Abertura (1.0.24): aparece uma vez por abertura do app, ~1,3 s, some com um toque */
@@ -19,7 +20,7 @@
 #abertura .ab-logo img{position:relative;width:100%;height:100%;border-radius:26px;opacity:0;transform:scale(.72);animation:ab-entra .5s cubic-bezier(.2,.9,.3,1.25) .05s forwards,ab-pulso .32s ease-in-out .6s}
 #abertura .ab-onda{position:absolute;inset:0;border-radius:30px;border:2px solid #DCF827;opacity:0;animation:ab-onda .8s ease-out .45s}
 #abertura .ab-onda.b{animation-delay:.62s}
-#abertura .ab-nome{font:700 26px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;letter-spacing:.5px;color:#DCF827;opacity:0;transform:translateY(10px);animation:ab-nome .45s ease-out .4s forwards}
+#abertura .ab-nome{font:700 26px/1 "Geist",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;letter-spacing:.5px;color:#DCF827;opacity:0;transform:translateY(10px);animation:ab-nome .45s ease-out .4s forwards}
 #abertura.fim{animation:ab-sai .2s ease-in forwards}
 @keyframes ab-entra{to{opacity:1;transform:scale(1)}}
 @keyframes ab-pulso{50%{transform:scale(1.07)}}
