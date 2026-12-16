@@ -1,0 +1,3 @@
+# Links curtos do louvorHup (Cloudflare lê este arquivo; ele não aparece no site)
+# Evento: /e/<igreja>/<evento>  ->  página pública do evento
+/e/:o/:e /evento.html?o=:o&e=:e 302

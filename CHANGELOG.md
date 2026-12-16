@@ -2,6 +2,12 @@
 
 A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOES` no `app/app.js`, que aparece no app em Perfil → ver novidades).
 
+## 1.2.2 — 16/12/2026 · Link curto do evento
+- Link do evento passa de `evento.html?o=<org>&e=<evento>` para `/e/<org>/<evento>` (os dois códigos têm 8 letras).
+- Novo arquivo `_redirects` (Workers static assets): `/e/:o/:e` → `/evento.html?o=:o&e=:e` (302). Links antigos continuam valendo.
+- `evento.html` usa o link curto em Compartilhar e no arquivo da agenda (.ics).
+- `sw.js` não intercepta `/e/` (deixa o redirecionamento com o site); cache `ml-v1.2.2`.
+
 ## 1.2.0 — 16/12/2026 · Convidados, banda convidada e banner
 - Convidados por evento (nome, função, telefone, observação) e banda convidada (nome, cidade, contato, combinados). Ficam em `orgs.settings.convidados[idDoEvento]`, fora de `events.slots`: não contam no rodízio, não precisam de login, não recebem avisos.
 - Aparecem no evento (cartões Convidados e Banda convidada) e no texto "Avisar no WhatsApp".

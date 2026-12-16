@@ -1515,7 +1515,8 @@
     return x.banner ? '<div class="ban-topo" data-action="ban-ver" data-ev="' + e.id + '"><img src="' + esc(x.banner.url) + '" alt="Banner do evento"></div>' : '';
   }
   function linkEvento(id) {
-    return location.origin + location.pathname.replace(/[^/]*$/, '') + 'evento.html?o=' + encodeURIComponent(db.org.id) + '&e=' + encodeURIComponent(id);
+    // Link curto: /e/<igreja>/<evento>. O arquivo _redirects leva para evento.html?o=&e=.
+    return location.origin + '/e/' + encodeURIComponent(db.org.id) + '/' + encodeURIComponent(id);
   }
   function sheetConv(ev, p) {
     var isNew = !p; p = p || { nome: '', funcao: '', tel: '', obs: '' };
@@ -3111,6 +3112,11 @@
 
   // Histórico de versões (a primeira é a atual). A cada mudança, adicione uma versão no topo e no CHANGELOG.md.
   var VERSOES = [
+   {
+    "v": "1.2.2",
+    "d": "16/12/2026",
+    "itens": ["Link do evento bem mais curto: em vez de evento.html?o=...&e=..., agora vai só /e/ seguido de dois códigos curtos. Fica com menos cara de golpe no WhatsApp", "Os links antigos de evento continuam funcionando", "Na página do evento, os botões Compartilhar e Agenda também usam o link curto"]
+   },
    {
     "v": "1.2.0",
     "d": "16/12/2026",
