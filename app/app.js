@@ -3112,6 +3112,11 @@
   // Histórico de versões (a primeira é a atual). A cada mudança, adicione uma versão no topo e no CHANGELOG.md.
   var VERSOES = [
    {
+    "v": "1.2.1",
+    "d": "16/12/2026",
+    "itens": ["Ao mandar o link do app no WhatsApp (ou outras redes), aparece a foto do louvorHup com o nome e uma frase sobre o app", "O link de convite do evento também mostra a foto do louvorHup"]
+   },
+   {
     "v": "1.2.0",
     "d": "16/12/2026",
     "itens": ["Convidados no evento: na escala, o admin toca em + Convidado e coloca nome e o que a pessoa vai fazer (ex.: João, contrabaixo). Não precisa ter conta e não entra no rodízio da escala", "Banda convidada: + Banda convidada guarda o nome da banda, cidade, contato e os combinados (ex.: passagem de som às 17h)", "Convidados e banda aparecem para a equipe no evento e na mensagem Avisar no WhatsApp", "Banner do evento: ao criar ou editar o evento, escolha a imagem do flyer. Ela aparece no topo do evento", "Divulgar: cada evento pode ganhar um link com uma página bonita (banner, data, horário, quem vai ministrar e a banda convidada) que abre sem login, para mandar no WhatsApp ou nas redes", "Só o administrador coloca convidados, banda e banner"]

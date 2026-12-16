@@ -2,6 +2,11 @@
 
 A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOES` no `app/app.js`, que aparece no app em Perfil → ver novidades).
 
+## 1.2.1 — 16/12/2026 · Foto do app ao compartilhar o link
+- Etiquetas Open Graph e Twitter em `index.html` e `evento.html` (título, descrição, URL e imagem com endereço completo do site oficial).
+- Imagem nova `app/compartilhar.jpg` (1200×630, ~40 KB): logo original (marca-fiel) sobre o fundo azul-petróleo do app, com o nome louvorHup. Sem mudar a logo nem a paleta.
+- Observação: o WhatsApp guarda a pré-visualização antiga por um tempo; para ver a nova logo na hora, mandar o link com `?v=2` no final.
+
 ## 1.2.0 — 16/12/2026 · Convidados, banda convidada e banner
 - Convidados por evento (nome, função, telefone, observação) e banda convidada (nome, cidade, contato, combinados). Ficam em `orgs.settings.convidados[idDoEvento]`, fora de `events.slots`: não contam no rodízio, não precisam de login, não recebem avisos.
 - Aparecem no evento (cartões Convidados e Banda convidada) e no texto "Avisar no WhatsApp".
