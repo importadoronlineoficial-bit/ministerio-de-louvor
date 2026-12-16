@@ -1418,7 +1418,7 @@
           (m ? '<span class="st st-' + s.status + '">' + STATUS[s.status] + '</span>' : '') + '</li>';
         var trA = m && trocaAberta(e, m.id);
         if (m && (trA ? envolvido(trA) : admin)) {
-          html += '<li class="item" style="border:0;padding-top:0"><div class="grow"></div>' + (trA
+          html += '<li class="item sub-acao"><div class="grow"></div>' + (trA
             ? '<button class="btn ghost sm" data-action="tr-open" data-id="' + trA.id + '">⇄ Troca: ' + esc(trocaEstado(trA).txt) + '</button>'
             : '<button class="btn ghost sm" data-action="tr-new" data-ev="' + e.id + '" data-m="' + m.id + '">⇄ Achar substituto</button>') + '</li>';
         }
@@ -2366,7 +2366,7 @@
       (admin ? '<button class="btn sm" style="white-space:nowrap" data-action="song-new">+ Música</button>' : '') + '</div>');
     if (!sel) html += '<a class="card or-cta sm" href="#/oracao"><span class="or-ic">🙏</span><div class="grow"><b>Modo culto de oração</b><small>Escolher os cânticos na hora, por nome ou número</small></div><span class="chev">›</span></a>';
     html += '<div class="seg"><button data-action="song-tab" data-v="musicas" class="' + (harpa ? '' : 'on') + '">♪ Músicas</button><button data-action="song-tab" data-v="harpa" class="' + (harpa ? 'on' : '') + '">📖 Harpa Cristã</button></div>';
-    html += '<div class="card" style="padding:10px 12px"><input type="search" class="srch" id="song-q" placeholder="' + (harpa ? 'Buscar hino por nome ou número' : 'Buscar por nome ou cantor') + '" value="' + esc(ui2.q) + '">' + (harpa ? '' :
+    html += '<div class="card busca"><input type="search" class="srch" id="song-q" placeholder="' + (harpa ? 'Buscar hino por nome ou número' : 'Buscar por nome ou cantor') + '" value="' + esc(ui2.q) + '">' + (harpa ? '' :
       '<div class="chips" style="margin-top:10px"><button class="chip' + (ui2.cat ? '' : ' on') + '" data-action="song-cat" data-v="">Todas</button>' +
       CATS.map(function (c) { return '<button class="chip' + (ui2.cat === c ? ' on' : '') + '" data-action="song-cat" data-v="' + c + '">' + c + '</button>'; }).join('') + '</div>') + '</div>';
     if (harpa && !tabSongs.length) {
@@ -2921,6 +2921,11 @@
 
   // Histórico de versões (a primeira é a atual). A cada mudança, adicione uma versão no topo e no CHANGELOG.md.
   var VERSOES = [
+   {
+    "v": "1.1.0",
+    "d": "16/12/2026",
+    "itens": ["Visual novo em todas as telas, com as mesmas cores da logo: fundo com luz suave em azul-petróleo e um brilho de verde-limão", "Menos caixas e bordas: listas de pessoas, músicas e escalas ficam soltas, separadas por linhas finas", "Letra nova (Geist) e títulos maiores; cifras com letra própria para alinhar os acordes", "Verde-limão forte só no botão principal; o que está escolhido ou é você aparece em limão suave", "Status com bolinha colorida (Confirmado, Aguardando, Não pode)", "Janelas, avisos, player e barra de baixo com efeito de vidro; movimentos suaves ao trocar de tela e ao tocar nos botões", "Nada mudou nas funções, no banco ou nos botões: só a aparência"]
+   },
    {
     "v": "1.0.25",
     "d": "12/12/2026",
@@ -4506,6 +4511,12 @@
   var views = { inicio: viewInicio, escalas: viewEscalas, musicas: viewMusicas, equipe: viewEquipe, perfil: viewPerfil, admin: viewAdmin, trocas: viewTrocas, disp: viewDisp, oracao: viewOracao, relatorios: viewRelatorios };
   function render() {
     applyLogo();
+    // Animação suave de entrada só quando muda de tela (não a cada atualização de dados).
+    if (render.anim !== location.hash) {
+      render.anim = location.hash;
+      document.body.classList.remove('entra'); void document.body.offsetWidth; document.body.classList.add('entra');
+      clearTimeout(render.animT); render.animT = setTimeout(function () { document.body.classList.remove('entra'); }, 800);
+    }
     document.body.setAttribute('data-tab', ((location.hash.replace(/^#\/?/, '') || 'inicio').split('/')[0]) || 'inicio');
     if (!db || !cloud.user) return viewSetup();
     var parts = (location.hash.replace(/^#\/?/, '') || 'inicio').split('/');
