@@ -42,7 +42,11 @@
     if (db) localStorage.setItem(CACHE_KEY, JSON.stringify({ db: db, snap: cloud.snap, uid: cloud.user && cloud.user.id }));
     else localStorage.removeItem(CACHE_KEY);
   }
-  function save() { writeCache(); schedulePush(); }
+  function save() {
+    writeCache(); schedulePush();
+    // Página pública do evento (1.2.0): se o admin mexeu num evento que já tem link, atualiza a página.
+    var mh = /^#\/escalas\/([^/?]+)/.exec(location.hash); if (mh && db && db.org) atualizaPagina(mh[1]);
+  }
   function uid() { return Math.random().toString(36).slice(2, 10); }
   function code() {
     var c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', s = '';
@@ -125,7 +129,7 @@
   function toRows(d) {
     var r = { orgs: {}, members: {}, teams: {}, events: {}, songs: {}, event_status: {} };
     if (!d) return r;
-    r.orgs[d.org.id] = { id: d.org.id, name: d.org.name, settings: { cultoDias: d.org.cultoDias || [0], cultoHora: d.org.cultoHora || '19:30', logo: d.org.logo || '', cores: d.org.cores || {}, trocas: d.org.trocas || {}, horas: d.org.horas || {}, lideres: d.org.lideres || [], disp: d.org.disp || null, hist: d.org.hist || {}, relatorios: d.org.relatorios || {} } };
+    r.orgs[d.org.id] = { id: d.org.id, name: d.org.name, settings: { cultoDias: d.org.cultoDias || [0], cultoHora: d.org.cultoHora || '19:30', logo: d.org.logo || '', cores: d.org.cores || {}, trocas: d.org.trocas || {}, horas: d.org.horas || {}, lideres: d.org.lideres || [], disp: d.org.disp || null, hist: d.org.hist || {}, relatorios: d.org.relatorios || {}, convidados: d.org.convidados || {} } };
     d.members.forEach(function (m) {
       r.members[m.id] = { id: m.id, org_id: d.org.id, name: m.name || '', phone: m.phone || '', admin: !!m.admin,
         email: m.email ? String(m.email).trim().toLowerCase() : null,
@@ -179,7 +183,7 @@
     (statuses || []).forEach(function (x) { stOf[x.event_id + '|' + x.member_id] = x.status; });
     return {
       version: 2,
-      org: { id: org.id, name: org.name, code: org.code, createdAt: org.created_at, cultoDias: st.cultoDias || [0], cultoHora: st.cultoHora || '19:30', logo: st.logo || '', cores: st.cores || {}, trocas: st.trocas || {}, horas: st.horas || {}, lideres: st.lideres || [], disp: st.disp || null, hist: st.hist || {}, relatorios: st.relatorios || {} },
+      org: { id: org.id, name: org.name, code: org.code, createdAt: org.created_at, cultoDias: st.cultoDias || [0], cultoHora: st.cultoHora || '19:30', logo: st.logo || '', cores: st.cores || {}, trocas: st.trocas || {}, horas: st.horas || {}, lideres: st.lideres || [], disp: st.disp || null, hist: st.hist || {}, relatorios: st.relatorios || {}, convidados: st.convidados || {} },
       meId: me.id,
       teams: teams.map(function (t) { return { id: t.id, name: t.name, leaderId: t.leader_id, roles: t.roles || [] }; }),
       pending: members.filter(function (m) { return !m.approved; }).map(function (m) { return { id: m.id, name: m.name, user: emailToUser(m.email || '') }; }),
@@ -1326,6 +1330,9 @@
         lines.push('• ' + memberRolesIn(ev, m.id).join(' + ') + ': ' + m.name);
       } else lines.push('• ' + (r ? r.role.name : '?') + ': (a definir)');
     });
+    var wx = extras(ev.id);
+    wx.pessoas.forEach(function (p) { lines.push('• ' + (p.funcao || 'Participação') + ': ' + p.nome + ' (convidado)'); });
+    if (wx.banda) lines.push('', '🎸 *Banda convidada:* ' + wx.banda.nome + (wx.banda.cidade ? ' (' + wx.banda.cidade + ')' : ''));
     var ord = (ev.order || []).filter(function (o) { return o.type === 'musica' && song(o.songId); });
     if (ord.length) {
       lines.push('', '*Repertório*');
@@ -1396,6 +1403,7 @@
     var html = '<header class="top"><a class="back" href="#/escalas">‹ Escalas</a><div class="row"><h1>' + qe(e, 'title', esc(e.title)) + '</h1>' +
       (admin ? '<button class="btn ghost sm" data-action="ev-edit" data-id="' + e.id + '">Editar</button>' : '') + '</div>' +
       '<small>' + fmtLong(e.date) + ' · ' + qe(e, 'time', esc(e.time)) + (e.published ? '' : ' · <b style="color:var(--a)">rascunho</b>') + '</small></header>';
+    html += bannerTopo(e);
     if (e.notes) html += '<section class="card"><div class="t">Observações</div><div style="white-space:pre-wrap">' + esc(e.notes) + '</div></section>';
 
     // agrupado por equipe
@@ -1432,6 +1440,7 @@
       html += '</ul></section>';
     });
     if (!e.slots.length) html += '<section class="card center"><p class="mut">Nenhuma função nesta escala ainda.</p></section>';
+    html += extrasHtml(e, admin);
     html += orderHtml(e);
     var faltaConf = e.published && e.date >= today() && isLider() ? semConfirmar(e).length : 0;
     if (faltaConf) html += '<section class="card"><div class="t">Confirmações</div><p class="mut" style="margin-top:0">' + faltaConf + ' pessoa(s) ainda não confirmaram.</p><button class="btn sm" data-action="lemb-open" data-id="' + e.id + '">🔔 Lembrar quem não confirmou</button></section>';
@@ -1452,6 +1461,181 @@
     $app.innerHTML = html;
   }
 
+  // ---------- convidados, banda convidada e banner do evento (1.2.0) ----------
+  // Ficam em org.convidados[idDoEvento] (configurações do ministério), FORA da escala:
+  // convidado não precisa de login, não recebe aviso e não conta no rodízio da escala automática.
+  // O banner e a página pública do evento ficam no armazenamento público "banners" (pasta da igreja).
+  function extras(id, criar) {
+    db.org.convidados = db.org.convidados || {};
+    var x = db.org.convidados[id];
+    if (!x && criar) x = db.org.convidados[id] = { pessoas: [], banda: null, banner: null };
+    if (x) { x.pessoas = x.pessoas || []; }
+    return x || { pessoas: [], banda: null, banner: null };
+  }
+  function limpaExtras(id) {
+    var x = (db.org.convidados || {})[id];
+    if (x && !x.pessoas.length && !x.banda && !x.banner && !x.pagina && !x.convite) delete db.org.convidados[id];
+  }
+  var FUNC_CONV = ['Ministro', 'Vocal', 'Violão', 'Guitarra', 'Teclado', 'Baixo', 'Contrabaixo', 'Bateria', 'Percussão', 'Sax', 'Violino', 'Pregador', 'Ministração', 'Dança', 'Som'];
+  function funcSug() {
+    var s = {}; db.teams.forEach(function (t) { t.roles.forEach(function (r) { s[r.name] = 1; }); }); FUNC_CONV.forEach(function (n) { s[n] = 1; });
+    return Object.keys(s).map(function (n) { return '<option>' + esc(n) + '</option>'; }).join('');
+  }
+  function extrasHtml(e, admin) {
+    var x = extras(e.id), html = '';
+    if (x.pessoas.length || admin) {
+      html += '<section class="card"><div class="t">Convidados</div>';
+      if (x.pessoas.length) html += '<ul class="list">' + x.pessoas.map(function (p) {
+        return '<li class="item' + (admin ? ' tap' : '') + '"' + (admin ? ' data-action="cv-edit" data-ev="' + e.id + '" data-id="' + p.id + '"' : '') + '>' +
+          '<div class="av av-conv">★</div><div class="grow"><div class="name">' + esc(p.nome) + '</div>' +
+          '<div class="sub">' + esc(p.funcao || 'Participação') + (p.obs ? ' · ' + esc(p.obs) : '') + '</div></div><span class="st st-conv">Convidado</span></li>';
+      }).join('') + '</ul>';
+      else html += '<p class="mut" style="margin-top:0">Alguém de fora do ministério vai participar? Ex.: um baixista convidado. Ele não precisa ter conta e não entra no rodízio da escala.</p>';
+      if (admin) html += '<div class="actions" style="margin-top:8px"><button class="btn sec sm" data-action="cv-add" data-ev="' + e.id + '">+ Convidado</button>' +
+        (x.banda ? '' : '<button class="btn sec sm" data-action="bd-edit" data-ev="' + e.id + '">+ Banda convidada</button>') + '</div>';
+      html += '</section>';
+    }
+    if (x.banda) {
+      var b = x.banda;
+      html += '<section class="card"><div class="t">Banda convidada</div><ul class="list"><li class="item' + (admin ? ' tap' : '') + '"' + (admin ? ' data-action="bd-edit" data-ev="' + e.id + '"' : '') + '>' +
+        '<div class="av av-conv">♫</div><div class="grow"><div class="name">' + esc(b.nome) + '</div>' +
+        '<div class="sub">' + esc([b.cidade, b.contato].filter(Boolean).join(' · ') || 'Banda convidada') + '</div></div><span class="st st-conv">Convidada</span></li></ul>' +
+        (b.obs ? '<div class="mut" style="white-space:pre-wrap;margin-top:8px">' + esc(b.obs) + '</div>' : '') + '</section>';
+    }
+    if (admin) {
+      html += '<section class="card"><div class="t">Divulgar o evento</div>' +
+        (x.banner ? '<img class="ban-mini" src="' + esc(x.banner.url) + '" alt="Banner do evento" data-action="ban-ver" data-ev="' + e.id + '">' : '<p class="mut" style="margin-top:0">Coloque o banner (flyer) da igreja e gere um link com a página do evento: banner, data, horário e quem vai ministrar.</p>') +
+        '<div class="actions" style="margin-top:8px"><button class="btn sm" data-action="div-open" data-ev="' + e.id + '">' + (x.pagina ? 'Link e banner do evento' : 'Banner e link do evento') + '</button>' +
+        (x.pagina ? '<a class="btn sec sm" target="_blank" rel="noopener" href="' + esc(linkEvento(e.id)) + '">Abrir página</a>' : '') + '</div></section>';
+    }
+    return html;
+  }
+  function bannerTopo(e) {
+    var x = extras(e.id);
+    return x.banner ? '<div class="ban-topo" data-action="ban-ver" data-ev="' + e.id + '"><img src="' + esc(x.banner.url) + '" alt="Banner do evento"></div>' : '';
+  }
+  function linkEvento(id) {
+    return location.origin + location.pathname.replace(/[^/]*$/, '') + 'evento.html?o=' + encodeURIComponent(db.org.id) + '&e=' + encodeURIComponent(id);
+  }
+  function sheetConv(ev, p) {
+    var isNew = !p; p = p || { nome: '', funcao: '', tel: '', obs: '' };
+    openSheet('<h2>' + (isNew ? 'Adicionar convidado' : 'Convidado') + '</h2><p class="mut">' + esc(ev.title) + ' · ' + fmtDate(ev.date) + '. Não precisa ter conta no app e não conta no rodízio.</p>' +
+      '<form id="f-conv" data-ev="' + ev.id + '" data-id="' + (p.id || '') + '">' +
+      '<label for="cv-n">Nome</label><input type="text" id="cv-n" required value="' + esc(p.nome) + '" placeholder="Ex.: João da Silva">' +
+      '<label for="cv-f">O que vai fazer</label><input type="text" id="cv-f" required value="' + esc(p.funcao) + '" list="cv-sug" placeholder="Ex.: Contrabaixo"><datalist id="cv-sug">' + funcSug() + '</datalist>' +
+      '<label for="cv-t">Telefone / WhatsApp (opcional)</label><input type="tel" id="cv-t" value="' + esc(p.tel || '') + '">' +
+      '<label for="cv-o">Observação (opcional)</label><input type="text" id="cv-o" value="' + esc(p.obs || '') + '" placeholder="Ex.: igreja de Cuiabá, traz o próprio baixo">' +
+      '<div class="actions"><button type="button" class="btn sec" data-action="close">Cancelar</button><button class="btn" type="submit">' + (isNew ? 'Adicionar' : 'Salvar') + '</button></div>' +
+      (isNew ? '' : '<div class="actions"><button type="button" class="btn danger" data-action="cv-del" data-ev="' + ev.id + '" data-id="' + p.id + '">Tirar convidado</button></div>') + '</form>');
+  }
+  function sheetBanda(ev) {
+    var b = extras(ev.id).banda, isNew = !b; b = b || { nome: '', cidade: '', contato: '', obs: '' };
+    openSheet('<h2>Banda convidada</h2><p class="mut">' + esc(ev.title) + ' · ' + fmtDate(ev.date) + '</p><form id="f-banda" data-ev="' + ev.id + '">' +
+      '<label for="bd-n">Nome da banda ou ministério</label><input type="text" id="bd-n" required value="' + esc(b.nome) + '">' +
+      '<label for="bd-c">Cidade / igreja (opcional)</label><input type="text" id="bd-c" value="' + esc(b.cidade || '') + '" placeholder="Ex.: Ministério Vida, de Goiânia">' +
+      '<label for="bd-r">Responsável e contato (opcional)</label><input type="text" id="bd-r" value="' + esc(b.contato || '') + '" placeholder="Ex.: Pr. Paulo (62) 9...">' +
+      '<label for="bd-o">Combinados (opcional)</label><textarea id="bd-o" rows="3" placeholder="Ex.: passagem de som às 17h, 6 integrantes, usam nossa bateria">' + esc(b.obs || '') + '</textarea>' +
+      '<div class="actions"><button type="button" class="btn sec" data-action="close">Cancelar</button><button class="btn" type="submit">Salvar</button></div>' +
+      (isNew ? '' : '<div class="actions"><button type="button" class="btn danger" data-action="bd-del" data-ev="' + ev.id + '">Tirar banda convidada</button></div>') + '</form>');
+  }
+  // Banner: reduz para no máximo 1280 px (fica leve para abrir no celular e no WhatsApp).
+  var banNovo = null;
+  function lerBanner(file, cb) {
+    var rd = new FileReader();
+    rd.onload = function () {
+      var im = new Image();
+      im.onload = function () {
+        var k = Math.min(1, 1280 / Math.max(im.width, im.height)), c = document.createElement('canvas');
+        c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+        var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+        c.toBlob(function (bl) { cb(bl, c.toDataURL('image/jpeg', 0.6)); }, 'image/jpeg', 0.86);
+      };
+      im.onerror = function () { toast('Não consegui abrir essa imagem'); };
+      im.src = rd.result;
+    };
+    rd.readAsDataURL(file);
+  }
+  function banErro(r) {
+    var m = errMsg(r.error || r);
+    if (/bucket/i.test(m) && /not found/i.test(m)) return 'O banner ainda não foi ligado no banco (falta um ajuste do administrador do sistema).';
+    return 'Não deu para enviar o banner: ' + m;
+  }
+  function enviarBanner(eid, blob) {
+    if (!sb || !cloud.user) { toast('Precisa estar conectado à internet para enviar o banner'); return Promise.resolve(); }
+    var path = db.org.id + '/' + eid + '-' + Date.now().toString(36) + '.jpg';
+    toast('Enviando banner…');
+    return sb.storage.from('banners').upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000', upsert: false }).then(function (r) {
+      if (r.error) { toast(banErro(r)); return; }
+      var x = extras(eid, true), velho = x.banner && x.banner.path;
+      x.banner = { path: path, url: sb.storage.from('banners').getPublicUrl(path).data.publicUrl };
+      if (velho) sb.storage.from('banners').remove([velho]).then(function () {}, function () {});
+      save(); render(); toast('Banner salvo');
+      if (x.pagina) publicarPagina(eid, true);
+    }, function (e) { toast(banErro(e)); });
+  }
+  function tirarBanner(eid) {
+    var x = extras(eid); if (!x.banner) return;
+    if (sb) sb.storage.from('banners').remove([x.banner.path]).then(function () {}, function () {});
+    x.banner = null; limpaExtras(eid); save(); render();
+    if (x.pagina) publicarPagina(eid, true);
+  }
+  // Página pública do evento: um arquivo com os dados do evento que a página evento.html lê (sem login).
+  function dadosPagina(ev) {
+    var x = extras(ev.id), d = { v: 1, igreja: db.org.name, titulo: ev.title, data: ev.date, hora: hhmm(ev.time), convite: x.convite || '',
+      banner: x.banner ? x.banner.url : '', equipe: [], convidados: [], banda: null, atualizado: new Date().toISOString() };
+    if (x.mostrarEquipe !== false) {
+      if (ev.published) pessoasNo(ev).forEach(function (mid) { var m = member(mid); if (m) d.equipe.push({ nome: m.name, funcao: memberRolesIn(ev, mid).join(' + ') }); });
+      d.convidados = x.pessoas.map(function (p) { return { nome: p.nome, funcao: p.funcao || '' }; });
+    }
+    if (x.banda) d.banda = { nome: x.banda.nome, cidade: x.banda.cidade || '' };
+    return d;
+  }
+  function publicarPagina(eid, quieto) {
+    var ev = event(eid); if (!ev) return Promise.resolve(false);
+    if (!sb || !cloud.user) { if (!quieto) toast('Precisa estar conectado à internet'); return Promise.resolve(false); }
+    var blob = new Blob([JSON.stringify(dadosPagina(ev))], { type: 'application/json' });
+    return sb.storage.from('banners').upload(db.org.id + '/' + eid + '.json', blob, { contentType: 'application/json', cacheControl: '60', upsert: true }).then(function (r) {
+      if (r.error) { if (!quieto) toast(banErro(r)); return false; }
+      var x = extras(eid, true); if (!x.pagina) { x.pagina = true; save(); }
+      return true;
+    }, function (e) { if (!quieto) toast(banErro(e)); return false; });
+  }
+  // Mantém a página pública em dia quando o admin muda a escala, os convidados ou o banner.
+  var pagT = {};
+  function atualizaPagina(eid) {
+    if (!eid || !isAdmin() || !extras(eid).pagina) return;
+    clearTimeout(pagT[eid]); pagT[eid] = setTimeout(function () { publicarPagina(eid, true); }, 1500);
+  }
+  function textoDivulgar(ev) {
+    var x = extras(ev.id), l = ['🎶 *' + ev.title + '*', '📅 ' + fmtLong(ev.date) + ' às ' + hhmm(ev.time), '⛪ ' + db.org.name];
+    if (x.banda) l.push('🎸 Banda convidada: ' + x.banda.nome + (x.banda.cidade ? ' (' + x.banda.cidade + ')' : ''));
+    if (x.convite) l.push('', x.convite);
+    l.push('', 'Veja o convite: ' + linkEvento(ev.id));
+    return l.join('\n');
+  }
+  function sheetDivulgar(ev) {
+    var x = extras(ev.id);
+    var html = '<h2>Divulgar o evento</h2><p class="mut">' + esc(ev.title) + ' · ' + fmtDate(ev.date) + '</p>' +
+      '<label>Banner / flyer</label>' + (x.banner ? '<img class="ban-mini" src="' + esc(x.banner.url) + '" alt="Banner atual">' : '<p class="mut" style="margin:4px 0">Ainda sem banner.</p>') +
+      '<div class="actions" style="margin-top:6px"><button type="button" class="btn sec sm" data-action="ban-pick" data-ev="' + ev.id + '">' + (x.banner ? 'Trocar banner' : 'Enviar banner') + '</button>' +
+      (x.banner ? '<button type="button" class="btn danger sm" data-action="ban-del" data-ev="' + ev.id + '">Remover</button>' : '') + '</div>' +
+      '<form id="f-div" data-ev="' + ev.id + '">' +
+      '<label for="dv-c">Convite (aparece na página, opcional)</label><textarea id="dv-c" rows="3" placeholder="Ex.: Venha celebrar conosco os 30 anos da igreja!">' + esc(x.convite || '') + '</textarea>' +
+      '<label class="check"><input type="checkbox" id="dv-eq"' + (x.mostrarEquipe === false ? '' : ' checked') + '>Mostrar na página quem vai ministrar (equipe e convidados)</label>' +
+      (ev.published ? '' : '<p class="mut" style="margin:4px 0 0">A equipe só aparece na página depois que a escala for publicada.</p>') +
+      '<div class="actions"><button class="btn" type="submit">' + (x.pagina ? 'Salvar e copiar link' : 'Criar link do evento') + '</button></div></form>';
+    if (x.pagina) html += '<div class="actions"><a class="btn sec" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(textoDivulgar(ev)) + '">Enviar no WhatsApp</a>' +
+      (x.banner && navigator.canShare ? '<button type="button" class="btn sec" data-action="div-share" data-ev="' + ev.id + '">Compartilhar banner</button>' : '') +
+      '<a class="btn ghost" target="_blank" rel="noopener" href="' + esc(linkEvento(ev.id)) + '">Abrir página</a></div>' +
+      '<p class="mut" style="word-break:break-all">' + esc(linkEvento(ev.id)) + '</p>';
+    html += '<div class="actions"><button type="button" class="btn sec" data-action="close">Fechar</button></div>';
+    openSheet(html);
+  }
+  function copiar(t) {
+    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(t).then(function () { return true; }, function () { return false; });
+    return Promise.resolve(false);
+  }
+
   function sheetEvent(e, pre) {
     var isNew = !e;
     var wd0 = (db.org.cultoDias || [0])[0];
@@ -1462,6 +1646,12 @@
       '<div class="actions" style="margin:0"><div style="flex:1"><label for="e-date">Data</label><input type="date" id="e-date" required value="' + esc(e.date) + '"></div>' +
       '<div style="flex:1"><label for="e-time">Horário</label><input type="time" id="e-time" required value="' + esc(e.time) + '"></div></div>' +
       '<label for="e-notes">Observações (opcional)</label><textarea id="e-notes" rows="2" placeholder="Ex.: chegar 1h antes para passagem de som">' + esc(e.notes) + '</textarea>';
+    banNovo = null;
+    var bx = e.id ? extras(e.id) : {};
+    html += '<label>Banner / flyer do evento (opcional)</label><div class="ban-campo" id="e-ban">' +
+      (bx.banner ? '<img class="ban-mini" src="' + esc(bx.banner.url) + '" alt="Banner atual">' : '') +
+      '<button type="button" class="btn sec sm" data-action="e-ban-pick">' + (bx.banner ? 'Trocar banner' : '🖼 Escolher imagem') + '</button></div>' +
+      '<p class="mut" style="margin:4px 0 0">Serve para divulgar: o evento ganha um link com o banner, a data e quem vai ministrar.</p>';
     if (isNew) {
       html += '<label>Funções desta escala</label>';
       db.teams.forEach(function (t, i) {
@@ -2922,6 +3112,11 @@
   // Histórico de versões (a primeira é a atual). A cada mudança, adicione uma versão no topo e no CHANGELOG.md.
   var VERSOES = [
    {
+    "v": "1.2.0",
+    "d": "16/12/2026",
+    "itens": ["Convidados no evento: na escala, o admin toca em + Convidado e coloca nome e o que a pessoa vai fazer (ex.: João, contrabaixo). Não precisa ter conta e não entra no rodízio da escala", "Banda convidada: + Banda convidada guarda o nome da banda, cidade, contato e os combinados (ex.: passagem de som às 17h)", "Convidados e banda aparecem para a equipe no evento e na mensagem Avisar no WhatsApp", "Banner do evento: ao criar ou editar o evento, escolha a imagem do flyer. Ela aparece no topo do evento", "Divulgar: cada evento pode ganhar um link com uma página bonita (banner, data, horário, quem vai ministrar e a banda convidada) que abre sem login, para mandar no WhatsApp ou nas redes", "Só o administrador coloca convidados, banda e banner"]
+   },
+   {
     "v": "1.1.0",
     "d": "16/12/2026",
     "itens": ["Visual novo em todas as telas, com as mesmas cores da logo: fundo com luz suave em azul-petróleo e um brilho de verde-limão", "Menos caixas e bordas: listas de pessoas, músicas e escalas ficam soltas, separadas por linhas finas", "Letra nova (Geist) e títulos maiores; cifras com letra própria para alinhar os acordes", "Verde-limão forte só no botão principal; o que está escolhido ou é você aparece em limão suave", "Status com bolinha colorida (Confirmado, Aguardando, Não pode)", "Janelas, avisos, player e barra de baixo com efeito de vidro; movimentos suaves ao trocar de tela e ao tocar nos botões", "Nada mudou nas funções, no banco ou nos botões: só a aparência"]
@@ -3459,7 +3654,8 @@
   // Ações que mudam o app: só o administrador pode usar (o banco também bloqueia).
   var ADMIN_ACOES = ['ev-new', 'ev-quick', 'ev-edit', 'ev-del', 'tr-new', 'tr-aprovar', 'tr-recusar', 'ev-pub', 'ev-unpub', 'ev-auto', 'ev-month', 'ens-new', 'ens-edit', 'ens-del', 'slot-add', 'slot-del', 'slot-edit',
     'ord-add', 'ord-edit', 'ord-del', 'ord-up', 'ord-down', 'song-new', 'song-edit', 'song-del', 'team-add', 'team-edit', 'team-del',
-    'role-add', 'role-edit', 'role-del', 'member-add', 'member-del', 'm-approve', 'm-reject', 'logo-pick', 'logo-reset', 'org-edit', 'import', 'adm-harpa', 'acomp-p', 'acomp-m', 'disp-new', 'disp-end', 'disp-wa', 'disp-lemb', 'disp-lemb-grupo', 'disp-go'];
+    'role-add', 'role-edit', 'role-del', 'member-add', 'member-del', 'm-approve', 'm-reject', 'logo-pick', 'logo-reset', 'org-edit', 'import', 'adm-harpa', 'acomp-p', 'acomp-m', 'disp-new', 'disp-end', 'disp-wa', 'disp-lemb', 'disp-lemb-grupo', 'disp-go',
+    'cv-add', 'cv-edit', 'cv-del', 'bd-edit', 'bd-del', 'div-open', 'div-share', 'ban-pick', 'ban-del', 'e-ban-pick'];
   // Ações liberadas também para o LÍDER (repertório do culto, músicas e aprovar trocas).
   var LIDER_ACOES = ['rep-open', 'rep-toggle', 'sel-rep', 'ord-trocar', 'ord-trocar-pick', 'ord-trocar-ok', 'ord-add', 'ord-edit', 'ord-del', 'ord-up', 'ord-down', 'song-new', 'song-edit', 'song-del', 'tr-aprovar', 'tr-recusar', 'aud-link', 'aud-del', 'lemb-open', 'lemb-push', 'rel-new', 'rel-ver', 'rel-del', 'rel-aba', 'serv-modo', 'serv-mov'];
   var ADM_SECOES = [
@@ -3712,6 +3908,42 @@
     else if (ADMIN_ACOES.indexOf(a) >= 0 && !isAdmin()) { toast('Só o administrador pode fazer isso'); return; }
     switch (a) {
       case 'close': closeSheet(); break;
+      case 'cv-add': sheetConv(event(el.getAttribute('data-ev'))); break;
+      case 'cv-edit': { var cve = event(el.getAttribute('data-ev')); sheetConv(cve, extras(cve.id).pessoas.find(function (p) { return p.id === id; })); break; }
+      case 'cv-del': {
+        var cvx = extras(el.getAttribute('data-ev'));
+        cvx.pessoas = cvx.pessoas.filter(function (p) { return p.id !== id; }); limpaExtras(el.getAttribute('data-ev'));
+        save(); closeSheet(); render(); toast('Convidado retirado');
+        break;
+      }
+      case 'bd-edit': sheetBanda(event(el.getAttribute('data-ev'))); break;
+      case 'bd-del': { var bdx = extras(el.getAttribute('data-ev')); bdx.banda = null; limpaExtras(el.getAttribute('data-ev')); save(); closeSheet(); render(); toast('Banda convidada retirada'); break; }
+      case 'div-open': sheetDivulgar(event(el.getAttribute('data-ev'))); break;
+      case 'e-ban-pick': case 'ban-pick': {
+        var bpe = el.getAttribute('data-ev'), inpB = document.createElement('input'); inpB.type = 'file'; inpB.accept = 'image/*';
+        inpB.onchange = function () {
+          var fl = inpB.files && inpB.files[0]; if (!fl) return;
+          lerBanner(fl, function (blob, prev) {
+            if (a === 'ban-pick') { enviarBanner(bpe, blob).then(function () { var ev2 = event(bpe); if (ev2 && !$sheet.hidden) sheetDivulgar(ev2); }); return; }
+            banNovo = blob;
+            var box = $box.querySelector('#e-ban');
+            if (box) box.innerHTML = '<img class="ban-mini" src="' + prev + '" alt="Novo banner"><button type="button" class="btn sec sm" data-action="e-ban-pick">Trocar imagem</button><span class="mut" style="font-size:12px">Será enviado ao salvar.</span>';
+          });
+        };
+        inpB.click();
+        break;
+      }
+      case 'ban-del': if (confirm('Remover o banner deste evento?')) { tirarBanner(el.getAttribute('data-ev')); sheetDivulgar(event(el.getAttribute('data-ev'))); } break;
+      case 'ban-ver': { var bve = extras(el.getAttribute('data-ev')); if (bve.banner) openSheet('<img src="' + esc(bve.banner.url) + '" alt="Banner do evento" style="width:100%;border-radius:12px;display:block"><div class="actions"><a class="btn sec" href="' + esc(bve.banner.url) + '" target="_blank" rel="noopener" download>Baixar imagem</a><button type="button" class="btn" data-action="close">Fechar</button></div>'); break; }
+      case 'div-share': {
+        var sev = event(el.getAttribute('data-ev')), sx = extras(sev.id);
+        fetch(sx.banner.url).then(function (r) { return r.blob(); }).then(function (bl) {
+          var file = new File([bl], 'banner.jpg', { type: 'image/jpeg' }), dt = { files: [file], text: textoDivulgar(sev) };
+          if (navigator.canShare && navigator.canShare(dt)) return navigator.share(dt);
+          return navigator.share({ text: textoDivulgar(sev) });
+        }).catch(function () {});
+        break;
+      }
       case 'rel-new': sheetRel(el.getAttribute('data-ev')); break;
       case 'rel-ver': sheetRelVer(el.getAttribute('data-ev')); break;
       case 'rel-usar': {
@@ -3876,6 +4108,9 @@
       case 'ev-del':
         if (confirm('Excluir este evento e a escala dele?')) {
           db.events = events().filter(function (x) { return x.id !== id; });
+          var dxx = (db.org.convidados || {})[id];
+          if (dxx && sb) { var rm = [db.org.id + '/' + id + '.json']; if (dxx.banner) rm.push(dxx.banner.path); sb.storage.from('banners').remove(rm).then(function () {}, function () {}); }
+          if (dxx) delete db.org.convidados[id];
           save(); closeSheet(); location.hash = '#/escalas'; toast('Evento excluído');
         }
         break;
@@ -4395,6 +4630,33 @@
       save(); closeSheet();
       if (eid) render(); else location.hash = '#/escalas/' + ev.id;
       toast(eid ? 'Evento salvo' : 'Evento criado');
+      if (banNovo) { var bl = banNovo; banNovo = null; enviarBanner(ev.id, bl); }
+      return;
+    }
+    if (f.id === 'f-conv') {
+      var cev = event(f.getAttribute('data-ev')), cx = extras(cev.id, true), cid = f.getAttribute('data-id');
+      var cp = cid ? cx.pessoas.find(function (p) { return p.id === cid; }) : { id: uid() };
+      cp.nome = f.querySelector('#cv-n').value.trim(); cp.funcao = f.querySelector('#cv-f').value.trim();
+      cp.tel = f.querySelector('#cv-t').value.trim(); cp.obs = f.querySelector('#cv-o').value.trim();
+      if (!cid) cx.pessoas.push(cp);
+      save(); closeSheet(); render(); toast(cid ? 'Convidado salvo' : cp.nome + ' adicionado como convidado');
+      return;
+    }
+    if (f.id === 'f-banda') {
+      var bev = event(f.getAttribute('data-ev')), bxx = extras(bev.id, true);
+      bxx.banda = { nome: f.querySelector('#bd-n').value.trim(), cidade: f.querySelector('#bd-c').value.trim(), contato: f.querySelector('#bd-r').value.trim(), obs: f.querySelector('#bd-o').value.trim() };
+      save(); closeSheet(); render(); toast('Banda convidada salva');
+      return;
+    }
+    if (f.id === 'f-div') {
+      var dev = event(f.getAttribute('data-ev')), dx = extras(dev.id, true);
+      dx.convite = f.querySelector('#dv-c').value.trim(); dx.mostrarEquipe = f.querySelector('#dv-eq').checked;
+      save();
+      publicarPagina(dev.id).then(function (ok) {
+        if (!ok) return;
+        copiar(linkEvento(dev.id)).then(function (c) { toast(c ? 'Link do evento copiado!' : 'Link do evento pronto'); });
+        sheetDivulgar(dev); render();
+      });
       return;
     }
     if (f.id === 'f-month') {

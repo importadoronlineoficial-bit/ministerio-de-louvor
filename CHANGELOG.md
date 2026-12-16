@@ -2,6 +2,13 @@
 
 A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOES` no `app/app.js`, que aparece no app em Perfil → ver novidades).
 
+## 1.2.0 — 16/12/2026 · Convidados, banda convidada e banner
+- Convidados por evento (nome, função, telefone, observação) e banda convidada (nome, cidade, contato, combinados). Ficam em `orgs.settings.convidados[idDoEvento]`, fora de `events.slots`: não contam no rodízio, não precisam de login, não recebem avisos.
+- Aparecem no evento (cartões Convidados e Banda convidada) e no texto "Avisar no WhatsApp".
+- Banner do evento: campo no formulário Novo/Editar evento; imagem reduzida a 1280 px (JPEG) e enviada ao bucket público `banners/<org>/` (precisa de `supabase/banners.sql`). Aparece no topo do evento.
+- Página pública `evento.html?o=<org>&e=<evento>`: lê `banners/<org>/<evento>.json` (sem login) e mostra banner, data, horário, convite, equipe (só se publicada; pode esconder) e banda. Botões: agenda (.ics) e compartilhar. O app atualiza o arquivo quando o admin mexe num evento que já tem link.
+- Só admin (ações em `ADMIN_ACOES`; o banco também só deixa admin enviar ao bucket).
+
 ## 1.1.0 — 16/12/2026 · Design System 2.0
 - Só aparência: funções, regras, banco (Supabase) e fluxos iguais. Paleta da logo mantida (#0C83A1, #DCF827, #061D25); logo e ícones da barra de baixo iguais à 1.0.4.
 - Fundo com luz ambiente (degradê em malha das cores da logo + grão sutil), superfícies em vidro escuro sem borda, sombras suaves.

@@ -931,3 +931,11 @@ body.entra #app>*:nth-child(n+6){animation-delay:.2s}
 .mini.ic span span,.mini.ic span .qe{background:none;padding:0;border-radius:0;border:0;border-bottom:1px dashed rgba(255,255,255,.22);display:inline}
 .top .actions{flex-wrap:nowrap}.top .actions .btn{flex:none}
 .btn[disabled]{background:var(--soft);color:var(--mut);box-shadow:none;opacity:1!important;cursor:default;transform:none}
+/* 1.2.0 — convidados, banda convidada e banner do evento */
+.av.av-conv{background:transparent;color:var(--a);box-shadow:inset 0 0 0 1.5px var(--a-line,rgba(220,248,39,.4));font-size:15px}
+.st.st-conv{background:var(--a-tint);color:var(--a)}
+.ban-topo{margin:4px 16px 6px;border-radius:var(--r);overflow:hidden;cursor:zoom-in;background:rgba(255,255,255,.04)}
+.ban-topo img{display:block;width:100%;height:190px;object-fit:cover}
+.ban-mini{display:block;max-width:100%;max-height:220px;border-radius:var(--r-sm,12px);margin-top:4px;cursor:zoom-in}
+.ban-campo{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin-top:4px}
+@media (min-width:900px){.ban-topo img{height:240px}}

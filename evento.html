@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#061D25">
+<title>Convite · louvorHup</title>
+<meta property="og:title" content="Você está convidado!">
+<meta property="og:description" content="Veja o banner, a data, o horário e quem vai ministrar.">
+<meta property="og:image" content="app/icon-512.png">
+<link rel="icon" href="app/icon.svg">
+<link rel="preload" href="app/fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+/* Página pública do evento (louvorHup 1.2.0): abre sem login, para divulgar o culto. */
+@font-face{font-family:"Geist";src:url(app/fonts/geist.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{--a:#DCF827;--s:#0C83A1;--bg:#061D25;--tx:#F1F7F2;--mut:#9FC0C6;--line:rgba(255,255,255,.08)}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--tx);font-family:"Geist",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+body{min-height:100vh;background:radial-gradient(120% 60% at 0% 0%,rgba(12,131,161,.35),transparent 60%),radial-gradient(80% 40% at 100% 0%,rgba(220,248,39,.08),transparent 60%),var(--bg)}
+main{max-width:560px;margin:0 auto;padding:18px 16px 40px}
+.marca{display:flex;align-items:center;gap:8px;color:var(--mut);font-size:13px;font-weight:600;margin-bottom:14px}
+.marca img{width:22px;height:22px;border-radius:6px}
+.banner{border-radius:20px;overflow:hidden;background:rgba(255,255,255,.04);box-shadow:0 20px 50px rgba(0,0,0,.45)}
+.banner img{display:block;width:100%;height:auto}
+h1{font-size:30px;line-height:1.1;letter-spacing:-.02em;margin:22px 0 10px}
+.quando{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px}
+.quando span{background:rgba(220,248,39,.12);color:var(--a);font-weight:700;font-size:15px;padding:8px 12px;border-radius:999px}
+.igreja{color:var(--mut);margin:10px 0 0;font-size:15px}
+.convite{white-space:pre-wrap;font-size:17px;line-height:1.5;margin:18px 0 0}
+.bloco{margin-top:26px}
+.bloco h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);margin:0 0 6px;font-weight:700}
+.p{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.p:last-child{border-bottom:0}
+.av{width:36px;height:36px;border-radius:50%;background:var(--s);color:#061D25;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;flex:none}
+.av.c{background:transparent;color:var(--a);box-shadow:inset 0 0 0 1.5px rgba(220,248,39,.45)}
+.p b{display:block;font-weight:650}
+.p small{color:var(--mut);font-size:13px}
+.banda{background:rgba(255,255,255,.05);border-radius:16px;padding:14px 16px}
+.banda b{font-size:19px}
+.acoes{display:flex;gap:10px;margin-top:28px;flex-wrap:wrap}
+.btn{flex:1 1 auto;border:0;border-radius:999px;padding:14px 18px;font:700 15px "Geist",system-ui,sans-serif;cursor:pointer;text-align:center;text-decoration:none}
+.btn.p1{background:var(--a);color:#08303B}
+.btn.p2{background:rgba(255,255,255,.07);color:var(--tx)}
+.msg{text-align:center;color:var(--mut);padding:80px 10px}
+footer{text-align:center;color:var(--mut);font-size:12px;margin-top:34px;opacity:.7}
+</style>
+</head>
+<body>
+<main id="m"><div class="msg">Carregando o convite…</div></main>
+<script>
+(function () {
+  var SB_URL = 'https://dakyvsgnzqlbtvpqwsst.supabase.co';
+  var q = new URLSearchParams(location.search), o = q.get('o') || '', e = q.get('e') || '';
+  var $m = document.getElementById('m');
+  var DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
+  var MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function ini(n) { return String(n || '?').trim().split(/\s+/).slice(0, 2).map(function (x) { return x[0]; }).join('').toUpperCase(); }
+  function fim(t) { document.getElementById('m').innerHTML = '<div class="msg">' + t + '</div>'; }
+  if (!/^[\w-]+$/.test(o) || !/^[\w-]+$/.test(e)) { fim('Link de evento inválido.'); return; }
+  fetch(SB_URL + '/storage/v1/object/public/banners/' + o + '/' + e + '.json?t=' + Date.now(), { cache: 'no-store' })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(mostra, function () { fim('Não encontramos este evento. Talvez ele tenha sido removido.'); });
+
+  function mostra(d) {
+    var dt = new Date(d.data + 'T12:00:00');
+    var quando = DIAS[dt.getDay()] + ', ' + dt.getDate() + ' de ' + MESES[dt.getMonth()];
+    document.title = d.titulo + ' · ' + d.igreja;
+    var h = '<div class="marca"><img src="app/icon.svg" alt="">' + esc(d.igreja) + '</div>';
+    if (d.banner) h += '<div class="banner"><img src="' + esc(d.banner) + '" alt="Banner do evento"></div>';
+    h += '<h1>' + esc(d.titulo) + '</h1><div class="quando"><span>📅 ' + esc(quando) + '</span><span>🕖 ' + esc(d.hora) + '</span></div>';
+    if (d.convite) h += '<p class="convite">' + esc(d.convite) + '</p>';
+    if (d.banda) h += '<div class="bloco"><h2>Banda convidada</h2><div class="banda"><b>' + esc(d.banda.nome) + '</b>' + (d.banda.cidade ? '<div style="color:var(--mut);margin-top:4px">' + esc(d.banda.cidade) + '</div>' : '') + '</div></div>';
+    var gente = (d.equipe || []).map(function (p) { return '<div class="p"><div class="av">' + esc(ini(p.nome)) + '</div><div><b>' + esc(p.nome) + '</b><small>' + esc(p.funcao) + '</small></div></div>'; })
+      .concat((d.convidados || []).map(function (p) { return '<div class="p"><div class="av c">★</div><div><b>' + esc(p.nome) + '</b><small>' + esc(p.funcao || 'Participação especial') + ' · convidado</small></div></div>'; }));
+    if (gente.length) h += '<div class="bloco"><h2>Quem vai ministrar</h2>' + gente.join('') + '</div>';
+    h += '<div class="acoes"><button class="btn p1" id="ag">Salvar na agenda</button><button class="btn p2" id="sh">Compartilhar</button></div>';
+    h += '<footer>Feito com louvorHup</footer>';
+    $m.innerHTML = h;
+    document.getElementById('ag').onclick = function () {
+      var hm = String(d.hora || '19h30').match(/(\d{1,2})\D?(\d{2})?/) || [], hh = ('0' + (hm[1] || 19)).slice(-2), mm = hm[2] || '00';
+      var dd = d.data.replace(/-/g, ''), ini2 = dd + 'T' + hh + mm + '00', fimH = ('0' + Math.min(23, +hh + 2)).slice(-2);
+      var ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//louvorHup//PT', 'BEGIN:VEVENT', 'UID:' + o + '-' + e + '@louvorhup', 'DTSTAMP:' + new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z',
+        'DTSTART:' + ini2, 'DTEND:' + dd + 'T' + fimH + mm + '00', 'SUMMARY:' + d.titulo + ' · ' + d.igreja, 'DESCRIPTION:' + location.href, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+      var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' })); a.download = 'evento.ics'; a.click();
+    };
+    document.getElementById('sh').onclick = function () {
+      var t = d.titulo + ' · ' + quando + ' às ' + d.hora;
+      if (navigator.share) navigator.share({ title: d.titulo, text: t, url: location.href }).catch(function () {});
+      else location.href = 'https://wa.me/?text=' + encodeURIComponent(t + '\n' + location.href);
+    };
+  }
+})();
+</script>
+</body>
+</html>
