@@ -65,6 +65,8 @@ footer{text-align:center;color:var(--mut);font-size:12px;margin-top:34px;opacity
 (function () {
   var SB_URL = 'https://dakyvsgnzqlbtvpqwsst.supabase.co';
   var q = new URLSearchParams(location.search), o = q.get('o') || '', e = q.get('e') || '';
+  // Link curto do evento (/e/<igreja>/<evento>), o mesmo que o app manda no WhatsApp.
+  var curto = o && e ? location.origin + '/e/' + encodeURIComponent(o) + '/' + encodeURIComponent(e) : location.href;
   var $m = document.getElementById('m');
   var DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
   var MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -95,13 +97,13 @@ footer{text-align:center;color:var(--mut);font-size:12px;margin-top:34px;opacity
       var hm = String(d.hora || '19h30').match(/(\d{1,2})\D?(\d{2})?/) || [], hh = ('0' + (hm[1] || 19)).slice(-2), mm = hm[2] || '00';
       var dd = d.data.replace(/-/g, ''), ini2 = dd + 'T' + hh + mm + '00', fimH = ('0' + Math.min(23, +hh + 2)).slice(-2);
       var ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//louvorHup//PT', 'BEGIN:VEVENT', 'UID:' + o + '-' + e + '@louvorhup', 'DTSTAMP:' + new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z',
-        'DTSTART:' + ini2, 'DTEND:' + dd + 'T' + fimH + mm + '00', 'SUMMARY:' + d.titulo + ' · ' + d.igreja, 'DESCRIPTION:' + location.href, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+        'DTSTART:' + ini2, 'DTEND:' + dd + 'T' + fimH + mm + '00', 'SUMMARY:' + d.titulo + ' · ' + d.igreja, 'DESCRIPTION:' + curto, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
       var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' })); a.download = 'evento.ics'; a.click();
     };
     document.getElementById('sh').onclick = function () {
       var t = d.titulo + ' · ' + quando + ' às ' + d.hora;
-      if (navigator.share) navigator.share({ title: d.titulo, text: t, url: location.href }).catch(function () {});
-      else location.href = 'https://wa.me/?text=' + encodeURIComponent(t + '\n' + location.href);
+      if (navigator.share) navigator.share({ title: d.titulo, text: t, url: curto }).catch(function () {});
+      else location.href = 'https://wa.me/?text=' + encodeURIComponent(t + '\n' + curto);
     };
   }
 })();
