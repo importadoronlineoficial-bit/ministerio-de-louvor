@@ -455,6 +455,7 @@
   }
   function applyLogo() {
     var src = logoSrc();
+    var nl = document.querySelector('.nav-logo'); if (nl && nl.getAttribute('src') !== src) nl.setAttribute('src', src);
     try { if (db && db.org) { if (db.org.logo) localStorage.setItem(LOGO_KEY, db.org.logo); else localStorage.removeItem(LOGO_KEY); } } catch (e) {}
     ['icon', 'apple-touch-icon'].forEach(function (rel) {
       var l = document.querySelector('link[rel="' + rel + '"]'); if (!l) return;
@@ -711,8 +712,8 @@
       '<a class="hi-av" href="#/perfil"' + avSty(m.id) + '>' + avIn(m) + '</a>' +
       '<div class="grow"><small>' + saudacao() + '</small><b class="ell">' + esc(m.name.split(' ')[0]) + '</b>' +
       '<span class="ell">' + esc([funcs.slice(0, 2).join(' + ') || db.org.name, minhasNoMes + (minhasNoMes === 1 ? ' escala' : ' escalas') + ' em ' + MESES[now.getMonth()]].join(' · ')) + '</span></div>' +
-      (isAdmin() ? '<a class="hi-bell" href="#/admin" aria-label="Painel do administrador">🛡</a>' : '') +
-      '<button class="hi-bell" data-action="home-pend" aria-label="Pendências">🔔' + (pend.length ? '<i>' + pend.length + '</i>' : '') + '</button></header>';
+      '<button class="hi-bell" data-action="home-pend" aria-label="Pendências">🔔' + (pend.length ? '<i>' + pend.length + '</i>' : '') + '</button>' +
+      '<button class="hi-bell hi-menu" data-action="menu-open" aria-label="Abrir menu" aria-haspopup="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5.5" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="12" cy="18.5" r="1.9"/></svg></button></header>';
 
     // pedido de disponibilidade do mês ainda sem resposta
     var dspI = dispAtual();
@@ -3113,9 +3114,14 @@
   // Histórico de versões (a primeira é a atual). A cada mudança, adicione uma versão no topo e no CHANGELOG.md.
   var VERSOES = [
    {
-    "v": "1.2.2",
-    "d": "16/12/2026",
+    "v": "1.3.1",
+    "d": "17/12/2026",
     "itens": ["Link do evento bem mais curto: em vez de evento.html?o=...&e=..., agora vai só /e/ seguido de dois códigos curtos. Fica com menos cara de golpe no WhatsApp", "Os links antigos de evento continuam funcionando", "Na página do evento, os botões Compartilhar e Agenda também usam o link curto"]
+   },
+   {
+    "v": "1.3.0",
+    "d": "17/12/2026",
+    "itens": ["Na barra de baixo, o botão Início agora mostra a logo do louvorHup no lugar da casinha", "Menu lateral: toque nos três pontinhos no topo do Início para abrir. Tem Início, Escalas, Repertório, Mensagens (em breve), Ministério e Configurações", "Dentro de Ministério: Visão geral (Painel do admin, só o admin vê), Avisos, Indisponibilidades, Panorama de escalas, Aniversariantes (em breve) e Metrônomo (em breve)", "O escudo do Painel saiu do topo do Início: o Painel do admin fica em Ministério → Visão geral (e continua no Perfil)"]
    },
    {
     "v": "1.2.1",
@@ -3919,6 +3925,19 @@
     else if (ADMIN_ACOES.indexOf(a) >= 0 && !isAdmin()) { toast('Só o administrador pode fazer isso'); return; }
     switch (a) {
       case 'close': closeSheet(); break;
+      case 'menu-open': openMenu(); break;
+      case 'menu-close': closeMenu(); break;
+      case 'menu-sub': ui.menuSub = !ui.menuSub; openMenu(); break;
+      case 'menu-breve': toast((el.getAttribute('data-v') || 'Isso') + ' chega em breve no louvorHup'); break;
+      case 'menu-avisos': closeMenu(); sheetPend(); break;
+      case 'menu-indisp': closeMenu(); sheetUnavail(me()); break;
+      case 'menu-panorama': {
+        closeMenu(); ui.cal = ui.cal || { y: new Date().getFullYear(), mo: new Date().getMonth(), modo: 'mes', sel: null }; ui.cal.modo = 'mes';
+        var irCal = function () { var c = document.querySelector('.cal-seg'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+        if ((location.hash.replace(/^#\/?/, '') || 'inicio').split('/')[0] === 'inicio') { render(); setTimeout(irCal, 30); }
+        else { location.hash = '#/inicio'; setTimeout(irCal, 120); }
+        break;
+      }
       case 'cv-add': sheetConv(event(el.getAttribute('data-ev'))); break;
       case 'cv-edit': { var cve = event(el.getAttribute('data-ev')); sheetConv(cve, extras(cve.id).pessoas.find(function (p) { return p.id === id; })); break; }
       case 'cv-del': {
@@ -4781,6 +4800,67 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$sheet.hidden) closeSheet(); });
 
   // ---------- rotas ----------
+
+  // ---------- menu lateral (1.3.0): aberto pelos três pontinhos no topo do Início ----------
+  var MENU_IC = {
+    inicio: '<path d="M3.5 11 12 4l8.5 7"/><path d="M6 9.5V20h12V9.5"/>',
+    escalas: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+    rep: '<path d="M9 17.5V6l10-2v11.5"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/>',
+    msg: '<path d="M4 18.5 5.3 15A7.5 7.5 0 1 1 8.5 18z"/><path d="M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01"/>',
+    min: '<path d="M4 20V10l8-6 8 6v10z"/><circle cx="10" cy="14" r="1.6"/><circle cx="14.5" cy="14" r="1.6"/><path d="M7.5 20c.3-1.8 1.3-2.8 2.5-2.8s2.2 1 2.5 2.8M12 20c.3-1.8 1.3-2.8 2.5-2.8S16.7 18.2 17 20"/>',
+    geral: '<rect x="4" y="4" width="7" height="7" rx="1.2"/><rect x="13" y="4" width="7" height="4" rx="1.2"/><rect x="13" y="10" width="7" height="10" rx="1.2"/><rect x="4" y="13" width="7" height="7" rx="1.2"/>',
+    avisos: '<path d="M4 10v4h3l6 4V6L7 10z"/><path d="M17 9.5a3.5 3.5 0 0 1 0 5M19.5 7a7 7 0 0 1 0 10"/>',
+    indisp: '<circle cx="12" cy="8" r="3.3"/><path d="M5.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M4 4l16 16"/>',
+    pan: '<path d="M5 20V12M10 20V5M15 20v-9M20 20v-5"/>',
+    aniv: '<path d="M4.5 20v-6.5h15V20zM4.5 16.5c1.5 1 3 1 4.5 0s3-1 4.5 0 3 1 4.5 0"/><path d="M12 13.5V10M12 7.5c-.8-.8-.8-1.8 0-3 .8 1.2.8 2.2 0 3z"/>',
+    metro: '<path d="M8.5 3.5h7l3.5 17h-14z"/><path d="M12 15l4.5-8"/><path d="M8 15.5h8"/>',
+    config: '<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/><circle cx="12" cy="12" r="6.3"/>'
+  };
+  function menuSvg(k, sz) { return '<svg viewBox="0 0 24 24" width="' + (sz || 22) + '" height="' + (sz || 22) + '" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + MENU_IC[k] + '</svg>'; }
+  var CHEV = '<svg class="mn-chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
+  var EM_BREVE = '<span class="mn-breve">EM BREVE</span>';
+  ui.menuSub = true;
+  function menuHtml() {
+    var m = me(), atual = (location.hash.replace(/^#\/?/, '') || 'inicio').split('/')[0];
+    function item(k, txt, attr, on, extra) {
+      var el = attr.indexOf('href') === 0 ? 'a' : 'button';
+      return '<' + el + ' ' + attr + ' class="mn-it' + (on ? ' on' : '') + '"' + (on ? ' aria-current="page"' : '') + '>' + menuSvg(k) + '<span class="grow">' + txt + (extra || '') + '</span>' + CHEV + '</' + el + '>';
+    }
+    function sub(k, txt, attr, extra) {
+      var el = attr.indexOf('href') === 0 ? 'a' : 'button';
+      return '<' + el + ' ' + attr + ' class="mn-sub">' + menuSvg(k, 20) + '<span class="grow">' + txt + '</span>' + (extra || '') + '</' + el + '>';
+    }
+    var papel = isAdmin() ? 'Admin' : isLider() ? 'Líder' : 'Membro';
+    return '<div class="mn-bg" data-action="menu-close"></div>' +
+      '<nav class="mn-box" aria-label="Menu">' +
+      '<div class="mn-top"><img src="' + esc(logoSrc()) + '" alt="Logo do louvorHup"><div class="grow"><b class="ell">' + esc(db.org.name) + '</b><span class="ell">' + esc(m.name.split(' ')[0]) + ' · ' + papel + '</span></div>' +
+      '<button class="mn-x" data-action="menu-close" aria-label="Fechar menu">✕</button></div>' +
+      '<div class="mn-grp">' +
+      item('inicio', 'Início', 'href="#/inicio"', atual === 'inicio') +
+      item('escalas', 'Escalas', 'href="#/escalas"', atual === 'escalas') +
+      item('rep', 'Repertório', 'href="#/musicas"', atual === 'musicas') +
+      item('msg', 'Mensagens', 'data-action="menu-breve" data-v="Mensagens"', false, EM_BREVE) +
+      '<button class="mn-it' + (ui.menuSub ? ' aberto' : '') + '" data-action="menu-sub" aria-expanded="' + !!ui.menuSub + '">' + menuSvg('min') + '<span class="grow">Ministério</span><span class="mn-seta">' + (ui.menuSub ? '▾' : '▸') + '</span></button>' +
+      (ui.menuSub ? '<div class="mn-subs">' +
+        (isAdmin() ? sub('geral', 'Visão geral', 'href="#/admin"', '<span class="mn-adm">ADMIN</span>') : '') +
+        sub('avisos', 'Avisos', 'data-action="menu-avisos"') +
+        sub('indisp', 'Indisponibilidades', 'data-action="menu-indisp"') +
+        sub('pan', 'Panorama de escalas', 'data-action="menu-panorama"') +
+        sub('aniv', 'Aniversariantes', 'data-action="menu-breve" data-v="Aniversariantes"', EM_BREVE) +
+        sub('metro', 'Metrônomo', 'data-action="menu-breve" data-v="Metrônomo"', EM_BREVE) +
+        '</div>' : '') +
+      '<div class="mn-sep"></div>' +
+      item('config', 'Configurações', 'href="#/perfil"', atual === 'perfil') +
+      '</div><div class="mn-ver">louvorHup · versão ' + esc(VERSAO) + '</div></nav>';
+  }
+  var $menu = null;
+  function openMenu() {
+    if (!$menu) { $menu = document.createElement('div'); $menu.id = 'menu'; $menu.className = 'mn'; document.body.appendChild($menu); }
+    $menu.innerHTML = menuHtml(); $menu.hidden = false; document.body.classList.add('mn-on');
+    var f = $menu.querySelector('.mn-x'); if (f) f.focus();
+  }
+  function closeMenu() { if ($menu && !$menu.hidden) { $menu.hidden = true; document.body.classList.remove('mn-on'); } }
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeMenu(); });
   var views = { inicio: viewInicio, escalas: viewEscalas, musicas: viewMusicas, equipe: viewEquipe, perfil: viewPerfil, admin: viewAdmin, trocas: viewTrocas, disp: viewDisp, oracao: viewOracao, relatorios: viewRelatorios };
   function render() {
     applyLogo();
@@ -4829,7 +4909,7 @@
     views[tab]();
     window.scrollTo(0, 0);
   }
-  window.addEventListener('hashchange', function () { if (location.hash.indexOf('access_token') >= 0) return; closeSheet(); render(); });
+  window.addEventListener('hashchange', function () { if (location.hash.indexOf('access_token') >= 0) return; closeSheet(); closeMenu(); render(); });
   render();
   startCloud();
 

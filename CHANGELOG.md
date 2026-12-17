@@ -2,11 +2,17 @@
 
 A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOES` no `app/app.js`, que aparece no app em Perfil → ver novidades).
 
-## 1.2.2 — 16/12/2026 · Link curto do evento
+## 1.3.1 — 17/12/2026 · Link curto do evento
 - Link do evento passa de `evento.html?o=<org>&e=<evento>` para `/e/<org>/<evento>` (os dois códigos têm 8 letras).
 - Novo arquivo `_redirects` (Workers static assets): `/e/:o/:e` → `/evento.html?o=:o&e=:e` (302). Links antigos continuam valendo.
 - `evento.html` usa o link curto em Compartilhar e no arquivo da agenda (.ics).
-- `sw.js` não intercepta `/e/` (deixa o redirecionamento com o site); cache `ml-v1.2.2`.
+- `sw.js` não intercepta `/e/` (deixa o redirecionamento com o site); cache `ml-v1.3.1`.
+
+## 1.3.0 — 17/12/2026 · Menu lateral e logo no Início
+- Barra de baixo: o ícone da casinha do Início virou a logo do app (`.nav-logo`; segue a foto que o admin escolher em Perfil → Foto do aplicativo).
+- Topo do Início: botão ⋮ abre o menu lateral (gaveta à esquerda). O escudo 🛡 do Painel saiu do topo.
+- Itens: Início, Escalas, Repertório, Mensagens (em breve), Ministério (submenu: Visão geral = Painel do admin, só admin; Avisos = pendências; Indisponibilidades = suas datas; Panorama de escalas = calendário do mês no Início; Aniversariantes e Metrônomo em breve) e Configurações (Perfil).
+- Nada muda no banco. Fecha com ✕, tocando fora, com Esc ou ao trocar de tela.
 
 ## 1.2.1 — 16/12/2026 · Foto do app ao compartilhar o link
 - Etiquetas Open Graph e Twitter em `index.html` e `evento.html` (título, descrição, URL e imagem com endereço completo do site oficial).
