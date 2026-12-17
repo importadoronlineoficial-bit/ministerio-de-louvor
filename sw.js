@@ -14,6 +14,7 @@ self.addEventListener('activate', function (e) {
 self.addEventListener('fetch', function (e) {
   var u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
+  if (u.pathname.indexOf('/e/') === 0) return; // link curto do evento: deixa o site redirecionar
   if (/\/sw\.js$/.test(u.pathname)) return; // conferência de versão nova: sempre direto do site, nunca da cópia
   e.respondWith(fetch(e.request).then(function (r) {
     var copy = r.clone(); caches.open(CACHE).then(function (c) { c.put(e.request, copy); }); return r;

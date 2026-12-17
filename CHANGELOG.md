@@ -10,6 +10,12 @@ A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOE
 - Depois de atualizar: faixa "Atualizado para a versão X" com botão Novidades. Em Perfil: "procurar atualização".
 - Regra: a cada versão, o número em `sw.js` (CACHE) precisa ser igual ao topo de `VERSOES`, senão o aviso não aparece.
 
+## 1.3.1 — 17/12/2026 · Link curto do evento
+- Link do evento passa de `evento.html?o=<org>&e=<evento>` para `/e/<org>/<evento>` (os dois códigos têm 8 letras).
+- Novo arquivo `_redirects` (Workers static assets): `/e/:o/:e` → `/evento.html?o=:o&e=:e` (302). Links antigos continuam valendo.
+- `evento.html` usa o link curto em Compartilhar e no arquivo da agenda (.ics).
+- `sw.js` não intercepta `/e/` (deixa o redirecionamento com o site); cache `ml-v1.3.1`.
+
 ## 1.3.0 — 17/12/2026 · Menu lateral e logo no Início
 - Barra de baixo: o ícone da casinha do Início virou a logo do app (`.nav-logo`; segue a foto que o admin escolher em Perfil → Foto do aplicativo).
 - Topo do Início: botão ⋮ abre o menu lateral (gaveta à esquerda). O escudo 🛡 do Painel saiu do topo.
