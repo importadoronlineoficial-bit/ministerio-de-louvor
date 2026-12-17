@@ -2,6 +2,14 @@
 
 A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOES` no `app/app.js`, que aparece no app em Perfil → ver novidades).
 
+## 1.4.0 — 17/12/2026 · Instalar no celular e aviso de nova versão
+- Instalar (PWA, sem Play Store/App Store): cartão "Instale o louvorHup no celular" no Início (some se já estiver instalado; "Agora não" esconde por 14 dias), item "Instalar o app" no menu ⋮ e guia passo a passo com abas Android/iPhone (`sheetInstalar`). No Chrome/Android, "Instalar agora" abre o convite oficial (`beforeinstallprompt`).
+- Manifest: `id`, ícones separados `any`/`maskable` (logo original), atalhos Escalas e Repertório.
+- Aviso de versão nova: o app lê `sw.js` do site (sem cache) e compara `ml-vX.Y.Z` com `VERSAO`. Se a do site for maior, mostra a faixa "Nova versão disponível — Atualizar" no topo. Confere 3 s depois de abrir, ao voltar para o app e a cada 10 min.
+- Atualizar: apaga a cópia antiga dos arquivos (`ml-v*`; as músicas guardadas em `ml-audios` ficam), pede ao service worker para se atualizar e recarrega (no máximo 5 s, nunca fica preso). O service worker não guarda mais `sw.js` na cópia.
+- Depois de atualizar: faixa "Atualizado para a versão X" com botão Novidades. Em Perfil: "procurar atualização".
+- Regra: a cada versão, o número em `sw.js` (CACHE) precisa ser igual ao topo de `VERSOES`, senão o aviso não aparece.
+
 ## 1.3.1 — 17/12/2026 · Link curto do evento
 - Link do evento passa de `evento.html?o=<org>&e=<evento>` para `/e/<org>/<evento>` (os dois códigos têm 8 letras).
 - Novo arquivo `_redirects` (Workers static assets): `/e/:o/:e` → `/evento.html?o=:o&e=:e` (302). Links antigos continuam valendo.

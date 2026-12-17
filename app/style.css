@@ -976,3 +976,28 @@ body.entra #app>*:nth-child(n+6){animation-delay:.2s}
 .mn-ver{padding:14px 14px 0;font-size:12px;color:#6F9198}
 body.mn-on{overflow:hidden}
 @media (prefers-reduced-motion:reduce){.mn-box,.mn-bg{animation:none}}
+
+/* ===== 1.4.0 · Instalar no celular + aviso de nova versão ===== */
+.inst-cta{display:flex;gap:12px;align-items:flex-start}
+.inst-cta .inst-ic img{width:44px;height:44px;border-radius:12px;display:block}
+.inst-cta b{display:block;font-size:15px}
+.inst-cta small{display:block;color:var(--mut);margin-top:3px;line-height:1.4}
+.inst-cta .actions{margin-top:10px;gap:6px}
+.inst-seg{margin:4px 0 10px}
+.inst-ol{margin:6px 0 12px;padding-left:22px;line-height:1.6}
+.inst-ol li{margin:4px 0}
+.inst-k{display:inline-block;padding:0 4px;border-radius:6px;background:rgba(255,255,255,.08)}
+.ok-msg{background:rgba(220,248,39,.10);color:var(--tx);padding:10px 12px;border-radius:12px;margin-top:0}
+.atu{position:fixed;left:50%;transform:translateX(-50%);top:calc(10px + env(safe-area-inset-top,0px));z-index:60;width:min(560px,calc(100% - 20px));display:flex;align-items:center;gap:10px;padding:10px 10px 10px 14px;border-radius:18px;background:rgba(10,42,52,.94);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 16px 40px -12px rgba(0,0,0,.7),inset 0 0 0 1px rgba(220,248,39,.35);color:var(--tx);animation:atu-desce .35s var(--spring,ease-out)}
+.atu[hidden]{display:none}
+.atu .atu-ic{font-size:22px}
+.atu b{display:block;font-size:14px}
+.atu small{display:block;font-size:12px;color:var(--mut);line-height:1.35}
+.atu .btn{min-height:38px;white-space:nowrap}
+.atu-x{background:transparent;border:0;color:var(--mut);font-size:16px;padding:8px;cursor:pointer}
+@keyframes atu-desce{from{opacity:0;transform:translate(-50%,-14px)}to{opacity:1;transform:translate(-50%,0)}}
+@media (prefers-reduced-motion:reduce){.atu{animation:none}}
+.atu small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.atu .grow{min-width:0}
+body.tem-atu #app{padding-top:76px;transition:padding-top .25s}
+body.mn-on .atu{display:none}
