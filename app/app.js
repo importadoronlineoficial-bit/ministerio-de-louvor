@@ -3216,7 +3216,7 @@
    {
     "v": "1.4.1",
     "d": "17/12/2026",
-    "itens": ["Endereço novo e mais curto do app: ministerio-de-louvor.louvorhup.workers.dev", "A foto do louvorHup ao compartilhar o link agora usa o endereço novo"]
+    "itens": ["Endereço novo e mais curto do app: app.louvorhup.workers.dev", "A foto do louvorHup ao compartilhar o link agora usa o endereço novo"]
    },
    {
     "v": "1.4.0",

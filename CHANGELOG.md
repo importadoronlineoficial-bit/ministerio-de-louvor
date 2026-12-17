@@ -3,7 +3,7 @@
 A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOES` no `app/app.js`, que aparece no app em Perfil → ver novidades).
 
 ## 1.4.1 — 17/12/2026 · Endereço novo
-- Subdomínio da conta Cloudflare trocado de `importadoronlineoficial` para `louvorhup`: o app agora é https://ministerio-de-louvor.louvorhup.workers.dev
+- Subdomínio da conta Cloudflare trocado para `louvorhup` e worker renomeado para `app`: o app agora é https://app.louvorhup.workers.dev
 - Atualizado o endereço completo em og:url/og:image/twitter:image de `index.html` e `evento.html`, e no README. O resto do app usa `location.origin`.
 
 ## 1.4.0 — 17/12/2026 · Instalar no celular e aviso de nova versão
