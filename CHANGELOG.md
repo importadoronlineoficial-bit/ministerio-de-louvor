@@ -2,6 +2,12 @@
 
 A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOES` no `app/app.js`, que aparece no app em Perfil → ver novidades).
 
+## 1.3.0 — 17/12/2026 · Menu lateral e logo no Início
+- Barra de baixo: o ícone da casinha do Início virou a logo do app (`.nav-logo`; segue a foto que o admin escolher em Perfil → Foto do aplicativo).
+- Topo do Início: botão ⋮ abre o menu lateral (gaveta à esquerda). O escudo 🛡 do Painel saiu do topo.
+- Itens: Início, Escalas, Repertório, Mensagens (em breve), Ministério (submenu: Visão geral = Painel do admin, só admin; Avisos = pendências; Indisponibilidades = suas datas; Panorama de escalas = calendário do mês no Início; Aniversariantes e Metrônomo em breve) e Configurações (Perfil).
+- Nada muda no banco. Fecha com ✕, tocando fora, com Esc ou ao trocar de tela.
+
 ## 1.2.1 — 16/12/2026 · Foto do app ao compartilhar o link
 - Etiquetas Open Graph e Twitter em `index.html` e `evento.html` (título, descrição, URL e imagem com endereço completo do site oficial).
 - Imagem nova `app/compartilhar.jpg` (1200×630, ~40 KB): logo original (marca-fiel) sobre o fundo azul-petróleo do app, com o nome louvorHup. Sem mudar a logo nem a paleta.
