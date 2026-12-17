@@ -2,7 +2,7 @@
 
 App web (abre no navegador do celular e pode ser instalado na tela inicial) para organizar o ministério de louvor da igreja: equipes, escalas e músicas.
 
-**Abrir o app:** https://ministerio-de-louvor.importadoronlineoficial.workers.dev
+**Abrir o app:** https://ministerio-de-louvor.louvorhup.workers.dev
 
 Para instalar no celular: abra o link, toque em **Compartilhar → Adicionar à Tela de Início** (iPhone) ou no menu **⋮ → Instalar app** (Android).
 

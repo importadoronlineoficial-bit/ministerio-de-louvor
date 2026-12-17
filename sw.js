@@ -1,6 +1,6 @@
 // Guarda os arquivos do app para abrir mais rápido e funcionar sem internet.
 // A versão abaixo (ml-vX.Y.Z) também é lida pelo app para mostrar o aviso "Nova versão disponível". Mude a cada versão.
-var CACHE = 'ml-v1.4.0';
+var CACHE = 'ml-v1.4.1';
 var FILES = ['./', 'index.html', 'app/style.css', 'app/app.js', 'app/supabase.js', 'app/icon.svg', 'app/icon-192.png', 'app/icon-512.png', 'app/apple-touch-icon.png', 'manifest.webmanifest', 'app/fonts/geist.woff2', 'app/fonts/geist-mono.woff2'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));

@@ -3214,6 +3214,11 @@
   // Histórico de versões (a primeira é a atual). A cada mudança, adicione uma versão no topo e no CHANGELOG.md.
   var VERSOES = [
    {
+    "v": "1.4.1",
+    "d": "17/12/2026",
+    "itens": ["Endereço novo e mais curto do app: ministerio-de-louvor.louvorhup.workers.dev", "A foto do louvorHup ao compartilhar o link agora usa o endereço novo"]
+   },
+   {
     "v": "1.4.0",
     "d": "17/12/2026",
     "itens": ["Instalar no celular sem Play Store: no Início aparece o convite “Instale o louvorHup no celular” e no menu ⋮ tem “Instalar o app”, com o passo a passo para Android e iPhone", "No Android com Chrome, o botão “Instalar agora” instala direto, com a logo do louvorHup como ícone", "Quando sair uma versão nova, aparece no topo do app “Nova versão disponível — Atualizar” com o número da versão. Um toque e o app atualiza, sem instalar de novo", "Depois de atualizar, o app mostra “Atualizado para a versão …” com o botão Novidades", "Em Perfil, embaixo da versão: “procurar atualização”"]
