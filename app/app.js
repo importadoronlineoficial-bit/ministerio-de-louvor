@@ -715,6 +715,8 @@
       '<button class="hi-bell" data-action="home-pend" aria-label="Pendências">🔔' + (pend.length ? '<i>' + pend.length + '</i>' : '') + '</button>' +
       '<button class="hi-bell hi-menu" data-action="menu-open" aria-label="Abrir menu" aria-haspopup="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5.5" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="12" cy="18.5" r="1.9"/></svg></button></header>';
 
+    html += instConviteHtml();
+
     // pedido de disponibilidade do mês ainda sem resposta
     var dspI = dispAtual();
     if (dspI && !dispResp(m, dspI)) html += '<a class="card dsp-cta" href="#/disp"><span class="dsp-ic">📆</span><div class="grow"><b>Confirme sua disponibilidade</b><small>' +
@@ -885,7 +887,8 @@
   var VAPID_PUBLICA = '';
   var AV_KEY = 'ml.avisos.v1';
   var avInstalar = null; // convite de instalação do Chrome (Android/PC)
-  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); avInstalar = e; if (location.hash.indexOf('perfil') >= 0) render(); });
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); avInstalar = e; var h = location.hash; if (!h || h.indexOf('perfil') >= 0 || h.indexOf('inicio') >= 0) render(); });
+  window.addEventListener('appinstalled', function () { avInstalar = null; toast('✅ louvorHup instalado! Procure o ícone na tela de início'); });
   function avLer() { try { return JSON.parse(localStorage.getItem(AV_KEY)) || {}; } catch (e) { return {}; } }
   function avGravar(o) { try { localStorage.setItem(AV_KEY, JSON.stringify(o)); } catch (e) {} }
   function avSuporta() { return 'Notification' in window && 'serviceWorker' in navigator; }
@@ -954,15 +957,112 @@
       (p === 'indisponivel' || p === 'denied' ? '' : '<button class="sw' + (on ? ' on' : '') + '" role="switch" aria-checked="' + on + '" aria-label="Receber avisos" data-action="av-ligar"><i></i></button>') + '</div>';
     if (p === 'denied') h += '<p class="mut">Para liberar: abra as configurações do celular → Notificações → ' + (inst ? 'louvorHup' : 'navegador (Chrome/Safari)') + ' → permitir. Depois volte aqui.</p>';
     if (!inst) {
-      h += '<div class="av-guia"><b>📲 Coloque o louvorHup na tela de início</b>' + (ios
-        ? '<ol><li>Abra este link no <b>Safari</b></li><li>Toque em <b>Compartilhar</b> (quadrado com seta ⬆️)</li><li>Toque em <b>Adicionar à Tela de Início</b> → Adicionar</li><li>Abra o louvorHup pelo ícone novo e ligue os avisos aqui</li></ol><small class="mut">No iPhone os avisos só funcionam assim (iOS 16.4 ou mais novo).</small>'
-        : avInstalar ? '<p class="mut" style="margin:6px 0">Fica com ícone próprio, abre em tela cheia e recebe avisos melhor.</p><button class="btn sm" data-action="av-instalar">Instalar o app</button>'
-        : '<ol><li>No <b>Chrome</b>, toque no menu <b>⋮</b> (três pontinhos)</li><li>Toque em <b>Instalar app</b> ou <b>Adicionar à tela inicial</b></li><li>Abra o louvorHup pelo ícone novo</li></ol>') + '</div>';
+      h += '<div class="av-guia"><b>📲 Coloque o louvorHup na tela de início</b><p class="mut" style="margin:6px 0 8px">Fica com ícone próprio, abre em tela cheia e recebe avisos melhor.' + (ios ? ' No iPhone os avisos só funcionam assim (iOS 16.4 ou mais novo).' : '') + '</p>' +
+        '<button class="btn sm" data-action="inst-abrir">' + (avInstalar ? 'Instalar agora' : 'Ver como instalar') + '</button></div>';
     }
     if (on) h += '<div class="actions" style="margin-top:10px"><button class="btn sec sm" data-action="av-teste">Testar aviso</button></div>';
     h += '<p class="mut" style="margin-bottom:0;font-size:12px">Você é avisado quando for escalado, quando alguém pedir para você substituir, sobre trocas e no dia antes do culto. ' +
       (VAPID_PUBLICA ? 'Os avisos chegam mesmo com o app fechado.' : 'Por enquanto o aviso aparece quando o app está aberto ou é aberto; com o app fechado ainda depende do WhatsApp.') + '</p></section>';
     return h;
+  }
+  // ---------- instalar no celular + aviso de nova versão (1.4.0) ----------
+  // Instalar: o louvorHup é um app da web (PWA). Não precisa de Google Play nem App Store:
+  // no Android o Chrome instala direto; no iPhone é pelo Safari → Compartilhar → Adicionar à Tela de Início.
+  var INST_KEY = 'ml.instFechado';
+  function instMostrarConvite() {
+    if (avInstalado()) return false;
+    var fechado = 0; try { fechado = +localStorage.getItem(INST_KEY) || 0; } catch (e) {}
+    if (fechado && Date.now() - fechado < 14 * 864e5) return false; // fechou: volta a lembrar depois de 14 dias
+    return avInstalar || avIOS() || /Android/i.test(navigator.userAgent);
+  }
+  function instConviteHtml() {
+    if (!instMostrarConvite()) return '';
+    return '<section class="card inst-cta"><span class="inst-ic"><img src="' + esc(logoSrc()) + '" alt=""></span><div class="grow"><b>Instale o louvorHup no celular</b>' +
+      '<small>Ícone na tela de início, abre em tela cheia e avisa quando sair versão nova. Sem Play Store.</small>' +
+      '<div class="actions"><button class="btn sm" data-action="inst-abrir">' + (avInstalar ? 'Instalar agora' : 'Ver como instalar') + '</button><button class="btn ghost sm" data-action="inst-fechar">Agora não</button></div></div></section>';
+  }
+  function instPassos(qual) {
+    if (qual === 'ios') return '<ol class="inst-ol"><li>Abra o link do app no <b>Safari</b> (é o jeito mais fácil no iPhone)</li>' +
+      '<li>Toque em <b>Compartilhar</b> <span class="inst-k">⬆️</span> (quadrado com seta, na barra de baixo)</li>' +
+      '<li>Role e toque em <b>Adicionar à Tela de Início</b></li><li>Toque em <b>Adicionar</b> no canto de cima</li>' +
+      '<li>Pronto: abra o louvorHup pelo ícone novo, entre com seu nome e senha</li></ol>';
+    return '<ol class="inst-ol"><li>Abra o link do app no <b>Chrome</b></li>' +
+      '<li>Toque nos <b>três pontinhos ⋮</b> no canto de cima</li>' +
+      '<li>Toque em <b>Instalar app</b> (em alguns celulares: <b>Adicionar à tela inicial</b> → Instalar)</li>' +
+      '<li>Confirme em <b>Instalar</b></li><li>Pronto: o ícone do louvorHup aparece junto dos outros apps</li></ol>';
+  }
+  function sheetInstalar(aba) {
+    var ios = avIOS();
+    aba = aba || (ios ? 'ios' : 'android');
+    var h = '<h2>📲 Instalar o louvorHup</h2>';
+    if (avInstalado()) h += '<p class="ok-msg">✅ O louvorHup já está instalado neste aparelho. Você está usando o app.</p>';
+    else h += '<p class="mut" style="margin-top:0">Não precisa de Play Store nem App Store. Leva menos de 1 minuto e não ocupa quase nada de espaço.</p>';
+    if (avInstalar && !avInstalado()) h += '<button class="btn full" data-action="av-instalar" style="margin:4px 0 14px">Instalar agora</button>';
+    h += '<div class="seg inst-seg"><button class="' + (aba === 'android' ? 'on' : '') + '" data-action="inst-aba" data-v="android">Android</button><button class="' + (aba === 'ios' ? 'on' : '') + '" data-action="inst-aba" data-v="ios">iPhone</button></div>';
+    h += instPassos(aba);
+    h += '<div class="av-guia"><b>🔄 Atualizações</b><p class="mut" style="margin:6px 0 0">Quando sair uma versão nova, aparece no topo do app: <b>“Nova versão disponível — Atualizar”</b>. É só tocar em Atualizar. Você não precisa instalar de novo.</p></div>';
+    h += '<button class="btn sec full" data-action="close" style="margin-top:12px">Fechar</button>';
+    openSheet(h);
+  }
+
+  // Aviso de versão nova: o app compara a versão dele com a do arquivo sw.js publicado no site.
+  // (sw.js tem CACHE = 'ml-vX.Y.Z', que já muda a cada versão.) Se a do site for maior, mostra a faixa "Atualizar".
+  var ATU = { nova: null, ultima: 0, adiada: null };
+  function verMaior(a, b) {
+    a = String(a).split('.').map(Number); b = String(b).split('.').map(Number);
+    for (var i = 0; i < 3; i++) { if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0); }
+    return false;
+  }
+  function atuChecar(manual) {
+    if (location.protocol === 'file:' || !window.fetch) return Promise.resolve(null);
+    ATU.ultima = Date.now();
+    if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistration().then(function (r) { if (r) r.update().catch(function () {}); }).catch(function () {});
+    return fetch('sw.js?v=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+      var m = /ml-v(\d+\.\d+\.\d+)/.exec(t || ''), v = m && m[1];
+      var tentou = ''; try { tentou = sessionStorage.getItem('ml.atuTentou') || ''; } catch (e) {}
+      if (v && verMaior(v, VERSAO) && (manual || tentou !== v)) { ATU.nova = v; if (manual || ATU.adiada !== v) atuMostrar(); }
+      else if (manual) toast(v && verMaior(v, VERSAO) ? 'Versão ' + v + ' disponível' : '✅ Você já está na versão mais nova (' + VERSAO + ')');
+      return v;
+    }).catch(function () { if (manual) toast('Sem internet agora. Tente de novo depois.'); return null; });
+  }
+  var $atu = null;
+  function atuMostrar() {
+    if (!$atu) { $atu = document.createElement('div'); $atu.id = 'atualizar'; $atu.className = 'atu'; $atu.setAttribute('role', 'status'); document.body.appendChild($atu); }
+    $atu.innerHTML = '<span class="atu-ic">✨</span><div class="grow"><b>Nova versão disponível</b><small>louvorHup ' + esc(ATU.nova) + ' · você está na ' + esc(VERSAO) + '</small></div>' +
+      '<button class="btn sm" data-action="atu-ok">Atualizar</button><button class="atu-x" data-action="atu-depois" aria-label="Depois">✕</button>';
+    $atu.hidden = false; document.body.classList.add('tem-atu');
+  }
+  function atuEsconder() { if ($atu) $atu.hidden = true; document.body.classList.remove('tem-atu'); }
+  function atuAtualizar() {
+    if ($atu) $atu.innerHTML = '<span class="atu-ic">⏳</span><div class="grow"><b>Atualizando…</b><small>Só um instante</small></div>';
+    try { sessionStorage.setItem('ml.atuTentou', ATU.nova || ''); } catch (e) {}
+    var feito = false;
+    function recarregar() { if (feito) return; feito = true; location.reload(); }
+    setTimeout(recarregar, 5000); // nunca fica preso: recarrega de qualquer jeito
+    var p = Promise.resolve();
+    // Apaga a cópia antiga dos arquivos do app (as músicas guardadas no celular ficam).
+    if (window.caches) p = caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return /^ml-v/.test(k); }).map(function (k) { return caches.delete(k); })); }).catch(function () {});
+    if ('serviceWorker' in navigator) p = p.then(function () { return navigator.serviceWorker.getRegistration(); }).then(function (r) { return r && r.update(); }).catch(function () {});
+    p.then(recarregar, recarregar);
+  }
+  // Depois de atualizar: mostra uma vez "Atualizado para a versão X" com o que mudou.
+  function atuDepoisDeAbrir() {
+    var antes = ''; try { antes = localStorage.getItem('ml.versaoVista') || ''; localStorage.setItem('ml.versaoVista', VERSAO); } catch (e) {}
+    if (antes && antes !== VERSAO && verMaior(VERSAO, antes)) {
+      setTimeout(function () {
+        if (!$atu) { $atu = document.createElement('div'); $atu.id = 'atualizar'; $atu.className = 'atu'; $atu.setAttribute('role', 'status'); document.body.appendChild($atu); }
+        $atu.innerHTML = '<span class="atu-ic">✅</span><div class="grow"><b>Atualizado: versão ' + esc(VERSAO) + '</b><small>Veja o que mudou nesta versão</small></div>' +
+          '<button class="btn sec sm" data-action="atu-novidades">Novidades</button><button class="atu-x" data-action="atu-fechar" aria-label="Fechar">✕</button>';
+        $atu.hidden = false; document.body.classList.add('tem-atu');
+        clearTimeout(atuDepoisDeAbrir.t); atuDepoisDeAbrir.t = setTimeout(function () { if ($atu && /Atualizado/.test($atu.textContent)) atuEsconder(); }, 9000);
+      }, 1400);
+    }
+  }
+  function atuIniciar() {
+    atuDepoisDeAbrir();
+    setTimeout(function () { atuChecar(); }, 3000);
+    setInterval(function () { if (document.visibilityState === 'visible') atuChecar(); }, 10 * 60 * 1000);
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && Date.now() - ATU.ultima > 60 * 1000) atuChecar(); });
   }
   // Líder/admin: lembrar quem ainda não confirmou (WhatsApp de cada um + aviso no app).
   function semConfirmar(ev) { return pessoasNo(ev).filter(function (mid) { var s = ev.slots.find(function (x) { return x.memberId === mid; }); return !s.status || s.status === 'pendente'; }); }
@@ -3113,6 +3213,11 @@
   // Histórico de versões (a primeira é a atual). A cada mudança, adicione uma versão no topo e no CHANGELOG.md.
   var VERSOES = [
    {
+    "v": "1.4.0",
+    "d": "17/12/2026",
+    "itens": ["Instalar no celular sem Play Store: no Início aparece o convite “Instale o louvorHup no celular” e no menu ⋮ tem “Instalar o app”, com o passo a passo para Android e iPhone", "No Android com Chrome, o botão “Instalar agora” instala direto, com a logo do louvorHup como ícone", "Quando sair uma versão nova, aparece no topo do app “Nova versão disponível — Atualizar” com o número da versão. Um toque e o app atualiza, sem instalar de novo", "Depois de atualizar, o app mostra “Atualizado para a versão …” com o botão Novidades", "Em Perfil, embaixo da versão: “procurar atualização”"]
+   },
+   {
     "v": "1.3.0",
     "d": "17/12/2026",
     "itens": ["Na barra de baixo, o botão Início agora mostra a logo do louvorHup no lugar da casinha", "Menu lateral: toque nos três pontinhos no topo do Início para abrir. Tem Início, Escalas, Repertório, Mensagens (em breve), Ministério e Configurações", "Dentro de Ministério: Visão geral (Painel do admin, só o admin vê), Avisos, Indisponibilidades, Panorama de escalas, Aniversariantes (em breve) e Metrônomo (em breve)", "O escudo do Painel saiu do topo do Início: o Painel do admin fica em Ministério → Visão geral (e continua no Perfil)"]
@@ -3849,7 +3954,7 @@
     html += avPerfilHtml();
     html += '<section class="card"><div class="t">Conta</div><p class="mut" style="margin-top:0">Conectado como <b>' + esc(myName()) + '</b>. Os dados ficam no banco online e toda a equipe vê as mesmas informações.</p>' +
       '<div class="actions" style="margin-top:10px"><button class="btn sec sm" data-action="pass-set">Criar ou trocar senha</button><button class="btn sec sm" data-action="logout">Sair da conta</button></div></section>';
-    html += '<p class="mut center"><a href="#" data-action="versoes" style="color:var(--mut)">louvorHup · versão ' + esc(VERSAO) + ' · ver novidades</a></p>';
+    html += '<p class="mut center"><a href="#" data-action="versoes" style="color:var(--mut)">louvorHup · versão ' + esc(VERSAO) + ' · ver novidades</a><br><a href="#" data-action="atu-checar" style="color:var(--mut)">🔄 procurar atualização</a></p>';
     $app.innerHTML = html;
     if (Object.keys(offl).length) tamanhoOffline().then(function (t) { var el = document.getElementById('off-info'); if (el) el.textContent = t.n + ' música' + (t.n === 1 ? '' : 's') + ' · ' + fmtMB(t.bytes) + ' usados · tocam sem internet'; });
   }
@@ -3920,6 +4025,15 @@
     switch (a) {
       case 'close': closeSheet(); break;
       case 'menu-open': openMenu(); break;
+      case 'menu-instalar': closeMenu(); sheetInstalar(); break;
+      case 'inst-abrir': if (avInstalar) { avInstalar.prompt(); avInstalar.userChoice.then(function () { avInstalar = null; render(); }); } else sheetInstalar(); break;
+      case 'inst-fechar': try { localStorage.setItem(INST_KEY, String(Date.now())); } catch (x) {} render(); toast('Tudo bem. O guia fica no menu ⋮ → Instalar o app'); break;
+      case 'inst-aba': sheetInstalar(el.getAttribute('data-v')); break;
+      case 'atu-ok': atuAtualizar(); break;
+      case 'atu-depois': ATU.adiada = ATU.nova; atuEsconder(); toast('Tudo bem. Para atualizar depois: Perfil → procurar atualização'); break;
+      case 'atu-fechar': atuEsconder(); break;
+      case 'atu-novidades': atuEsconder(); sheetVersoes(); break;
+      case 'atu-checar': if (e.preventDefault) e.preventDefault(); atuChecar(true); break;
       case 'menu-close': closeMenu(); break;
       case 'menu-sub': ui.menuSub = !ui.menuSub; openMenu(); break;
       case 'menu-breve': toast((el.getAttribute('data-v') || 'Isso') + ' chega em breve no louvorHup'); break;
@@ -4166,7 +4280,7 @@
         break;
       }
       case 'av-teste': avMostrar({ k: 'teste', t: 'Teste do louvorHup 🎶', b: 'Se você está vendo isto, os avisos funcionam neste celular.', u: '#/perfil' }).then(function (ok) { if (!ok) toast('Não deu para mostrar o aviso'); }); break;
-      case 'av-instalar': if (avInstalar) { avInstalar.prompt(); avInstalar.userChoice.then(function () { avInstalar = null; render(); }); } break;
+      case 'av-instalar': closeSheet(); if (avInstalar) { avInstalar.prompt(); avInstalar.userChoice.then(function () { avInstalar = null; render(); }); } break;
       case 'ev-unpub': event(id).published = false; save(); render(); toast('Voltou a rascunho'); break;
       case 'slot-edit': { var ev1 = event(el.getAttribute('data-ev')); sheetSlot(ev1, ev1.slots.find(function (s) { return s.id === id; })); break; }
       case 'slot-add': sheetSlotAdd(event(el.getAttribute('data-ev'))); break;
@@ -4798,6 +4912,7 @@
   // ---------- menu lateral (1.3.0): aberto pelos três pontinhos no topo do Início ----------
   var MENU_IC = {
     inicio: '<path d="M3.5 11 12 4l8.5 7"/><path d="M6 9.5V20h12V9.5"/>',
+    inst: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M12 7v7M9 11.5l3 3 3-3M10.5 18.5h3"/>',
     escalas: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
     rep: '<path d="M9 17.5V6l10-2v11.5"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/>',
     msg: '<path d="M4 18.5 5.3 15A7.5 7.5 0 1 1 8.5 18z"/><path d="M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01"/>',
@@ -4844,6 +4959,7 @@
         sub('metro', 'Metrônomo', 'data-action="menu-breve" data-v="Metrônomo"', EM_BREVE) +
         '</div>' : '') +
       '<div class="mn-sep"></div>' +
+      (avInstalado() ? '' : item('inst', 'Instalar o app', 'data-action="menu-instalar"', false)) +
       item('config', 'Configurações', 'href="#/perfil"', atual === 'perfil') +
       '</div><div class="mn-ver">louvorHup · versão ' + esc(VERSAO) + '</div></nav>';
   }
@@ -4910,4 +5026,5 @@
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('sw.js').catch(function () {});
   }
+  atuIniciar();
 })();

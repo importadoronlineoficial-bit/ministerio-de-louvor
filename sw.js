@@ -1,5 +1,6 @@
 // Guarda os arquivos do app para abrir mais rápido e funcionar sem internet.
-var CACHE = 'ml-v1.3.0';
+// A versão abaixo (ml-vX.Y.Z) também é lida pelo app para mostrar o aviso "Nova versão disponível". Mude a cada versão.
+var CACHE = 'ml-v1.4.0';
 var FILES = ['./', 'index.html', 'app/style.css', 'app/app.js', 'app/supabase.js', 'app/icon.svg', 'app/icon-192.png', 'app/icon-512.png', 'app/apple-touch-icon.png', 'manifest.webmanifest', 'app/fonts/geist.woff2', 'app/fonts/geist-mono.woff2'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));
@@ -11,7 +12,9 @@ self.addEventListener('activate', function (e) {
 });
 // Rede primeiro (sempre a versão mais nova); se estiver sem internet, usa a cópia guardada.
 self.addEventListener('fetch', function (e) {
-  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  var u = new URL(e.request.url);
+  if (e.request.method !== 'GET' || u.origin !== location.origin) return;
+  if (/\/sw\.js$/.test(u.pathname)) return; // conferência de versão nova: sempre direto do site, nunca da cópia
   e.respondWith(fetch(e.request).then(function (r) {
     var copy = r.clone(); caches.open(CACHE).then(function (c) { c.put(e.request, copy); }); return r;
   }).catch(function () { return caches.match(e.request); }));
