@@ -2,11 +2,13 @@
 
 A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOES` no `app/app.js`, que aparece no app em Perfil → ver novidades).
 
-## 1.5.1 — 19/12/2026 · Seletor de tom no cadastro e cifras separadas
-- `sheetSong`: o `<select>` de Tom original virou o mesmo seletor da janela de tom (`tom-box`, −1/2 tom, +1/2 tom, grade `TONS`/`TONS_M` e ↺ Restaurar), dentro do formulário, com abas Maior/Menor. Abre sozinho em Nova música; em Editar abre ao tocar no tom. O valor continua em `#so-k` (input escondido), então o salvar não mudou.
-- Restaurar volta ao tom que a música tinha ao abrir o formulário.
-- Cifra original e simplificada independentes: a aba Simplificada mostra só `chordsSimple` e a Original só `chords` (na música, na tela cheia, no capotraste e na impressão). Acabou a simplificada gerada da original e a original caindo na simplificada; a aba vazia mostra "A versão … ainda não foi cadastrada". Impressão em modo só letra continua usando a versão que existir.
-- Cache `ml-v1.5.1`.
+## 1.5.2 — 19/12/2026 · Cifra original e simplificada separadas
+- A aba Simplificada mostra só `chordsSimple` e a Original só `chords` (na música, na tela cheia, no capotraste e na impressão). Acabou a simplificada gerada da original e a original caindo na simplificada; a aba vazia mostra "A versão … ainda não foi cadastrada". Impressão em modo só letra continua usando a versão que existir.
+- Formulário da música: aviso "o app gera a simplificada" trocado por "são salvas separadas".
+- Cache `ml-v1.5.2`.
+
+## 1.5.1 — 19/12/2026 · Tom em botões no cadastro da música
+- Em Nova música / Editar música, a lista suspensa "Tom original" virou a mesma grade de botões da janela de tom da cifra (`tomPickHtml`, classes `tom-box`/`tom-grid`/`tom-k`), com abas Maior/Menor, tom atual em limão e botão Limpar. BPM ficou em linha própria logo abaixo.
 
 ## 1.5.0 — 19/12/2026 · Endereço app.louvorhup.workers.dev
 - Worker principal renomeado para `app` (`wrangler.jsonc`): o app fica em https://app.louvorhup.workers.dev. og:url/og:image de `index.html` e `evento.html` e o README apontam para o endereço novo.
