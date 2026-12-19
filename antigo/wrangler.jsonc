@@ -1,0 +1,10 @@
+{
+  // Endereço ANTIGO (ministerio-de-louvor.louvorhup.workers.dev).
+  // Não guarda mais o app: só avisa que o louvorHup mudou para app.louvorhup.workers.dev
+  // e leva os links de evento direto para o endereço novo.
+  // No Cloudflare, o Worker "ministerio-de-louvor" publica com:
+  //   npx wrangler deploy -c antigo/wrangler.jsonc
+  "name": "ministerio-de-louvor",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01"
+}

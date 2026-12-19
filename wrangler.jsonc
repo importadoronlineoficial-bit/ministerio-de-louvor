@@ -1,6 +1,6 @@
 {
   // Publica o site como Worker de arquivos estáticos (endereço *.workers.dev)
-  "name": "ministerio-de-louvor",
+  "name": "app",
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./",

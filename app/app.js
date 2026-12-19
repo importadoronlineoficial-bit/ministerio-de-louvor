@@ -3214,6 +3214,11 @@
   // Histórico de versões (a primeira é a atual). A cada mudança, adicione uma versão no topo e no CHANGELOG.md.
   var VERSOES = [
    {
+    "v": "1.5.0",
+    "d": "19/12/2026",
+    "itens": ["Endereço novo do app: app.louvorhup.workers.dev", "Quem abrir o endereço antigo vê o aviso “O louvorHup mudou de endereço” com o botão para abrir o app novo e o passo a passo para instalar de novo", "Links de evento já enviados no WhatsApp continuam funcionando e vão direto para o endereço novo"]
+   },
+   {
     "v": "1.4.1",
     "d": "17/12/2026",
     "itens": ["Endereço novo e mais curto do app: ministerio-de-louvor.louvorhup.workers.dev", "A foto do louvorHup ao compartilhar o link agora usa o endereço novo"]
