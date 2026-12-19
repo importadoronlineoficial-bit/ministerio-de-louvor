@@ -2705,13 +2705,13 @@
     var curKey = keyPlus(s.key, semis);
     var vid = ytId(s.youtube), aud = temAudio(s);
     ui2.songId = s.id; ui2.evId = ev ? ev.id : null;
-    var hasS = !!(s.chordsSimple || '').trim(), txt = ui2.simple && hasS ? s.chordsSimple : (s.chords || s.chordsSimple);
-    var autoSimple = ui2.simple && !hasS;
+    // original e simplificada são independentes: cada aba mostra só a versão cadastrada nela
+    var hasS = !!(s.chordsSimple || '').trim(), hasO = !!(s.chords || '').trim(), txt = ui2.simple ? (hasS ? s.chordsSimple : '') : (hasO ? s.chords : '');
     var capoTxt = capoOf(txt);
     var capo = ui2.capoSel == null ? capoTxt : ui2.capoSel;
     ui2.capo = capo;
     var shapeSemis = semis - (capo - capoTxt);
-    var chartHtml = txt ? renderChart(txt, shapeSemis, autoSimple, keyPlus(s.key, shapeSemis)) : '<p class="mut">Cifra ainda não cadastrada.' + (isLider() ? ' Toque em Editar para colar a cifra.' : '') + '</p>';
+    var chartHtml = txt ? renderChart(txt, shapeSemis, false, keyPlus(s.key, shapeSemis)) : '<p class="mut">' + ((ui2.simple ? hasO : hasS) ? 'A versão ' + (ui2.simple ? 'simplificada' : 'original') + ' desta música ainda não foi cadastrada. Toque em ' + (ui2.simple ? 'Original' : 'Simplificada') + ' para ver a outra.' : 'Cifra ainda não cadastrada.') + (isLider() ? ' Toque em Editar para colar a cifra.' : '') + '</p>';
 
     if (ui2.full) {
       $nav.hidden = true;
@@ -2776,8 +2776,6 @@
         '<div class="tc-row"><div class="grow"><small>Capotraste</small><b>' + (capo ? 'Casa ' + capo + ' <span class="mut" style="font-weight:600">· forma de ' + esc(keyPlus(s.key, shapeSemis) || '?') + '</span>' : 'Sem capo') + '</b></div><button class="cal-nav" data-action="song-capo" data-v="-1" aria-label="Diminuir capotraste"' + (capo ? '' : ' disabled') + '>−</button><button class="cal-nav" data-action="song-capo" data-v="1" aria-label="Aumentar capotraste"' + (capo >= 9 ? ' disabled' : '') + '>+</button></div></section>';
       html += '<div class="seg"><button data-action="song-simple" data-v="1" class="' + (ui2.simple ? 'on' : '') + '">Simplificada</button>' +
         '<button data-action="song-simple" data-v="0" class="' + (ui2.simple ? '' : 'on') + '">Original</button></div>';
-      if (ui2.simple && !hasS && s.chords) html += '<p class="mut" style="margin:-6px 16px 8px;font-size:12px">Simplificada gerada automaticamente da original.' + (isLider() ? ' Em Editar você pode colar a sua.' : '') + '</p>';
-      if (!ui2.simple && !s.chords && hasS) html += '<p class="mut" style="margin:-6px 16px 8px;font-size:12px">Versão original ainda não cadastrada; mostrando a simplificada.</p>';
       html += '<div class="ac-bar"><button class="btn sec sm" data-action="ac-open">' + instAtual().ic + ' Acordes: ' + esc(instAtual().nome) + ' ▾</button></div>';
       if (txt && acPref.ini) html += '<div id="chord-strip" class="chord-strip' + (acPref.fix ? ' fix' : '') + '" hidden></div>';
       html += '<section class="card chart"><div class="ch-h"><div class="t" style="margin:0">Cifra</div>' + (txt ? '<button class="btn sec sm" data-action="song-full" data-v="1">⛶ Tela cheia e rolagem</button>' : '') + '</div>' + chartHtml + '</section>';
@@ -2847,7 +2845,7 @@
       '<label for="so-c">Classificação</label><select id="so-c"><option value="">—</option>' + CATS.map(function (c) { return '<option' + (s.category === c ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select>' +
       '<label>Cifra</label><div class="seg" style="margin:4px 0 8px"><button type="button" data-action="so-tab" data-v="s" class="' + (tabO ? '' : 'on') + '">Simplificada</button><button type="button" data-action="so-tab" data-v="o" class="' + (tabO ? 'on' : '') + '">Original</button></div>' +
       '<div id="so-pane-s"' + (tabO ? ' hidden' : '') + '><div class="hlwrap"><pre class="hl mono" aria-hidden="true"></pre><textarea id="so-cs" rows="12" wrap="off" spellcheck="false" class="mono hlta" aria-label="Cifra simplificada" placeholder="Cole aqui a cifra SIMPLIFICADA\n\n[Intro]\nG  D  Em  C\n\n[Verso]\nG              D\nLetra da música aqui...">' + esc(s.chordsSimple || '') + '</textarea></div>' +
-      '<p class="mut">Se deixar vazio, o app gera a simplificada a partir da original.</p></div>' +
+      '<p class="mut">A simplificada e a original são salvas separadas: o que você colar em uma não vai para a outra.</p></div>' +
       '<div id="so-pane-o"' + (tabO ? '' : ' hidden') + '><div class="hlwrap"><pre class="hl mono" aria-hidden="true"></pre><textarea id="so-ch" rows="12" wrap="off" spellcheck="false" class="mono hlta" aria-label="Cifra original" placeholder="Cole aqui a cifra ORIGINAL (completa)\n\n[Intro]\nG9  D/F#  Em7  C7M\n\n[Verso]\nG9             D/F#\nLetra da música aqui...">' + esc(s.chords) + '</textarea></div></div>' +
       '<p class="mut">Cole com os acordes na linha de cima da letra. Use [Refrão], [Verso] etc. para as partes.</p>' +
       '<p class="mut">🎵 O MP3 da música você envia na aba Áudio, dentro da música.</p>' +
@@ -3048,10 +3046,11 @@
   }
   function printSongHtml(s, semis, mode, num) {
     var simple = mode === 's';
-    var hasS = !!(s.chordsSimple || '').trim();
-    var txt = simple && hasS ? s.chordsSimple : (s.chords || s.chordsSimple);
+    var hasS = !!(s.chordsSimple || '').trim(), hasO = !!(s.chords || '').trim();
+    // modo letra usa a versão que existir; cifra simplificada/original usa só a sua
+    var txt = mode === 'l' ? (hasO ? s.chords : s.chordsSimple) : simple ? (hasS ? s.chordsSimple : '') : (hasO ? s.chords : '');
     var key = keyPlus(s.key, semis);
-    var body = txt ? renderChart(txt, semis, simple && !hasS, key) : '<p><i>Cifra ainda não cadastrada.</i></p>';
+    var body = txt ? renderChart(txt, semis, false, key) : '<p><i>' + (mode === 'l' ? 'Cifra ainda não cadastrada.' : 'Versão ' + (simple ? 'simplificada' : 'original') + ' ainda não cadastrada.') + '</i></p>';
     if (mode === 'l') body = body.replace(/<div class="cl">.*?<\/div>/g, '').replace(/<div class="sec">[^<]*<\/div>(?:<div class="ly">&nbsp;<\/div>)*(?=<div class="sec">|$)/g, '');
     return '<article class="p-song">' +
       '<header><h2>' + (num ? '<span class="p-n">' + num + '.</span> ' : '') + esc(s.title) + '</h2>' +
@@ -3226,6 +3225,11 @@
 
   // Histórico de versões (a primeira é a atual). A cada mudança, adicione uma versão no topo e no CHANGELOG.md.
   var VERSOES = [
+   {
+    "v": "1.5.2",
+    "d": "19/12/2026",
+    "itens": ["Cifra simplificada e original agora são separadas: o que você cadastra em uma não aparece na outra. Se só uma foi cadastrada, a outra aba fica em branco com o aviso de que ainda não foi cadastrada"]
+   },
    {
     "v": "1.5.1",
     "d": "19/12/2026",
@@ -4566,7 +4570,7 @@
         apagarArquivoAudio(velhoD);
         break;
       }
-      case 'song-capo': { var cps = song((location.hash.split('/')[2] || '')); var ct = capoOf(cps ? (ui2.simple && (cps.chordsSimple || '').trim() ? cps.chordsSimple : (cps.chords || cps.chordsSimple)) : ''); var cv = (ui2.capoSel == null ? ct : ui2.capoSel) + +el.getAttribute('data-v'); ui2.capoSel = Math.max(0, Math.min(9, cv)); render(); break; }
+      case 'song-capo': { var cps = song((location.hash.split('/')[2] || '')); var ct = capoOf(cps ? (ui2.simple ? (cps.chordsSimple || '') : (cps.chords || '')) : ''); var cv = (ui2.capoSel == null ? ct : ui2.capoSel) + +el.getAttribute('data-v'); ui2.capoSel = Math.max(0, Math.min(9, cv)); render(); break; }
       case 'song-full': ui2.full = el.getAttribute('data-v') === '1'; stopScroll(); render(); window.scrollTo(0, 0); break;
       case 'song-roll': if (ui2.scrollT) stopScroll(); else startScroll(); render(); break;
       case 'song-scroll':
