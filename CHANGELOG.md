@@ -2,6 +2,11 @@
 
 A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOES` no `app/app.js`, que aparece no app em Perfil → ver novidades).
 
+## 1.5.1 — 19/12/2026 · Seletor de tom no cadastro da música
+- `sheetSong`: o `<select>` de Tom original virou o mesmo seletor da janela de tom (`tom-box`, −1/2 tom, +1/2 tom, grade `TONS`/`TONS_M` e ↺ Restaurar), dentro do formulário, com abas Maior/Menor. Abre sozinho em Nova música; em Editar abre ao tocar no tom. O valor continua em `#so-k` (input escondido), então o salvar não mudou.
+- Restaurar volta ao tom que a música tinha ao abrir o formulário.
+- Cache `ml-v1.5.1`.
+
 ## 1.5.0 — 19/12/2026 · Endereço app.louvorhup.workers.dev
 - Worker principal renomeado para `app` (`wrangler.jsonc`): o app fica em https://app.louvorhup.workers.dev. og:url/og:image de `index.html` e `evento.html` e o README apontam para o endereço novo.
 - Endereço antigo (Worker `ministerio-de-louvor`) passa a publicar só `antigo/worker.js` (`npx wrangler deploy -c antigo/wrangler.jsonc`): mostra o aviso "O louvorHup mudou de endereço" com botão para o app novo e o passo a passo de instalar de novo; `/e/...` e `evento.html` redirecionam (301) para o endereço novo; `sw.js` antigo vira um service worker que apaga as cópias, se desliga e recarrega a tela (o `ml-v1.5.0` faz o app instalado mostrar "Nova versão disponível").

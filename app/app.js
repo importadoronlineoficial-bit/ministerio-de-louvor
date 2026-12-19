@@ -2815,13 +2815,38 @@
     }, 40);
   }
 
+  // Tom original no cadastro/edição da música: o mesmo seletor da janela de tom
+  // (meio tom para baixo/cima, grade de tons e restaurar), com a escolha entre tom maior e menor.
+  function soEhMenor(k) { return /m(?!aj)/.test(String(k || '').replace(/^[A-G][#b]?/, '')); }
+  function soNome(k) {
+    var n = (/^[A-G][#b]?/.exec(k || '') || [''])[0]; if (!n) return k || '';
+    var lista = soEhMenor(k) ? TONS_M : TONS;
+    return lista.filter(function (t) { return NOTE_IX[(/^[A-G][#b]?/.exec(t))[0]] === NOTE_IX[n]; })[0] || k;
+  }
+  function soTom() {
+    var inp = $box.querySelector('#so-k'), box = $box.querySelector('#so-tom'), btn = $box.querySelector('.so-tom-btn');
+    if (!inp || !box) return;
+    var k = ui2.soKey, nome = soNome(k), curIx = k ? NOTE_IX[(/^[A-G][#b]?/.exec(k) || [''])[0]] : -1;
+    inp.value = k;
+    btn.innerHTML = '<b>' + esc(nome || 'Escolher') + '</b> ▾';
+    btn.setAttribute('aria-expanded', ui2.soTomOpen ? 'true' : 'false');
+    if (!ui2.soTomOpen) { box.innerHTML = ''; return; }
+    var lista = ui2.soMenor ? TONS_M : TONS, mudou = k !== ui2.soKey0;
+    box.innerHTML = '<div class="tom-box so-tom"><div class="so-tom-h">Tom: <span style="color:var(--a)">' + esc(nome || '—') + '</span></div>' +
+      '<div class="seg in"><button type="button" data-action="so-tom-modo" data-v="0" class="' + (ui2.soMenor ? '' : 'on') + '">Maior</button><button type="button" data-action="so-tom-modo" data-v="1" class="' + (ui2.soMenor ? 'on' : '') + '">Menor</button></div>' +
+      '<div class="tom-meio"><button type="button" class="tom-b" data-action="so-tom-t" data-v="-1">−1/2 tom</button><button type="button" class="tom-b" data-action="so-tom-t" data-v="1">+1/2 tom</button></div>' +
+      '<div class="tom-grid">' + lista.map(function (t) {
+        var on = NOTE_IX[(/^[A-G][#b]?/.exec(t))[0]] === curIx;
+        return '<button type="button" class="tom-k' + (on ? ' on' : '') + '" data-action="so-tom-set" data-v="' + t + '">' + t + '</button>';
+      }).join('') + '</div>' +
+      '<button type="button" class="tom-rest" data-action="so-tom-reset"' + (mudou ? '' : ' disabled') + '>↺ Restaurar' + (mudou ? ' (' + esc(ui2.soKey0 ? soNome(ui2.soKey0) : 'sem tom') + ')' : '') + '</button></div>';
+  }
+
   function sheetSong(s, harpaNew) {
     var isNew = !s;
     var hNum = s ? harpaOf(s) : (harpaNew ? 0 : null);
     s = s || { title: '', artist: '', key: '', bpm: '', youtube: '', category: '', chords: '', chordsSimple: '', notes: '' };
-    var keys = SHARP.concat(['Db', 'Eb', 'Gb', 'Ab', 'Bb']);
-    var opts = '<option value="">—</option>' + keys.map(function (k) { return '<option' + (s.key === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') +
-      keys.map(function (k) { return '<option' + (s.key === k + 'm' ? ' selected' : '') + '>' + k + 'm</option>'; }).join('');
+    ui2.soKey = ui2.soKey0 = s.key || ''; ui2.soMenor = soEhMenor(s.key); ui2.soTomOpen = isNew;
     var tabO = !(s.chordsSimple || '').trim() && !!(s.chords || '').trim();
     openSheet('<h2>' + (isNew ? 'Nova música' : 'Editar música') + '</h2><form id="f-song" data-id="' + (s.id || '') + '">' +
       '<label for="so-yt">Link do YouTube</label><input type="text" id="so-yt" inputmode="url" placeholder="https://youtube.com/watch?v=..." value="' + esc(s.youtube) + '">' +
@@ -2829,8 +2854,9 @@
       '<label class="check" style="margin-top:14px"><input type="checkbox" id="so-h"' + (hNum != null ? ' checked' : '') + '> 📖 Hino da Harpa Cristã</label>' +
       '<div id="so-hbox"' + (hNum != null ? '' : ' hidden') + '><label for="so-hn">Número do hino</label><input type="text" id="so-hn" inputmode="numeric" placeholder="Ex.: 15" value="' + (hNum ? hNum : '') + '"></div>' +
       '<label for="so-a">Cantor / banda</label><input type="text" id="so-a" value="' + esc(s.artist) + '">' +
-      '<div class="actions" style="margin:0"><div style="flex:1"><label for="so-k">Tom original</label><select id="so-k">' + opts + '</select></div>' +
+      '<div class="actions" style="margin:0"><div style="flex:1"><label>Tom original</label><input type="hidden" id="so-k"><button type="button" class="so-tom-btn" data-action="so-tom-open" aria-expanded="false"></button></div>' +
       '<div style="flex:1"><label for="so-b">BPM</label><input type="text" id="so-b" inputmode="numeric" value="' + esc(s.bpm) + '"></div></div>' +
+      '<div id="so-tom"></div>' +
       '<label for="so-c">Classificação</label><select id="so-c"><option value="">—</option>' + CATS.map(function (c) { return '<option' + (s.category === c ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select>' +
       '<label>Cifra</label><div class="seg" style="margin:4px 0 8px"><button type="button" data-action="so-tab" data-v="s" class="' + (tabO ? '' : 'on') + '">Simplificada</button><button type="button" data-action="so-tab" data-v="o" class="' + (tabO ? 'on' : '') + '">Original</button></div>' +
       '<div id="so-pane-s"' + (tabO ? ' hidden' : '') + '><div class="hlwrap"><pre class="hl mono" aria-hidden="true"></pre><textarea id="so-cs" rows="12" wrap="off" spellcheck="false" class="mono hlta" aria-label="Cifra simplificada" placeholder="Cole aqui a cifra SIMPLIFICADA\n\n[Intro]\nG  D  Em  C\n\n[Verso]\nG              D\nLetra da música aqui...">' + esc(s.chordsSimple || '') + '</textarea></div>' +
@@ -2841,6 +2867,7 @@
       '<label for="so-n">Observações (opcional)</label><input type="text" id="so-n" placeholder="Ex.: começa só voz e violão" value="' + esc(s.notes) + '">' +
       '<div class="actions"><button type="button" class="btn sec" data-action="close">Cancelar</button><button class="btn" type="submit">Salvar</button></div>' +
       (isNew ? '' : '<div class="actions"><button type="button" class="btn danger" data-action="song-del" data-id="' + s.id + '">Excluir música</button></div>') + '</form>');
+    soTom();
     Array.prototype.forEach.call($box.querySelectorAll('.hlta'), hlSync);
     var hcb = $box.querySelector('#so-h');
     hcb.addEventListener('change', function () { $box.querySelector('#so-hbox').hidden = !hcb.checked; if (hcb.checked) $box.querySelector('#so-hn').focus(); });
@@ -3213,6 +3240,11 @@
 
   // Histórico de versões (a primeira é a atual). A cada mudança, adicione uma versão no topo e no CHANGELOG.md.
   var VERSOES = [
+   {
+    "v": "1.5.1",
+    "d": "19/12/2026",
+    "itens": ["Cadastrar e editar música: o tom original agora é escolhido no mesmo seletor da janela de tom (−1/2 tom, +1/2 tom, grade de tons e Restaurar), com a opção Maior ou Menor"]
+   },
    {
     "v": "1.5.0",
     "d": "19/12/2026",
@@ -4478,6 +4510,19 @@
         $box.querySelector('#so-pane-s').hidden = tv !== 's'; $box.querySelector('#so-pane-o').hidden = tv !== 'o';
         break;
       }
+      case 'so-tom-open': ui2.soTomOpen = !ui2.soTomOpen; soTom(); break;
+      case 'so-tom-set': ui2.soKey = el.getAttribute('data-v'); soTom(); break;
+      case 'so-tom-modo': {
+        ui2.soMenor = el.getAttribute('data-v') === '1';
+        // troca maior ↔ menor mantendo a mesma nota (ex.: A → Am)
+        if (ui2.soKey) { var sn = (/^[A-G][#b]?/.exec(ui2.soKey) || [''])[0]; ui2.soKey = soNome(sn + (ui2.soMenor ? 'm' : '')); }
+        soTom(); break;
+      }
+      case 'so-tom-t': {
+        var base = ui2.soKey || (ui2.soMenor ? 'Am' : 'C');
+        ui2.soKey = ui2.soKey ? soNome(keyPlus(base, +el.getAttribute('data-v'))) : base; soTom(); break;
+      }
+      case 'so-tom-reset': ui2.soKey = ui2.soKey0; ui2.soMenor = soEhMenor(ui2.soKey0); soTom(); break;
       case 'song-simple': ui2.simple = el.getAttribute('data-v') === '1'; render(); break;
       case 'song-t': ui2.semis += +el.getAttribute('data-v'); render(); if (ui2.tomOpen) sheetTom(); break;
       case 'tom-open': sheetTom(); break;

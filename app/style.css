@@ -391,6 +391,11 @@ a.hi-bell{display:flex;align-items:center;justify-content:center;text-decoration
 .tom-k.on{background:var(--a);color:var(--on-a);font-weight:800}
 .tom-rest{width:100%;margin-top:12px;border:1px solid #ffffff14;border-radius:14px;background:transparent;color:var(--tx);font-weight:700;font-size:15px;padding:14px}
 .tom-rest[disabled]{opacity:.4}
+.so-tom-btn{display:flex;justify-content:space-between;align-items:center;width:100%;border:1px solid var(--line,#ffffff14);border-radius:12px;background:var(--soft);color:var(--mut);font:inherit;padding:12px 14px;margin-top:4px}
+.so-tom-btn b{color:var(--a);font-size:17px}
+.so-tom{margin-bottom:6px}
+.so-tom-h{font-weight:800;font-size:19px;margin:2px 2px 12px}
+.so-tom .seg.in{margin:0 0 12px}
 @media (max-width:360px){.tom-grid{grid-template-columns:repeat(4,1fr)}}
 
 /* acordes por instrumento */
