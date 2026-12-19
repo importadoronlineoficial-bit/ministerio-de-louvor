@@ -2852,7 +2852,6 @@
       '<label for="so-n">Observações (opcional)</label><input type="text" id="so-n" placeholder="Ex.: começa só voz e violão" value="' + esc(s.notes) + '">' +
       '<div class="actions"><button type="button" class="btn sec" data-action="close">Cancelar</button><button class="btn" type="submit">Salvar</button></div>' +
       (isNew ? '' : '<div class="actions"><button type="button" class="btn danger" data-action="song-del" data-id="' + s.id + '">Excluir música</button></div>') + '</form>');
-    soTom();
     Array.prototype.forEach.call($box.querySelectorAll('.hlta'), hlSync);
     var hcb = $box.querySelector('#so-h');
     hcb.addEventListener('change', function () { $box.querySelector('#so-hbox').hidden = !hcb.checked; if (hcb.checked) $box.querySelector('#so-hn').focus(); });
