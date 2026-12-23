@@ -1001,3 +1001,11 @@ body.mn-on{overflow:hidden}
 .atu .grow{min-width:0}
 body.tem-atu #app{padding-top:76px;transition:padding-top .25s}
 body.mn-on .atu{display:none}
+
+/* ---------- vídeo de demonstração no Início (1.6.0) ---------- */
+.vid-cta{width:calc(100% - 32px);font:inherit;text-align:left;cursor:pointer}
+.vid-cta .grow{flex:1;min-width:0}
+.vid-capa{position:relative;flex:none;width:52px;height:52px}
+.vid-capa img{width:52px;height:52px;border-radius:14px;display:block}
+.vid-capa i{position:absolute;right:-6px;bottom:-6px;width:24px;height:24px;border-radius:50%;background:var(--a);color:var(--on-a);box-shadow:0 0 0 3px #0A2A34;font-style:normal;font-size:10px;line-height:24px;text-align:center;text-indent:2px}
+.vid-demo{display:block;width:100%;max-height:64vh;margin-top:12px;border-radius:18px;background:#061D25}
