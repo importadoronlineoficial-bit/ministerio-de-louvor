@@ -694,6 +694,11 @@
       (en ? '<div class="actions"><button type="button" class="btn danger" data-action="ens-del" data-id="' + en.id + '">Remover ensaio</button></div>' : '') +
       '</form>');
   }
+  // O arquivo só é baixado quando a pessoa abre a janela; fechar a janela para o vídeo.
+  function sheetVideo() {
+    openSheet('<h2>Conheça o louvorHup</h2><video class="vid-demo" src="app/video/demonstracao.mp4" poster="app/video/capa.jpg" controls autoplay playsinline preload="metadata"></video>' +
+      '<button class="btn sec full" data-action="close" style="margin-top:12px">Fechar</button>');
+  }
   function hhmm(t) { return String(t || '').replace(':', 'h'); }
   function viewInicio() {
     var m = me(), t = today(), now = new Date();
@@ -716,6 +721,9 @@
       '<button class="hi-bell hi-menu" data-action="menu-open" aria-label="Abrir menu" aria-haspopup="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5.5" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="12" cy="18.5" r="1.9"/></svg></button></header>';
 
     html += instConviteHtml();
+
+    // Vídeo de demonstração (1.6.0): capa fixa com a logo; tocar abre o vídeo.
+    html += '<button class="card or-cta vid-cta" data-action="video-demo"><span class="vid-capa"><img src="app/icon.svg" alt=""><i>▶</i></span><span class="grow"><b>Conheça o louvorHup</b><small>Veja no vídeo como o app funciona</small></span><span class="chev">›</span></button>';
 
     // pedido de disponibilidade do mês ainda sem resposta
     var dspI = dispAtual();
@@ -3227,6 +3235,11 @@
   // Histórico de versões (a primeira é a atual). A cada mudança, adicione uma versão no topo e no CHANGELOG.md.
   var VERSOES = [
    {
+    "v": "1.6.0",
+    "d": "23/12/2026",
+    "itens": ["Vídeo de demonstração do app: capa fixa com a logo no Início; toque para assistir"]
+   },
+   {
     "v": "1.5.1",
     "d": "19/12/2026",
     "itens": ["Ao cadastrar ou editar uma música, o tom agora é escolhido em botões (igual à janela de tom da cifra), com Maior/Menor e o tom atual destacado"]
@@ -4058,6 +4071,7 @@
     else if (ADMIN_ACOES.indexOf(a) >= 0 && !isAdmin()) { toast('Só o administrador pode fazer isso'); return; }
     switch (a) {
       case 'close': closeSheet(); break;
+      case 'video-demo': pararPlayer(); sheetVideo(); break;
       case 'menu-open': openMenu(); break;
       case 'menu-instalar': closeMenu(); sheetInstalar(); break;
       case 'inst-abrir': if (avInstalar) { avInstalar.prompt(); avInstalar.userChoice.then(function () { avInstalar = null; render(); }); } else sheetInstalar(); break;

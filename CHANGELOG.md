@@ -2,6 +2,10 @@
 
 A cada mudança pedida, uma versão nova entra no topo desta lista (e em `VERSOES` no `app/app.js`, que aparece no app em Perfil → ver novidades).
 
+## 1.6.0 — 23/12/2026 · Vídeo de demonstração no Início
+- Cartão fixo no Início com a logo (`.vid-cta`): tocar abre o vídeo de demonstração numa janela (`sheetVideo`). Fechar a janela para o vídeo.
+- Arquivos novos em `app/video/`: `demonstracao.mp4` (720x1280, ~9 MB, sem som) e `capa.jpg`. O vídeo só é baixado ao tocar e não entra na cópia offline do `sw.js`.
+
 ## 1.5.1 — 19/12/2026 · Tom em botões no cadastro da música
 - Em Nova música / Editar música, a lista suspensa "Tom original" virou a mesma grade de botões da janela de tom da cifra (`tomPickHtml`, classes `tom-box`/`tom-grid`/`tom-k`), com abas Maior/Menor, tom atual em limão e botão Limpar. BPM ficou em linha própria logo abaixo.
 
